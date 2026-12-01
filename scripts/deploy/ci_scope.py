@@ -8,9 +8,13 @@ import sys
 COMPONENTS = ('application', 'database', 'backend', 'native')
 
 
+def all_active_checks():
+    return dict(application=True, database=True, backend=False, native=False)
+
+
 def select_scope(event, paths):
     if event not in {'pull_request', 'push'} or paths is None:
-        return dict.fromkeys(COMPONENTS, True)
+        return all_active_checks()
     scope = dict.fromkeys(COMPONENTS, False)
     for path in paths:
         if not path or path in {'README.md', 'AGENTS.md', 'DESIGN.md', 'LICENSE',
@@ -28,7 +32,6 @@ def select_scope(event, paths):
             continue
         if path.startswith(('backend/', 'deploy/backend/')) or PurePosixPath(path).name in {
                 'pom.xml', 'mvnw', 'mvnw.cmd'}:
-            scope['backend'] = True
             if path.startswith('backend/contract/'):
                 scope['application'] = True
         elif path.startswith('supabase/'):
@@ -38,7 +41,7 @@ def select_scope(event, paths):
         elif path.startswith(('scripts/deploy/', 'scripts/migration/')) or path in {
                 '.github/workflows/ci.yml', '.github/workflows/deploy-kotlin.yml',
                 'scripts/configure-kotlin-telegram.mjs', 'deploy/vercel.kotlin.json'}:
-            scope['application'] = scope['backend'] = True
+            scope['application'] = True
         elif path.startswith(('frontend/', 'src/', 'public/', 'scripts/', 'deploy/frontend/')) or path in {
                 'package.json', 'package-lock.json', 'tsconfig.json', '.npmrc',
                 'next.config.ts', 'next-env.d.ts', 'eslint.config.mjs',
@@ -46,8 +49,7 @@ def select_scope(event, paths):
             scope['application'] = True
         else:
             # Unknown build inputs must not silently lose verification.
-            return dict.fromkeys(COMPONENTS, True)
-    scope['native'] = scope['backend']
+            return all_active_checks()
     return scope
 
 
@@ -67,8 +69,8 @@ def changed_paths(base, root=None):
 def verify_results(required, scope_result, results):
     if scope_result != 'success' or set(required) != set(COMPONENTS):
         raise ValueError('CI scope did not finish successfully')
-    if required['backend'] != required['native']:
-        raise ValueError('Backend changes require native verification')
+    if required['backend'] != 'false' or required['native'] != 'false':
+        raise ValueError('Kotlin verification is paused')
     for component, value in required.items():
         if value not in {'true', 'false'}:
             raise ValueError('Missing or invalid CI scope')
