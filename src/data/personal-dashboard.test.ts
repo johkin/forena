@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getPersonalDashboard, readPersonalPages } from "./personal-dashboard";
+import { getPersonalDashboard, createPersonalPageReader } from "./personal-dashboard";
 
-const state = vi.hoisted(() => ({ user: { id: "user", email: "parent@example.test" } as { id: string; email: string } | null, tables: {} as Record<string, Record<string, unknown>[]>, calls: [] as { table: string; field: string; value: unknown }[] }));
+const state = vi.hoisted(() => ({ user: { id: "user", email: "parent@example.test" } as { id: string; email: string } | null, pageError: null as unknown, tables: {} as Record<string, Record<string, unknown>[]>, calls: [] as { table: string; field: string; value: unknown }[] }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({
   auth: { getUser: async () => ({ data: { user: state.user } }) },
   from: (table: string) => query(table),
@@ -18,7 +18,7 @@ function query(table: string) {
     gt: (field: string, value: string) => { rows = rows.filter(row => String(row[field]) > value); return builder; },
     lt: (field: string, value: string) => { rows = rows.filter(row => String(row[field]) < value); return builder; },
     order: () => builder,
-    range: async (from: number, to: number) => ({ data: rows.slice(from, to + 1), count: rows.length, error: null }),
+    range: async (from: number, to: number) => ({ data: rows.slice(from, to + 1), count: rows.length, error: state.pageError }),
   };
   return builder;
 }
@@ -29,6 +29,7 @@ const activity = (id: string, org: string, team: string) => ({ id, organization_
 beforeEach(() => {
   state.user = { id: "user", email: "parent@example.test" };
   state.calls = [];
+  state.pageError = null;
   state.tables = {
     people: [person("parent", "uik", "user"), person("child1", "uik"), person("child2", "aik"), person("other", "aik")],
     person_guardians: [ { person_id: "child1", organization_id: "uik", guardian_user_id: "user" }, { person_id: "child2", organization_id: "aik", guardian_user_id: "user" }, { person_id: "other", organization_id: "aik", guardian_user_id: "someone" } ],
@@ -120,12 +121,12 @@ describe("personal cross-club dashboard", () => {
 
 it("paginates even when the server returns fewer rows than requested", async () => {
   const page = vi.fn(async (from: number) => ({ data: [from], count: 3, error: null }));
-  expect(await readPersonalPages(page)).toEqual([0, 1, 2]);
+  expect(await createPersonalPageReader()(page)).toEqual([0, 1, 2]);
   expect(page.mock.calls.map(args => args[0])).toEqual([0, 1, 2]);
 });
 it("fails closed on a failed or incomplete read instead of showing an empty family calendar", async () => {
-  await expect(readPersonalPages(async () => ({ data: [], count: 1, error: null }))).rejects.toThrow("fullständigt");
-  await expect(readPersonalPages(async () => ({ data: null, count: null, error: new Error() }))).rejects.toThrow("kunde inte hämtas");
+  await expect(createPersonalPageReader()(async () => ({ data: [], count: 1, error: null }))).rejects.toThrow("fullständigt");
+  await expect(createPersonalPageReader()(async () => ({ data: null, count: null, error: new Error() }))).rejects.toThrow("kunde inte hämtas");
 });
 
 
@@ -150,4 +151,39 @@ it("keeps unsent training for children and leaders, but excludes children from l
   expect(data?.activities.filter(item => item.activity.id === "meeting").map(item => item.member.id)).toEqual(["parent"]);
   expect(data?.calendarScope?.people.find(person => person.id === "parent")?.isSelf).toBe(true);
   expect(data?.activities.some(item => item.member.id === "other")).toBe(false);
+});
+
+describe("dashboard JWT diagnostics", () => {
+  it.each([
+    ["JWT not in audience", "audience"],
+    ["JWT issued at future", "iat"],
+    ["JWT not yet valid", "nbf"],
+    ["JWT expired", "exp"],
+    ["Parsing claims failed", "parse"],
+    ["The JWT 'aud' claim must be a string or an array of strings", "parse"],
+    ["JWT expired: synthetic-private-marker", "unknown"],
+    [undefined, "unknown"],
+  ])("logs only the allowed category for %s, once per concurrent dashboard", async (message, category) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      state.pageError = { code: "PGRST303", message, details: "synthetic-private-marker" };
+      await Promise.all([1, 2].map(() =>
+        expect(getPersonalDashboard()).rejects.toThrow("Din översikt kunde inte hämtas."),
+      ));
+      expect(warn.mock.calls).toEqual([["PGRST303", category], ["PGRST303", category]]);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("keeps other errors out of the diagnostic log", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      state.pageError = { code: "42501", message: "JWT expired" };
+      await expect(getPersonalDashboard()).rejects.toThrow("Din översikt kunde inte hämtas.");
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
 });

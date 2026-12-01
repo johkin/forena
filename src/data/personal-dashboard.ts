@@ -17,17 +17,39 @@ export type PersonalDashboardData = {
   referenceTime: string;
 };
 
-/** Exact counts avoid treating a server-side row limit as the end of the list. */
-export async function readPersonalPages<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; count: number | null; error: unknown }>): Promise<T[]> {
-  const rows: T[] = [];
-  for (;;) {
-    const result = await page(rows.length, rows.length + 499);
-    if (result.error || result.count === null || !result.data) throw new Error("Din översikt kunde inte hämtas.");
-    rows.push(...result.data);
-    if (rows.length > 20000) throw new Error("Din översikt kunde inte hämtas fullständigt.");
-    if (rows.length >= result.count) return rows;
-    if (!result.data.length) throw new Error("Din översikt kunde inte hämtas fullständigt.");
-  }
+const jwtFailureCategories = new Map([
+  ["JWT not in audience", "audience"],
+  ["JWT issued at future", "iat"],
+  ["JWT not yet valid", "nbf"],
+  ["JWT expired", "exp"],
+  ["Parsing claims failed", "parse"],
+  ["The JWT 'exp' claim must be a number", "parse"],
+  ["The JWT 'nbf' claim must be a number", "parse"],
+  ["The JWT 'iat' claim must be a number", "parse"],
+  ["The JWT 'aud' claim must be a string or an array of strings", "parse"],
+]);
+
+export function createPersonalPageReader() {
+  let reported = false;
+  /** Exact counts avoid treating a server-side row limit as the end of the list. */
+  return async function readPersonalPages<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; count: number | null; error: unknown }>): Promise<T[]> {
+    const rows: T[] = [];
+    for (;;) {
+      const result = await page(rows.length, rows.length + 499);
+      const error = result.error;
+      if (!reported && error && typeof error === "object" && "code" in error && error.code === "PGRST303") {
+        reported = true;
+        const message = "message" in error ? error.message : undefined;
+        const category = typeof message === "string" ? jwtFailureCategories.get(message) : undefined;
+        console.warn("PGRST303", category ?? "unknown");
+      }
+      if (result.error || result.count === null || !result.data) throw new Error("Din översikt kunde inte hämtas.");
+      rows.push(...result.data);
+      if (rows.length > 20000) throw new Error("Din översikt kunde inte hämtas fullständigt.");
+      if (rows.length >= result.count) return rows;
+      if (!result.data.length) throw new Error("Din översikt kunde inte hämtas fullständigt.");
+    }
+  };
 }
 
 async function readIds<T>(ids: string[], read: (ids: string[]) => Promise<T[]>): Promise<T[]> {
@@ -44,6 +66,7 @@ export async function getPersonalDashboard(month?: string): Promise<PersonalDash
   if (authError || !auth.user) return null;
   const userId = auth.user.id;
   const referenceTime = new Date().toISOString();
+  const readPersonalPages = createPersonalPageReader();
   const [ownPeople, guardians, organizationMemberships] = await Promise.all([
     readPersonalPages((from, to) => supabase.from("people").select("id, organization_id, display_name", { count: "exact" }).eq("user_id", userId).order("id").range(from, to)),
     readPersonalPages((from, to) => supabase.from("person_guardians").select("person_id, organization_id", { count: "exact" }).eq("guardian_user_id", userId).order("person_id").range(from, to)),
