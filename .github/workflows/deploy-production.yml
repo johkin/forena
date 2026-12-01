@@ -131,7 +131,7 @@ jobs:
         run: |
           set -euo pipefail
           url=$(vercel deploy --prebuilt --prod --skip-domain --yes --scope "$VERCEL_ORG_ID" --token "$VERCEL_TOKEN")
-          vercel curl "$url/login" --scope "$VERCEL_ORG_ID" --token "$VERCEL_TOKEN" -- --fail --silent --show-error --max-time 60 --output /dev/null
+          vercel curl "$url/login" --scope "$VERCEL_ORG_ID" -- --fail --silent --show-error --max-time 60 --output /dev/null
           test "$RELEASE_SHA" = "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
           vercel promote "$url" --yes --scope "$VERCEL_ORG_ID" --token "$VERCEL_TOKEN"
 
