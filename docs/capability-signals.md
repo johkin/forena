@@ -98,3 +98,28 @@ Lagassistenten läser samma behörighetskontrollerade signaler som strukturerad
 kontext. Den kan förklara och föreslå befintliga åtgärder; den får inget nytt
 skrivverktyg. Utvärderingstid och begränsat urval följer med, och misslyckad
 signalläsning markeras uttryckligen som otillgänglig.
+
+## Lokalt prov av kallelsesvar och signal
+
+Workerns interna `SignalWork` har tre operationer: konsumera svarshändelser,
+hämta aktiviteter för utvärdering och spara revisionsbundna beslut.
+`postgresSignalWork` binder dem till befintliga RPC-funktioner. Disciplinens
+versionsbundna definition väljer regelimplementation. Regeln får fakta och
+lämnar signalförslag. Flera svar får därför resultera i en enda omräkning av
+aktivitetens aktuella läge. Händelsekvittensen betyder att arbetet är kölagt;
+den slutliga signalen och nästa utvärderingstid sparas tillsammans senare.
+
+Kör följande från repots rot med Node 24, Docker och Supabase CLI. Provet
+behöver en tom lokal databas med projektnamnet `forena-rsvp-pilot`. Endast
+databasen startas. Testet använder separata Postgres-sessioner för skrivning,
+konkurrerande workers och återkörning.
+
+```sh
+pilot_dir=$(mktemp -d)
+mkdir "$pilot_dir/supabase"
+cp -R supabase/migrations supabase/tests "$pilot_dir/supabase/"
+sed 's/^project_id = .*/project_id = "forena-rsvp-pilot"/' supabase/config.toml > "$pilot_dir/supabase/config.toml"
+supabase db start --workdir "$pilot_dir"
+node scripts/probes/rsvp-signals.mjs
+supabase stop --workdir "$pilot_dir" --no-backup
+```

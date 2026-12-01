@@ -1,5 +1,5 @@
 import type { CapabilityContext, CapabilitySignal } from "./capability-types.ts";
-import { disciplineRuntimes } from "./disciplines/registry.ts";
+import { getDisciplineRuntime } from "./disciplines/registry.ts";
 
 export type SignalEvaluationContext = {
   activityId: string;
@@ -10,8 +10,7 @@ export type SignalEvaluationContext = {
 export function evaluateActivitySignals(input: SignalEvaluationContext) {
   const nextEvaluations: string[] = [];
   const signals = input.contexts.flatMap(context => {
-    const runtime = disciplineRuntimes.find(item => item.definition.key === context.disciplineKey
-      && item.definition.version === context.disciplineVersion);
+    const runtime = getDisciplineRuntime(context.disciplineKey, context.disciplineVersion);
     const registered = runtime?.definition.capabilities.some(item => item.id === context.definition.id
       && item.version === context.definition.version);
     const capability = runtime?.capabilities.find(item => item.id === context.definition.id
@@ -34,23 +33,22 @@ export function evaluateActivitySignals(input: SignalEvaluationContext) {
   return { activityId: input.activityId, revision: input.revision, nextEvaluationAt, signals };
 }
 
-type Result = { data: unknown; error: unknown };
-export interface SignalClient { rpc(name: string, args: Record<string, unknown>): PromiseLike<Result> }
+export type SignalEvaluation = ReturnType<typeof evaluateActivitySignals>;
 
-/** Bounded claims with durable cooldowns; write failures leave work retryable. */
-export async function processCapabilitySignals(client: SignalClient) {
-  const events = await client.rpc("consume_signal_domain_events", { batch_size: 500 });
-  if (events.error) throw new Error("Could not consume signal events");
+/** Only the worker adapter owns a database client. Package code receives facts only. */
+export interface SignalWork {
+  consumeResponseEvents(): Promise<void>;
+  claimActivities(): Promise<SignalEvaluationContext[]>;
+  apply(evaluations: SignalEvaluation[]): Promise<number>;
+}
+
+export async function processCapabilitySignals(work: SignalWork) {
+  await work.consumeResponseEvents();
   let processed = 0;
   for (let page = 0; page < 5; page++) {
-    const claimed = await client.rpc("claim_signal_contexts", { batch_size: 100 });
-    if (claimed.error) throw new Error("Could not claim signal evaluation");
-    const contexts = claimed.data as SignalEvaluationContext[];
-    if (!contexts?.length) break;
-    const evaluations = contexts.map(evaluateActivitySignals);
-    const saved = await client.rpc("apply_signal_evaluations", { evaluations });
-    if (saved.error) throw new Error("Could not persist signals");
-    processed += typeof saved.data === "number" ? saved.data : 0;
+    const contexts = await work.claimActivities();
+    if (!contexts.length) break;
+    processed += await work.apply(contexts.map(evaluateActivitySignals));
   }
   return { processed };
 }
