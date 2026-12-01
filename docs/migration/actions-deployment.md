@@ -15,9 +15,8 @@ dispatch från main i `deploy-kotlin.yml`.
 ## Workflow och artefakter
 
 `.github/workflows/ci.yml` väljer berörda applikations-, databas- och backendjobb.
-`verify` kräver alla valda jobb. Varje main-release kräver native-jobbet, som
-återanvänder en verifierad backend eller hämtar migrations-JAR från ett nytt
-backendbygge och kör `local-smoke.py --runtime-image` mot containern.
+`verify` kräver alla valda jobb. När Kotlin berörs kör CI JVM-sviten och verifierar native-imagen
+med `local-smoke.py --runtime-image` mot containern.
 Även en cacheträff måste klara detta prov för aktuell commit. Buildpack-bygget
 anger uttryckligen `linux/amd64`, samma arkitektur som runner, cache och release,
 och låser buildern till digesten från den senast godkända native-körningen.
@@ -25,7 +24,10 @@ Det undviker att en ändrad `latest`-tagg byter till en ARM64-builder. Uppdateri
 av builderdigesten görs uttryckligen och verifieras med hela native-provet.
 
 `.github/workflows/deploy-kotlin.yml` gäller bara main med lyckad CI för exakt
-aktuell main-commit. GitHub-miljön `kotlin-production` behåller sin review-policy.
+aktuell main-commit. Starta först workflowet **CI** manuellt på `main` och invänta
+lyckad full verifiering med artefakten `forena-backend-image-<SHA>`. Starta sedan
+**Deploy Kotlin site** manuellt på samma main-SHA. Om main har flyttats eller
+artefakten har löpt ut, kör full CI igen för aktuell main. GitHub-miljön `kotlin-production` behåller sin review-policy.
 Workflowen hämtar den verifierade imagen, kontrollerar innehåll och digest,
 bygger statisk frontend och skapar Build Output API-output med befintlig entrypoint.
 VCR accepterar inte okomprimerade bildlager. `skopeo` från runnerns Ubuntu-paket
@@ -66,16 +68,10 @@ Metadata innehåller `sourceCommit`, `verifiedCommit`, `buildInputs`, `imageId`,
 och migrations-JAR.
 Cache kan återanvändas endast för identiska inputs och måste verifieras på nytt
 för aktuell commit. Release kräver linux/amd64 och exakt registry-digest.
-PR-cacher får inte ersätta main-cacher. Main återställer paketet före jobburvalet
-och kontrollerar imageidentitet, byggindata och JAR-checksumma. Paketet skickas
-sedan som en artefakt inom samma körning; det kan inte försvinna genom
-cachevräkning mellan scopeberäkningen och native-jobbet.
-
-Oförändrad backend med giltig cache behöver varken kompileras eller köra om
-JVM-sviten. Aktuell frontend körs ändå mot imagen och en disponibel databas i
-native-jobbets HTTP-/browserprov. Ny verifieringsmetadata och publiceringens
-imageartefakt skapas för aktuell release-commit. Cachemiss, veckoförnyelse eller
-ändrade backendindata kräver backendbygge och JVM-svit. En ändrad eller trasig
+PR-cacher får inte ersätta main-cacher. Endast ett valt native-jobb läser eller skriver
+native-cachen. Det verifierar imageidentitet, byggindata och JAR-checksumma vid
+cacheträff och bygger imagen vid cachemiss. JVM-sviten och native-runtimens
+HTTP-/browserprov måste lyckas innan releasens SHA-bundna artefakt är klar. En ändrad eller trasig
 cacheartefakt stoppar körningen. Uppdaterade bygg- och verifieringsskript ändrar
 innehållsnyckeln och kräver ett första fullständigt bygge med aktuell metadata.
 
@@ -114,8 +110,7 @@ main-körningen, så att ändringar från misslyckade eller avbrutna körningar 
 med till nästa kontroll. Saknad eller icke-ancestral bas och okända byggindata
 väljer alla jobb. Manuella körningar behåller full verifiering.
 
-Main kräver alltid aktuell native-integration och publiceringens backendartefakt,
-även när JVM-jobbet återanvänds. Oförändrat Supabase-schema kör inget databasjobb.
+Oförändrat Supabase-schema kör inget databasjobb.
 Frontendbygget återanvänds även i JVM- och native-jobben med samma Node-version
 och innehållsnyckel som applikationsjobbet. Next-appens tester, typkontroll, lint
 och produktionsbygge finns kvar i CI när dess inputs ändras, även när automatisk

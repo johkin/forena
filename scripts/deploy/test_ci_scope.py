@@ -48,26 +48,25 @@ class CiScope(unittest.TestCase):
             'backend/README.md', 'backend/docs/architecture.md', 'docs/design-spec.md']).values()))
         self.assertTrue(all(select_scope('pull_request', ['new-toolchain.conf']).values()))
 
-    def test_main_reuses_identical_backend_but_verifies_current_frontend(self):
-        self.assertEqual(select_scope('push', ['frontend/src/app.tsx'], backend_cache_hit=True),
-                         dict(application=True, database=False, backend=False, native=True))
-        self.assertEqual(select_scope('push', ['docs/design-spec.md'], backend_cache_hit=True),
-                         dict(application=False, database=False, backend=False, native=True))
-
-    def test_missing_or_expired_backend_cache_requires_a_build(self):
-        self.assertEqual(select_scope('push', ['frontend/src/app.tsx']),
-                         dict(application=True, database=False, backend=True, native=True))
-        self.assertTrue(select_scope('push', [], backend_cache_hit=False)['backend'])
-
-    def test_changed_backend_and_browser_tests_are_verified_even_with_a_cache(self):
-        for path in ['backend/src/main/kotlin/Activity.kt',
-                     'scripts/migration/activity-management-browser.mjs']:
-            self.assertTrue(select_scope('push', [path], backend_cache_hit=True)['backend'])
+    def test_automatic_scope_is_independent_of_cache_and_event(self):
+        for event in ('pull_request', 'push'):
+            for path in ('frontend/src/app.tsx', 'src/app/page.tsx', 'proxy.ts',
+                         'tests/run-activity-timing.mjs', 'supabase/migrations/change.sql',
+                         '.github/workflows/deploy-production.yml'):
+                scope = select_scope(event, [path])
+                self.assertTrue(scope['application'])
+                self.assertFalse(scope['backend'] or scope['native'])
+            for path in ('.agents/skills/foo/SKILL.md', '.agents/skills/SUPABASE-LICENSE'):
+                self.assertFalse(any(select_scope(event, [path]).values()))
+            for path in ('backend/contract/openapi.json', 'scripts/migration/information-browser.mjs',
+                         '.github/workflows/deploy-kotlin.yml', '.agents/unknown-tool'):
+                scope = select_scope(event, [path])
+                self.assertTrue(scope['backend'] and scope['native'])
 
     def test_unknown_baseline_manual_and_unknown_events_require_every_check(self):
         for event, paths in [('push', None), ('pull_request', None),
                              ('workflow_dispatch', []), ('unknown', [])]:
-            self.assertTrue(all(select_scope(event, paths, backend_cache_hit=True).values()))
+            self.assertTrue(all(select_scope(event, paths).values()))
 
     def test_workflow_baseline_lookup_handles_api_failure_under_strict_bash(self):
         root = Path(__file__).resolve().parents[2]
@@ -94,8 +93,7 @@ class CiScope(unittest.TestCase):
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertEqual(github_env.read_text(), f'MAIN_BASE_SHA={expected}\n')
                     if not expected:
-                        self.assertTrue(all(select_scope('push', changed_paths(expected, root),
-                                                         backend_cache_hit=True).values()))
+                        self.assertTrue(all(select_scope('push', changed_paths(expected, root)).values()))
 
     def test_changes_since_successful_baseline_include_intermediate_failed_commits(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -112,7 +110,7 @@ class CiScope(unittest.TestCase):
             intermediate = commit('supabase/migrations/change.sql')  # An intervening unsuccessful build.
             commit('frontend/src/app.tsx')
             paths = changed_paths(baseline, root)
-            scope = select_scope('push', paths, backend_cache_hit=True)
+            scope = select_scope('push', paths)
             self.assertTrue(scope['database'])
             self.assertTrue(scope['application'])
             self.assertFalse(scope['backend'])
@@ -126,7 +124,7 @@ class CiScope(unittest.TestCase):
             required = dict(zip(COMPONENTS, flags))
             valid = {('native-image' if name == 'native' else name):
                      'success' if required[name] == 'true' else 'skipped' for name in COMPONENTS}
-            if required['backend'] == 'true' and required['native'] != 'true':
+            if required['backend'] != required['native']:
                 with self.assertRaises(ValueError):
                     verify_results(required, 'success', valid)
                 continue

@@ -27,7 +27,7 @@ jobs:
       RELEASE_SHA: ${{ github.sha }}
 
     steps:
-      - name: Require current main and successful CI for this exact commit
+      - name: Require current main and successful manual CI for this exact commit
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -35,8 +35,8 @@ jobs:
           set -euo pipefail
           current_main=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
           test "$RELEASE_SHA" = "$current_main"
-          ci_run_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$RELEASE_SHA&status=success&per_page=100" \
-            --jq '[.workflow_runs[] | select(.head_branch == "main" and (.event == "push" or .event == "workflow_dispatch"))][0].id')
+          ci_run_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$RELEASE_SHA&branch=main&event=workflow_dispatch&status=success&per_page=100" \
+            --jq '[.workflow_runs[] | select(.head_branch == "main" and .event == "workflow_dispatch")][0].id')
           test "$ci_run_id" != null
           echo "CI_RUN_ID=$ci_run_id" >> "$GITHUB_ENV"
 
