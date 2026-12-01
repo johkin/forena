@@ -10,13 +10,23 @@ from ci_scope import COMPONENTS, changed_paths, select_scope, verify_results
 
 
 class CiScope(unittest.TestCase):
+    def test_paused_kotlin_jobs_stay_gated_and_release_is_dormant(self):
+        workflows = Path(__file__).resolve().parents[2] / '.github/workflows'
+        ci = (workflows / 'ci.yml').read_text()
+        backend = ci.split('\n  backend:\n', 1)[1].split('    runs-on:', 1)[0]
+        native = ci.split('\n  native-image:\n', 1)[1].split('    runs-on:', 1)[0]
+        self.assertIn("if: needs.changes.outputs.backend == 'true'", backend)
+        self.assertIn("needs.changes.outputs.native == 'true'", native)
+        self.assertFalse((workflows / 'deploy-kotlin.yml').exists())
+        self.assertTrue((workflows / 'deploy-kotlin.yml.disabled').is_file())
+
     def test_frontend_pr_does_not_build_backend_or_database(self):
         self.assertEqual(select_scope('pull_request', [
             'frontend/src/app.tsx', 'src/components/session-menu.tsx',
             'package-lock.json', 'docs/design-spec.md']),
             dict(application=True, database=False, backend=False, native=False))
 
-    def test_backend_code_tests_migrations_and_build_inputs_require_backend(self):
+    def test_kotlin_code_and_tools_cannot_enable_paused_builds(self):
         for path in ['backend/src/main/kotlin/Activity.kt',
                      'backend/src/test/kotlin/ApiTest.kt',
                      'backend/src/main/resources/db/010.sql', 'backend/pom.xml',
@@ -27,13 +37,15 @@ class CiScope(unittest.TestCase):
                      'scripts/migration/activity-management-browser.mjs',
                      'scripts/migration/auth-browser.mjs']:
             with self.subTest(path=path):
-                self.assertTrue(select_scope('pull_request', [path])['backend'])
+                for event in ('pull_request', 'push', 'workflow_dispatch'):
+                    scope = select_scope(event, [path])
+                    self.assertFalse(scope['backend'] or scope['native'])
 
     def test_database_and_shared_contract_changes_select_their_dependents(self):
         self.assertEqual(select_scope('pull_request', ['supabase/migrations/010.sql']),
                          dict(application=True, database=True, backend=False, native=False))
         self.assertEqual(select_scope('pull_request', ['backend/contract/generated.ts']),
-                         dict(application=True, database=False, backend=True, native=True))
+                         dict(application=True, database=False, backend=False, native=False))
         self.assertEqual(select_scope('pull_request', ['supabase/functions/worker/index.ts']),
                          dict(application=True, database=False, backend=False, native=False))
 
@@ -41,12 +53,14 @@ class CiScope(unittest.TestCase):
         paths = ['backend/src/main/kotlin/Activity.kt', 'src/components/header.tsx',
                  'supabase/migrations/010.sql']
         for order in itertools.permutations(paths):
-            self.assertTrue(all(select_scope('pull_request', order).values()))
+            self.assertEqual(select_scope('pull_request', order),
+                             dict(application=True, database=True, backend=False, native=False))
 
     def test_documentation_and_unknown_build_inputs(self):
         self.assertFalse(any(select_scope('pull_request', [
             'backend/README.md', 'backend/docs/architecture.md', 'docs/design-spec.md']).values()))
-        self.assertTrue(all(select_scope('pull_request', ['new-toolchain.conf']).values()))
+        self.assertEqual(select_scope('pull_request', ['new-toolchain.conf']),
+                             dict(application=True, database=True, backend=False, native=False))
 
     def test_automatic_scope_is_independent_of_cache_and_event(self):
         for event in ('pull_request', 'push'):
@@ -61,12 +75,14 @@ class CiScope(unittest.TestCase):
             for path in ('backend/contract/openapi.json', 'scripts/migration/information-browser.mjs',
                          '.github/workflows/deploy-kotlin.yml', '.agents/unknown-tool'):
                 scope = select_scope(event, [path])
-                self.assertTrue(scope['backend'] and scope['native'])
+                self.assertTrue(scope['application'])
+                self.assertFalse(scope['backend'] or scope['native'])
 
     def test_unknown_baseline_manual_and_unknown_events_require_every_check(self):
         for event, paths in [('push', None), ('pull_request', None),
                              ('workflow_dispatch', []), ('unknown', [])]:
-            self.assertTrue(all(select_scope(event, paths).values()))
+            self.assertEqual(select_scope(event, paths),
+                             dict(application=True, database=True, backend=False, native=False))
 
     def test_workflow_baseline_lookup_handles_api_failure_under_strict_bash(self):
         root = Path(__file__).resolve().parents[2]
@@ -93,7 +109,8 @@ class CiScope(unittest.TestCase):
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertEqual(github_env.read_text(), f'MAIN_BASE_SHA={expected}\n')
                     if not expected:
-                        self.assertTrue(all(select_scope('push', changed_paths(expected, root)).values()))
+                        self.assertEqual(select_scope('push', changed_paths(expected, root)),
+                             dict(application=True, database=True, backend=False, native=False))
 
     def test_changes_since_successful_baseline_include_intermediate_failed_commits(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -124,7 +141,7 @@ class CiScope(unittest.TestCase):
             required = dict(zip(COMPONENTS, flags))
             valid = {('native-image' if name == 'native' else name):
                      'success' if required[name] == 'true' else 'skipped' for name in COMPONENTS}
-            if required['backend'] != required['native']:
+            if required['backend'] != 'false' or required['native'] != 'false':
                 with self.assertRaises(ValueError):
                     verify_results(required, 'success', valid)
                 continue

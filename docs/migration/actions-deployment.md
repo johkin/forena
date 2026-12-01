@@ -9,27 +9,24 @@ Supabase-jobbet.
 Next byggs från roten för Vercel-projektet `forena`. Jobbet provar `/login`
 på den byggda versionen före promotion till produktionsdomänerna.
 Rotens `vercel.json` stänger av Vercels automatiska Git-deploy.
-Kotlin och dess separata frontend kan publiceras tillsammans via manuell
-dispatch från main i `deploy-kotlin.yml`.
+Kotlin är pausat i GitHub Actions för PR, push och manuella körningar.
+CI behåller jobbnamnen `backend` och `native-image`; `verify` kräver att båda
+är överhoppade. Applikationsjobbet kör fortsatt webbläsarproven för Next och
+den separata frontendens mockade API. Manuell CI och okänd jämförelsebas kör
+applikations- och databaskontrollerna.
 
-## Workflow och artefakter
+## Återställning av Kotlin-spåret
 
-`.github/workflows/ci.yml` väljer berörda applikations-, databas- och backendjobb.
-`verify` kräver alla valda jobb. När Kotlin berörs kör CI JVM-sviten och verifierar native-imagen
-med `local-smoke.py --runtime-image` mot containern.
-Även en cacheträff måste klara detta prov för aktuell commit. Buildpack-bygget
-anger uttryckligen `linux/amd64`, samma arkitektur som runner, cache och release,
-och låser buildern till digesten från den senast godkända native-körningen.
-Det undviker att en ändrad `latest`-tagg byter till en ARM64-builder. Uppdatering
-av builderdigesten görs uttryckligen och verifieras med hela native-provet.
+Återställ pausändringen med en separat revert-PR. Den återställer CI-urvalet
+och filnamnet `.github/workflows/deploy-kotlin.yml` för det vilande workflowet
+(`deploy-kotlin.yml.disabled`). Efter en godkänd återställning krävs en lyckad
+manuell CI på aktuell main-SHA med verifierad native-artefakt före manuell
+Kotlin-release på samma SHA och prövning i miljön `kotlin-production`.
 
-`.github/workflows/deploy-kotlin.yml` gäller bara main med lyckad CI för exakt
-aktuell main-commit. Starta först workflowet **CI** manuellt på `main` och invänta
-lyckad full verifiering med artefakten `forena-backend-image-<SHA>`. Starta sedan
-**Deploy Kotlin site** manuellt på samma main-SHA. Om main har flyttats eller
-artefakten har löpt ut, kör full CI igen för aktuell main. GitHub-miljön `kotlin-production` behåller sin review-policy.
-Workflowen hämtar den verifierade imagen, kontrollerar innehåll och digest,
-bygger statisk frontend och skapar Build Output API-output med befintlig entrypoint.
+## Kotlin efter återaktivering
+
+Följande release-, cache- och CI-beskrivning gäller Kotlin-spåret efter återaktivering.
+
 VCR accepterar inte okomprimerade bildlager. `skopeo` från runnerns Ubuntu-paket
 normaliserar därför först CI:s Docker-arkiv till en lokal bild med gzip-lager
 och publicerar sedan den med `--preserve-digests`. Det hanterar blandade lagerformat
