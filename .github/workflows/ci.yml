@@ -134,11 +134,12 @@ jobs:
           export FORENA_PARITY_NEXT=http://127.0.0.1:3004
           export FORENA_PARITY_VITE=http://127.0.0.1:3000
           export FORENA_EVALUATION_ORIGINS=http://127.0.0.1:3004,http://127.0.0.1:3000
+          # Keep the screenshot-heavy attendance comparison on an idle runner.
+          node scripts/migration/attendance-browser.mjs
           xargs -P 2 -n 1 bash -c '
             TIMEFORMAT="$1 %3R s"
             time node "scripts/migration/$1.mjs" || { echo "::error::Failed $1"; exit 1; }
           ' _ <<'SUITES'
-          attendance-browser
           browser-frontend-mock
           app-update-browser
           team-attention-browser
