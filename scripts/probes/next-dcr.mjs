@@ -1,4 +1,5 @@
 // Run inside the disposable issuer's network namespace. No external endpoints.
+import { getMcpOAuthConfig, isAllowedOAuthToken } from "../../src/lib/mcp/oauth.ts";
 import assert from "node:assert/strict";
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 
@@ -64,4 +65,15 @@ assert.equal(claims.client_id, client.client_id);
 assert.equal(claims.iss, issuer);
 console.log("Real local issuer: discovery, DCR, user consent, code + S256 passed.");
 console.log("Issued access-token audience:", claims.aud);
-assert.ok([claims.aud].flat().includes(resource), "DCR gate: issuer did not sign the MCP resource into aud");
+const config = getMcpOAuthConfig();
+assert.equal(config?.resource, resource);
+const blockers = [];
+if (![claims.aud].flat().includes(resource)) blockers.push("issuer did not sign the MCP resource into aud");
+// Isolate client trust using a hypothetical audience. The signed token above stays intact.
+if (!isAllowedOAuthToken({ ...claims, aud: resource })) {
+  blockers.push("Next rejects the newly registered client even with the exact resource audience");
+}
+if (blockers.length) {
+  for (const blocker of blockers) console.error("DCR gate:", blocker);
+  process.exitCode = 1;
+}

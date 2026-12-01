@@ -36,4 +36,10 @@ docker run -d --name "$lab-auth" --network "$lab" \
   -e GOTRUE_OAUTH_SERVER_AUTHORIZATION_PATH=/oauth/consent \
   -e GOTRUE_OAUTH_SERVER_ENABLED=true -e GOTRUE_OAUTH_SERVER_ALLOW_DYNAMIC_REGISTRATION=true "$auth_image" >/dev/null
 await_ready docker exec "$lab-auth" wget -Y off -qO- http://127.0.0.1:9999/health
-docker run --rm -i --network "container:$lab-auth" node:24-alpine node --input-type=module < next-dcr.mjs
+# Include the actual Next token policy. All configuration is local to this test client.
+tar -C ../.. -cf - scripts/probes/next-dcr.mjs src/lib/mcp/oauth.ts |
+  docker run --rm -i --network "container:$lab-auth" -w /tmp/probe \
+    -e SITE_URL=http://localhost:3000 -e FORENA_MCP_OAUTH_ENABLED=true \
+    -e FORENA_MCP_OAUTH_ISSUER_URL=http://127.0.0.1:9999 \
+    -e FORENA_MCP_OAUTH_CLIENT_IDS=synthetic-preregistered \
+    node:24-alpine sh -ec 'tar xf - && node scripts/probes/next-dcr.mjs'
