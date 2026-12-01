@@ -1,13 +1,16 @@
-# Actions-deploy av Kotlin-sajten
+# Actions-deploy av Next och Kotlin
 
-Spring-autentisering enligt ADR-026 är den nya appens enda auth-lösning.
-Supabase kan fortsatt vara PostgreSQL-leverantör. Den äldre Next-appen har
-separat auth. Automatisk deploy till dess Vercel-projekt är avstängd
-i `.github/workflows/deploy-production.yml`; databas- och Edge-workerjobbet
-fortsätter. `git.deploymentEnabled: false` i rotens `vercel.json` stänger också
-av Vercels Git-deploy för både `main` och PR-/preview-brancher.
-Ingen produktionsaktivering ingår i denna PR.
+Efter lyckad CI för en push till main kör `deploy-production.yml` befintliga
+Supabase-migrationer och publicerar Edge-workers. Next-jobbet kräver också ett
+godkänt `application`-jobb för aktuell main-SHA. Om CI hoppade över apptestet
+publiceras ingen webbversion. Manuell dispatch av detta workflow kör endast
+Supabase-jobbet.
 
+Next byggs från roten för Vercel-projektet `forena`. Jobbet provar `/login`
+på den byggda versionen före promotion till produktionsdomänerna.
+Rotens `vercel.json` stänger av Vercels automatiska Git-deploy.
+Kotlin och dess separata frontend kan publiceras tillsammans via manuell
+dispatch från main i `deploy-kotlin.yml`.
 
 ## Workflow och artefakter
 
