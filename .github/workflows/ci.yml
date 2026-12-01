@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
@@ -43,49 +43,11 @@ jobs:
           fi
           echo "MAIN_BASE_SHA=$base_sha" >> "$GITHUB_ENV"
 
-      - name: Calculate backend build inputs
-        if: github.event_name == 'push'
-        id: backend-inputs
-        run: python3 scripts/deploy/build_inputs.py backend >> "$GITHUB_OUTPUT"
-
-      - name: Restore verified backend bundle for main
-        if: github.event_name == 'push'
-        id: backend-cache
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            ${{ runner.temp }}/forena-backend.tar.gz
-            ${{ runner.temp }}/backend-image.json
-            ${{ runner.temp }}/forena-api.jar
-          key: native-linux-amd64-v2-${{ steps.backend-inputs.outputs.epoch }}-${{ steps.backend-inputs.outputs.fingerprint }}
-
-      - name: Validate the restored backend image and migration JAR
-        if: steps.backend-cache.outputs.cache-hit == 'true'
-        run: |
-          docker load --input "$RUNNER_TEMP/forena-backend.tar.gz"
-          docker image inspect forena-backend:ci > "$RUNNER_TEMP/backend-image-inspect.json"
-          python3 scripts/deploy/use-backend-image.py verify-cache \
-            "$RUNNER_TEMP/backend-image.json" "$RUNNER_TEMP/backend-image-inspect.json" "$GITHUB_SHA"
-
       - name: Select relevant verification jobs
         id: scope
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || env.MAIN_BASE_SHA }}
-          BACKEND_CACHE_HIT: ${{ steps.backend-cache.outputs.cache-hit }}
         run: python3 scripts/deploy/ci_scope.py select >> "$GITHUB_OUTPUT"
-
-      - name: Retain the verified bundle for reuse in this run
-        if: steps.scope.outputs.native == 'true' && steps.scope.outputs.backend == 'false'
-        uses: actions/upload-artifact@v7
-        with:
-          name: forena-reused-backend-${{ github.sha }}
-          path: |
-            ${{ runner.temp }}/forena-backend.tar.gz
-            ${{ runner.temp }}/backend-image.json
-            ${{ runner.temp }}/forena-api.jar
-          compression-level: 0
-          retention-days: 3
-          if-no-files-found: error
 
   application:
     needs: changes
@@ -303,7 +265,7 @@ jobs:
     if: >-
       always() && needs.changes.result == 'success' &&
       needs.changes.outputs.native == 'true' &&
-      (needs.backend.result == 'success' || needs.backend.result == 'skipped')
+      needs.backend.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -319,25 +281,16 @@ jobs:
           cache-dependency-path: backend/pom.xml
 
       - name: Download verified migration JAR
-        if: needs.changes.outputs.backend == 'true'
         uses: actions/download-artifact@v8
         with:
           name: forena-migration-jar-${{ github.sha }}
           path: backend/target
-
-      - name: Download the already verified backend bundle
-        if: needs.changes.outputs.backend == 'false'
-        uses: actions/download-artifact@v8
-        with:
-          name: forena-reused-backend-${{ github.sha }}
-          path: ${{ runner.temp }}
 
       - name: Calculate backend build inputs
         id: backend-inputs
         run: python3 scripts/deploy/build_inputs.py backend >> "$GITHUB_OUTPUT"
 
       - name: Restore unchanged native image
-        if: needs.changes.outputs.backend == 'true'
         id: native-cache
         uses: actions/cache/restore@v4
         with:
@@ -348,7 +301,7 @@ jobs:
           key: native-linux-amd64-v2-${{ steps.backend-inputs.outputs.epoch }}-${{ steps.backend-inputs.outputs.fingerprint }}
 
       - name: Load and verify cached image
-        if: needs.changes.outputs.backend == 'false' || steps.native-cache.outputs.cache-hit == 'true'
+        if: steps.native-cache.outputs.cache-hit == 'true'
         run: |
           docker load --input "$RUNNER_TEMP/forena-backend.tar.gz"
           docker image inspect forena-backend:ci > "$RUNNER_TEMP/backend-image-inspect.json"
@@ -358,7 +311,7 @@ jobs:
           cp "$RUNNER_TEMP/forena-api.jar" backend/target/forena-api.jar
 
       - name: Build native container with Spring Boot buildpacks
-        if: needs.changes.outputs.backend == 'true' && steps.native-cache.outputs.cache-hit != 'true'
+        if: steps.native-cache.outputs.cache-hit != 'true'
         run: >-
           backend/mvnw -f backend/pom.xml --batch-mode --no-transfer-progress
           -Pnative -DskipTests
@@ -407,7 +360,7 @@ jobs:
             "$RUNNER_TEMP/backend-image.json" "$RUNNER_TEMP/backend-image-inspect.json" "$GITHUB_SHA"
 
       - name: Cache successfully tested native image
-        if: needs.changes.outputs.backend == 'true' && steps.native-cache.outputs.cache-hit != 'true'
+        if: steps.native-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: |

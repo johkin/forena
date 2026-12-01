@@ -1,4 +1,4 @@
-"""Select affected checks and reuse verified backend builds for main releases."""
+"""Select affected checks for pull requests, main pushes and manual verification."""
 import os
 from pathlib import PurePosixPath
 import re
@@ -8,7 +8,7 @@ import sys
 COMPONENTS = ('application', 'database', 'backend', 'native')
 
 
-def select_scope(event, paths, *, backend_cache_hit=False):
+def select_scope(event, paths):
     if event not in {'pull_request', 'push'} or paths is None:
         return dict.fromkeys(COMPONENTS, True)
     scope = dict.fromkeys(COMPONENTS, False)
@@ -16,6 +16,15 @@ def select_scope(event, paths, *, backend_cache_hit=False):
         if not path or path in {'README.md', 'AGENTS.md', 'DESIGN.md', 'LICENSE',
                                 'backend/README.md', 'frontend/README.md'} or path.startswith(
                 ('docs/', 'backend/docs/', 'frontend/docs/')):
+            continue
+        if path.startswith('.agents/') and (path.endswith('.md') or
+                path == '.agents/skills/SUPABASE-LICENSE'):
+            continue
+        if path in {'proxy.ts', 'tests/activity-timing-cases.ts', 'tests/run-activity-timing.mjs',
+                    '.github/workflows/deploy-production.yml',
+                    '.github/workflows/deploy-notification-worker.yml'}:
+            # Preserve the existing application and database gates for these inputs.
+            scope['application'] = scope['database'] = True
             continue
         if path.startswith(('backend/', 'deploy/backend/')) or PurePosixPath(path).name in {
                 'pom.xml', 'mvnw', 'mvnw.cmd'}:
@@ -26,27 +35,19 @@ def select_scope(event, paths, *, backend_cache_hit=False):
             scope['application'] = True
             if not path.startswith('supabase/functions/'):
                 scope['database'] = True
-        elif path in {'scripts/deploy/build_inputs.py', 'scripts/deploy/use-backend-image.py',
-                      'scripts/deploy/ci_scope.py', 'scripts/deploy/test_ci_scope.py',
-                      '.github/workflows/ci.yml',
-                      'scripts/migration/activity-management-browser.mjs',
-                      'scripts/migration/auth-browser.mjs'}:
+        elif path.startswith(('scripts/deploy/', 'scripts/migration/')) or path in {
+                '.github/workflows/ci.yml', '.github/workflows/deploy-kotlin.yml',
+                'scripts/configure-kotlin-telegram.mjs', 'deploy/vercel.kotlin.json'}:
             scope['application'] = scope['backend'] = True
         elif path.startswith(('frontend/', 'src/', 'public/', 'scripts/', 'deploy/frontend/')) or path in {
                 'package.json', 'package-lock.json', 'tsconfig.json', '.npmrc',
                 'next.config.ts', 'next-env.d.ts', 'eslint.config.mjs',
-                '.github/workflows/ci.yml', '.github/workflows/deploy-kotlin.yml',
-                'deploy/vercel.kotlin.json', 'vercel.json'} or path.startswith('vitest.config.'):
+                'vercel.json'} or path.startswith('vitest.config.'):
             scope['application'] = True
         else:
             # Unknown build inputs must not silently lose verification.
             return dict.fromkeys(COMPONENTS, True)
-    if event == 'push':
-        # A missing/expired exact-key cache must produce a fresh release image.
-        scope['backend'] |= not backend_cache_hit
-        scope['native'] = True
-    else:
-        scope['native'] = scope['backend']
+    scope['native'] = scope['backend']
     return scope
 
 
@@ -66,7 +67,7 @@ def changed_paths(base, root=None):
 def verify_results(required, scope_result, results):
     if scope_result != 'success' or set(required) != set(COMPONENTS):
         raise ValueError('CI scope did not finish successfully')
-    if required['backend'] == 'true' and required['native'] != 'true':
+    if required['backend'] != required['native']:
         raise ValueError('Backend changes require native verification')
     for component, value in required.items():
         if value not in {'true', 'false'}:
@@ -88,8 +89,7 @@ if __name__ == '__main__':
     elif sys.argv[1:] == ['select']:
         event = os.environ['GITHUB_EVENT_NAME']
         paths = changed_paths(os.environ.get('BASE_SHA'))
-        for name, required in select_scope(event, paths,
-                backend_cache_hit=os.environ.get('BACKEND_CACHE_HIT') == 'true').items():
+        for name, required in select_scope(event, paths).items():
             print(name + '=' + str(required).lower())
     else:
         raise SystemExit('Usage: ci_scope.py select|verify')
