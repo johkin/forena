@@ -5,7 +5,12 @@ import { assertSameRendering } from './ui-parity-images.mjs';
 
 const origins = [process.env.FORENA_PARITY_NEXT ?? 'http://127.0.0.1:3004', process.env.FORENA_PARITY_VITE ?? 'http://localhost:3005'];
 for (const origin of origins) assert.ok(['127.0.0.1', 'localhost'].includes(new URL(origin).hostname));
-const browser = await chromium.launch({ headless: true, ...(process.env.FORENA_BROWSER_EXECUTABLE ? { executablePath: process.env.FORENA_BROWSER_EXECUTABLE } : {}) });
+const browser = await chromium.launch({
+  headless: true,
+  // Repaint whole tiles after dialog scrolling so rounded edges do not depend on earlier frames.
+  args: ['--disable-partial-raster'],
+  executablePath: process.env.FORENA_BROWSER_EXECUTABLE,
+});
 await mkdir('frontend/.evidence/attendance', { recursive: true });
 async function verifyFocusContainment(page, dialog) {
   const controls = dialog.locator('button:enabled:visible, input:enabled:visible, summary:visible, a[href]:visible');
