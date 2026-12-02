@@ -1,3 +1,4 @@
+import { postgresSignalWork } from "../_shared/signal-work.ts";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { processDisciplineActivityEvents } from "../_shared/discipline-event-worker.ts";
@@ -19,7 +20,7 @@ Deno.serve(async (request: Request) => {
   try {
     await processDisciplineActivityEvents(supabase);
     try {
-      const signals = await processCapabilitySignals(supabase);
+      const signals = await processCapabilitySignals(postgresSignalWork(supabase));
       console.info("scheduled_task_worker.signals_complete", { runId, ...signals });
     } catch {
       // Signal retries must not block existing invitation/capability scheduling.

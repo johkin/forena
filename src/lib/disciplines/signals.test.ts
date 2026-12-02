@@ -1,3 +1,4 @@
+import { postgresSignalWork } from "../../../supabase/functions/_shared/signal-work";
 import { describe, expect, it, vi } from "vitest";
 import { footballPackage } from "@/disciplines/football/definition";
 import type { CapabilityContext } from "../../../supabase/functions/_shared/capability-types";
@@ -61,21 +62,26 @@ describe("capability signals", () => {
     const rpc = vi.fn(async (name: string) => name === "claim_signal_contexts"
       ? { data: [{ activityId: "match", revision: 7, contexts: [{ ...context, acceptedPlayers: 9 }] }], error: null }
       : { data: 1, error: null });
-    expect(await processCapabilitySignals({ rpc })).toEqual({ processed: 5 });
+    expect(await processCapabilitySignals(postgresSignalWork({ rpc }))).toEqual({ processed: 5 });
     expect(rpc.mock.calls[0]).toEqual(["consume_signal_domain_events", { batch_size: 500 }]);
     expect(rpc).toHaveBeenCalledWith("apply_signal_evaluations", { evaluations: [{ activityId: "match", revision: 7, nextEvaluationAt: "2026-10-09T12:00:00.000Z", signals: [] }] });
     expect(rpc).toHaveBeenCalledTimes(11);
   });
   it("leaves failed event consumption retryable instead of evaluating incomplete work", async () => {
     const rpc = vi.fn(async () => ({ data: null, error: new Error("unavailable") }));
-    await expect(processCapabilitySignals({ rpc })).rejects.toThrow("Could not consume signal events");
+    await expect(processCapabilitySignals(postgresSignalWork({ rpc }))).rejects.toThrow("Could not consume signal events");
     expect(rpc).toHaveBeenCalledTimes(1);
+  });
+  it("rejects malformed worker replies instead of reporting an idle queue", async () => {
+    const work = postgresSignalWork({ rpc: vi.fn(async () => ({ data: null, error: null })) });
+    await expect(work.claimActivities()).rejects.toThrow("Could not claim signal evaluation");
+    await expect(work.apply([])).rejects.toThrow("Could not persist signals");
   });
   it("propagates persistence failure so claimed work can retry", async () => {
     const rpc = vi.fn(async (name: string) => name === "consume_signal_domain_events"
       ? { data: 0, error: null } : name === "claim_signal_contexts"
       ? { data: [{ activityId: "match", revision: 7, contexts: [context] }], error: null }
       : { data: null, error: new Error("unavailable") });
-    await expect(processCapabilitySignals({ rpc })).rejects.toThrow("Could not persist signals");
+    await expect(processCapabilitySignals(postgresSignalWork({ rpc }))).rejects.toThrow("Could not persist signals");
   });
 });
