@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST, GET, DELETE } from "./route";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { TeamAssistantError } from "@/lib/ai/team-assistant-types";
 
 const mocks = vi.hoisted(() => ({ authenticate: vi.fn(), context: vi.fn(), rpc: vi.fn(), from: vi.fn() }));
