@@ -255,8 +255,7 @@ när den är satt; annars visas adressen för den aktuella sajten.
 En klient med TypeScript-SDK:n kan ansluta så här:
 
 ```ts
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 
 const client = new Client({ name: "forena-client", version: "1.0.0" });
 const transport = new StreamableHTTPClientTransport(

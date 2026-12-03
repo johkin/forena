@@ -1,10 +1,10 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { loadTeamAssistantContext } from "@/lib/ai/team-assistant-context";
 import { TeamAssistantError, type AssistantDependencies } from "@/lib/ai/team-assistant-types";
 import { normalizeActivityDraft } from "@/lib/ai/activity-draft";
 
-const teamInput = { teamId: z.string().uuid() };
+const teamInput = z.object({ teamId: z.string().uuid() });
 const readOnly = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 
 function result(value: Record<string, unknown>) {
@@ -40,7 +40,7 @@ export function createForenaMcpServer(dependencies: AssistantDependencies) {
 
   server.registerTool("list_teams", {
     description: "Lista lag du har åtkomst till. Paginering gäller synliga kandidater; fortsätt med nextOffset även om teams är tom.",
-    inputSchema: { offset: z.number().int().min(0).max(100000).default(0) }, annotations: readOnly,
+    inputSchema: z.object({ offset: z.number().int().min(0).max(100000).default(0) }), annotations: readOnly,
   }, ({ offset }) => guarded("list_teams", async () => {
     const [{ data: teams, error }, { data: people, error: peopleError }, { data: guardians, error: guardianError }] = await Promise.all([
       supabase.from("teams").select("id, name, organization_id").order("id").range(offset, offset + 24),
@@ -96,7 +96,7 @@ export function createForenaMcpServer(dependencies: AssistantDependencies) {
 
   server.registerTool("get_accepted_participant_names", {
     description: "Hämta visningsnamn på dem som tackat ja till en av aktiviteterna i get_team_overview. Kräver invitation.manage.",
-    inputSchema: { ...teamInput, activityId: z.string().uuid() }, annotations: readOnly,
+    inputSchema: teamInput.extend({ activityId: z.string().uuid() }), annotations: readOnly,
   }, ({ teamId, activityId }) => guarded("get_accepted_participant_names", async () => {
     await requirePermission(teamId, "invitation.manage");
     const data = await context(teamId);
@@ -112,13 +112,13 @@ export function createForenaMcpServer(dependencies: AssistantDependencies) {
 
   server.registerTool("prepare_activity_draft", {
     description: "Validera ett aktivitetsförslag för granskning. Sparar inget och skickar inga kallelser. Datum och tid avser föreningens tidszon. Kräver activity.manage. Återkommande serie: ISO-veckodagar 1=måndag, 7=söndag.",
-    inputSchema: { ...teamInput,
+    inputSchema: teamInput.extend({
       title: z.string().min(1).max(160), description: z.string().min(1).max(5000), location: z.string().min(1).max(240),
       startsOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), startTime: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/),
       durationMinutes: z.union([z.literal(30), z.literal(45), z.literal(60), z.literal(75), z.literal(90), z.literal(120), z.literal(180), z.literal(480)]),
       gatheringMinutesBefore: z.union([z.literal(0), z.literal(15), z.literal(30), z.literal(45), z.literal(60)]),
       recurrence: z.object({ weekdays: z.array(z.number().int().min(1).max(7)).min(1).max(7), endsOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable() }).optional(),
-    }, annotations: readOnly,
+    }), annotations: readOnly,
   }, ({ teamId, ...draft }) => guarded("prepare_activity_draft", async () => {
     await requirePermission(teamId, "activity.manage");
     const data = await context(teamId);
