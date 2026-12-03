@@ -77,9 +77,12 @@ async function interaction(req, res) {
   if (prompt.name === 'login') return provider.interactionFinished(req, res, { login: { accountId: userId } });
   if (session?.accountId !== userId || params.redirect_uri !== redirect || params.scope !== scope) return res.writeHead(403).end();
   if (req.method === 'GET') {
-    const escape = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-    res.setHeader('Content-Security-Policy', "default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
-    return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(`<!doctype html><html lang="sv"><title>Godkänn läsåtkomst</title><h1>Dela testlagets visningsnamn med ChatGPT?</h1><p>Lag ${teamId} · ${scope}</p><p>Klient ${escape(params.client_id)} · ${escape(redirect)}</p><form method="post"><button name="decision" value="deny">Avbryt</button><button name="decision" value="approve">Godkänn läsåtkomst</button></form></html>`);
+    const pageUrl = new URL('/oauth/preview-consent', 'http://127.0.0.1:43005');
+    pageUrl.search = new URLSearchParams({ team: teamId, client: params.client_id, callback: redirect, interaction: uid });
+    const page = await fetch(pageUrl, { redirect: 'error', signal: AbortSignal.timeout(10000) });
+    if (!page.ok) return res.writeHead(503).end();
+    res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+    return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(await page.text());
   }
   if (req.headers.origin !== origin) return res.writeHead(403).end();
   let body = '';
