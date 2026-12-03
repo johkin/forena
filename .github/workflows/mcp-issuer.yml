@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - tools/mcp-issuer/**
+      - src/lib/mcp/member-names.ts
       - .github/workflows/mcp-issuer.yml
 permissions:
   contents: read

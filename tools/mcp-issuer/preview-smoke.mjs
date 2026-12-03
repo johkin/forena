@@ -1,0 +1,60 @@
+// Opt-in browser verification for the disposable local Supabase seed only.
+import assert from 'node:assert/strict';
+import { createHash, randomBytes } from 'node:crypto';
+import { chromium } from '@playwright/test';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+
+const origin = 'https://127.0.0.1:44433';
+const redirect = origin + '/callback';
+const teamId = '20000000-0000-0000-0000-000000000001';
+const resource = origin + '/api/mcp';
+const protectedMetadata = await fetch(origin + '/.well-known/oauth-protected-resource/api/mcp').then(r => r.json());
+assert.deepEqual(protectedMetadata.authorization_servers, [origin]);
+assert.equal(protectedMetadata.resource, resource);
+const discovery = await fetch(origin + '/.well-known/oauth-authorization-server').then(r => r.json());
+const registration = await fetch(discovery.registration_endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ redirect_uris: [redirect], grant_types: ['authorization_code'], response_types: ['code'], token_endpoint_auth_method: 'none', scope: 'teams.read' }) });
+assert.equal(registration.status, 201);
+const { client_id } = await registration.json();
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
+try {
+  const verifier = randomBytes(48).toString('base64url');
+  const auth = new URL(discovery.authorization_endpoint);
+  auth.search = new URLSearchParams({ response_type: 'code', client_id, redirect_uri: redirect, resource, scope: 'teams.read',
+    code_challenge_method: 'S256', code_challenge: createHash('sha256').update(verifier).digest('base64url') });
+  async function authorize(approve) {
+    const context = await browser.newContext({ ignoreHTTPSErrors: true });
+    context.setDefaultTimeout(15000);
+    try {
+      const page = await context.newPage();
+      const state = randomBytes(24).toString('base64url');
+      auth.searchParams.set('state', state);
+      await page.goto(auth.href);
+      await page.getByLabel('E-postadress').fill('ledare@forena.test');
+      await page.getByLabel('Lösenord', { exact: true }).fill('Forena-test-2026!');
+      await page.getByRole('button', { name: 'Logga in', exact: true }).click();
+      await page.getByRole('button', { name: approve ? 'Godkänn läsåtkomst' : 'Avbryt' }).click();
+      await page.waitForURL(url => url.origin + url.pathname === redirect);
+      const returned = new URL(page.url()).searchParams;
+      assert.equal(returned.get('state'), state);
+      return returned;
+    } finally { await context.close(); }
+  }
+  assert.equal((await authorize(false)).get('error'), 'access_denied');
+  const code = (await authorize(true)).get('code');
+  assert.ok(code);
+  const tokens = await fetch(discovery.token_endpoint, { method: 'POST',
+    body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: redirect, client_id, code_verifier: verifier, resource }) });
+  assert.equal(tokens.status, 200);
+  const { access_token } = await tokens.json();
+  const client = new Client({ name: 'synthetic-preview', version: '1' });
+  try {
+    await client.connect(new StreamableHTTPClientTransport(new URL(resource), { requestInit: { headers: { Authorization: 'Bearer ' + access_token } } }));
+    assert.deepEqual((await client.listTools()).tools.map(tool => tool.name), ['get_team_member_names']);
+    const read = id => client.callTool({ name: 'get_team_member_names', arguments: { teamId: id } });
+    assert.ok((await read(teamId)).structuredContent.names.includes('Elsa'));
+    assert.equal((await read('20000000-0000-4000-8000-000000000099')).isError, true);
+    console.log('Passed password login, denial, consent, code exchange and team-scoped MCP reads');
+  } finally { await client.close(); }
+} finally { await browser.close(); }

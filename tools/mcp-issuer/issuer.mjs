@@ -2,7 +2,7 @@ import Provider, { errors } from 'oidc-provider';
 
 export const scope = 'teams.read';
 
-export function createIssuer({ origin, resource, redirect, jwks, cookieKeys, Adapter, findAccount }) {
+export function createIssuer({ origin, resource, redirect, jwks, cookieKeys, Adapter, findAccount, extraTokenClaims, loadExistingGrant }) {
   if (!jwks?.keys?.length || !jwks.keys.every(k => k.d && k.kid && k.alg === 'RS256')
       || !cookieKeys?.length || !cookieKeys.every(k => typeof k === 'string' && k.length >= 32)
       || !Adapter || typeof findAccount !== 'function') {
@@ -10,6 +10,8 @@ export function createIssuer({ origin, resource, redirect, jwks, cookieKeys, Ada
   }
   if (new URL(resource).origin + '/api/mcp' !== resource) throw new Error('Invalid MCP resource');
   return new Provider(origin, {
+    ...(extraTokenClaims && { extraTokenClaims }),
+    ...(loadExistingGrant && { loadExistingGrant }),
     adapter: Adapter, jwks, cookies: { keys: cookieKeys }, findAccount,
     clients: [], scopes: [scope], responseTypes: ['code'],
     clientAuthMethods: ['none'], pkce: { required: () => true },
@@ -46,7 +48,7 @@ export function createIssuer({ origin, resource, redirect, jwks, cookieKeys, Ada
 }
 
 // Called by the host only after authenticating the session and collecting approval.
-export async function approveConsent(provider, req, res, resource) {
+export async function approveConsent(provider, req, res, resource, bindGrant) {
   const { prompt, params, session } = await provider.interactionDetails(req, res);
   if (prompt.name !== 'consent' || !session?.accountId || params.scope !== scope
       || (params.resource !== undefined && params.resource !== resource)) {
@@ -55,5 +57,7 @@ export async function approveConsent(provider, req, res, resource) {
   const grant = new provider.Grant({ clientId: params.client_id, accountId: session.accountId });
   grant.addOIDCScope(scope);
   grant.addResourceScope(resource, scope);
-  await provider.interactionFinished(req, res, { consent: { grantId: await grant.save() } });
+  const grantId = await grant.save();
+  if (bindGrant) await bindGrant(grantId);
+  await provider.interactionFinished(req, res, { consent: { grantId } });
 }

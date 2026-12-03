@@ -1,3 +1,4 @@
+import { readTeamMemberNames } from "./member-names";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { loadTeamAssistantContext } from "@/lib/ai/team-assistant-context";
@@ -85,13 +86,7 @@ export function createForenaMcpServer(dependencies: AssistantDependencies) {
     inputSchema: teamInput, annotations: readOnly,
   }, ({ teamId }) => guarded("get_team_member_names", async () => {
     await requirePermission(teamId, "team.view");
-    const { data, error } = await supabase.from("memberships").select("person_id").eq("team_id", teamId).in("role", ["participant", "leader"]).is("ends_on", null).limit(500);
-    if (error) throw new Error("Query failed");
-    const ids = [...new Set((data ?? []).map(m => m.person_id))];
-    if (!ids.length) return { names: [] };
-    const { data: people, error: peopleError } = await supabase.from("people").select("display_name").in("id", ids).order("display_name").limit(500);
-    if (peopleError) throw new Error("Query failed");
-    return { names: (people ?? []).map(p => p.display_name), truncated: data?.length === 500 };
+    return readTeamMemberNames(supabase, teamId);
   }));
 
   server.registerTool("get_accepted_participant_names", {
