@@ -6,7 +6,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "test": "node --test test.mjs preview-resource.test.mjs"
+    "test": "node --test test.mjs preview-resource-contract.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.0",

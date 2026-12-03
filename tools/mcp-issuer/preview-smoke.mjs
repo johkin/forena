@@ -24,7 +24,8 @@ try {
   auth.search = new URLSearchParams({ response_type: 'code', client_id, redirect_uri: redirect, resource, scope: 'teams.read',
     code_challenge_method: 'S256', code_challenge: createHash('sha256').update(verifier).digest('base64url') });
   async function authorize(approve) {
-    const context = await browser.newContext({ ignoreHTTPSErrors: true });
+    const viewport = approve ? { width: 390, height: 844 } : { width: 1280, height: 800 };
+    const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport });
     context.setDefaultTimeout(15000);
     try {
       const page = await context.newPage();
@@ -34,6 +35,11 @@ try {
       await page.getByLabel('E-postadress').fill('ledare@forena.test');
       await page.getByLabel('Lösenord', { exact: true }).fill('Forena-test-2026!');
       await page.getByRole('button', { name: 'Logga in', exact: true }).click();
+      await page.getByRole('heading', { name: 'Dela testlagets visningsnamn med ChatGPT?' }).waitFor();
+      const form = page.locator('.auth-card .auth-form');
+      await form.waitFor();
+      assert.equal(await form.evaluate(el => getComputedStyle(el).display), 'grid');
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await page.getByRole('button', { name: approve ? 'Godkänn läsåtkomst' : 'Avbryt' }).click();
       await page.waitForURL(url => url.origin + url.pathname === redirect);
       const returned = new URL(page.url()).searchParams;

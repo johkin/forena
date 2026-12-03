@@ -59,7 +59,9 @@ om testprojekt, callback eller tillåtet konto/lag byts.
 
 På en särskild testdomän ska TLS-proxyn behålla Host. Led /login inklusive
 Next-formulärets POST, /_next/* och ordinarie webbassets till den privata
-Next-processen. Led exakt /api/mcp, /.well-known/oauth-protected-resource/api/mcp,
+Next-processen på 127.0.0.1:43005, startad med FORENA_SYNTHETIC_PREVIEW=enabled.
+Utfärdaren hämtar samtyckesvyn från /oauth/preview-consent över loopback.
+Den sökvägen behöver bara nås internt. Led exakt /api/mcp, /.well-known/oauth-protected-resource/api/mcp,
 de båda discovery-adresserna under /.well-known, /interaction/* och utfärdarens
 /auth, /auth/*, /reg, /token, /token/revocation samt /jwks till preview-processen.
 Tillåt endast dessa vägar. Skydda publik registrering med en anropsgräns i
