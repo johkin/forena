@@ -1,0 +1,59 @@
+import Provider, { errors } from 'oidc-provider';
+
+export const scope = 'teams.read';
+
+export function createIssuer({ origin, resource, redirect, jwks, cookieKeys, Adapter, findAccount }) {
+  if (!jwks?.keys?.length || !jwks.keys.every(k => k.d && k.kid && k.alg === 'RS256')
+      || !cookieKeys?.length || !cookieKeys.every(k => typeof k === 'string' && k.length >= 32)
+      || !Adapter || typeof findAccount !== 'function') {
+    throw new Error('Persistent keys, adapter and account lookup are required');
+  }
+  if (new URL(resource).origin + '/api/mcp' !== resource) throw new Error('Invalid MCP resource');
+  return new Provider(origin, {
+    adapter: Adapter, jwks, cookies: { keys: cookieKeys }, findAccount,
+    clients: [], scopes: [scope], responseTypes: ['code'],
+    clientAuthMethods: ['none'], pkce: { required: () => true },
+    clientDefaults: { scope, token_endpoint_auth_method: 'none' },
+    extraClientMetadata: {
+      properties: ['scope'],
+      validator(_ctx, _key, _value, client) {
+        if (client.scope !== scope || client.application_type !== 'web'
+            || client.redirect_uris.length !== 1 || client.redirect_uris[0] !== redirect
+            || client.grant_types.some(type => !['authorization_code', 'refresh_token'].includes(type))
+            || !client.grant_types.includes('authorization_code')) {
+          throw new errors.InvalidClientMetadata('Unsupported public MCP client configuration');
+        }
+      },
+    },
+    issueRefreshToken: (_ctx, client) => client.grantTypeAllowed('refresh_token'),
+    rotateRefreshToken: true,
+    ttl: { AccessToken: 300, AuthorizationCode: 60, Interaction: 600,
+      Session: 3600, Grant: 86400, RefreshToken: 86400 },
+    features: {
+      devInteractions: { enabled: false }, userinfo: { enabled: false },
+      registration: { enabled: true, issueRegistrationAccessToken: false },
+      revocation: { enabled: true, allowedPolicy: (_ctx, client, token) => token.clientId === client.clientId },
+      resourceIndicators: {
+        enabled: true, defaultResource: () => resource, useGrantedResource: () => true,
+        getResourceServerInfo(_ctx, requested) {
+          if (requested !== resource) throw new errors.InvalidTarget();
+          return { scope, audience: resource, accessTokenFormat: 'jwt', accessTokenTTL: 300,
+            jwt: { sign: { alg: 'RS256' } } };
+        },
+      },
+    },
+  });
+}
+
+// Called by the host only after authenticating the session and collecting approval.
+export async function approveConsent(provider, req, res, resource) {
+  const { prompt, params, session } = await provider.interactionDetails(req, res);
+  if (prompt.name !== 'consent' || !session?.accountId || params.scope !== scope
+      || (params.resource !== undefined && params.resource !== resource)) {
+    throw new Error('Interaction does not match the MCP consent');
+  }
+  const grant = new provider.Grant({ clientId: params.client_id, accountId: session.accountId });
+  grant.addOIDCScope(scope);
+  grant.addResourceScope(resource, scope);
+  await provider.interactionFinished(req, res, { consent: { grantId: await grant.save() } });
+}
