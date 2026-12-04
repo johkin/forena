@@ -271,8 +271,9 @@ verktygskatalogen på just denna ingång med `get_team_member_names`.
 
 Generera nycklar i en betrodd miljö och lägg dem direkt i hemlighetshanteringen.
 Vid normal nyckelrotation läggs den nya nyckeln först och den tidigare behålls
-under utestående tokens respektive cookies livstid. Skydda DCR-rutten
-`/api/chatgpt/reg` med anropsgräns i projektets befintliga ingress före aktivering.
+under utestående tokens respektive cookies livstid. Utfärdaren tillåter fyra registreringsanrop per timme och 60 auktoriseringsanrop per minut
+för hela pilotinstallationen. Vid HTTP 429 anger Retry-After väntetiden.
+Dynamiska klientregistreringar löper ut efter 30 dagar. Skapa då en ny anslutning med DCR.
 Distribuera inställningarna med projektets ordinarie godkända leveransflöde.
 
 Efter aktivering ska resursmetadata visa exakt MCP-adress och `teams.read`.
@@ -285,9 +286,7 @@ Därefter behövs ny webbauktorisering. Verktyget använder webbidentitetens RLS
 För återställning, sätt flaggan till `false` och leverera inställningen på
 samma installation. För att permanent återkalla pilotens sessioner och
 registreringar, spärra databasrollens LOGIN och töm pilotens privata tabell
-via driftens normala rutin innan eventuell återaktivering. Rensa även utgångna
-poster regelbundet, eftersom samtyckesbindningar innehåller tidsbegränsade
-webbuppgifter.
+via driftens normala rutin innan eventuell återaktivering. En pg_cron-körning rensar utgångna poster var tionde minut.
 
 OAuth-biblioteket tar Nodes IncomingMessage och ServerResponse. Next Pages API
 ger det gränssnittet med avstängd body-parser. App Router hanterar fortfarande

@@ -104,7 +104,7 @@ export function createRuntime() {
         record.params.redirect_uri !== redirect || record.params.scope !== scope) return null;
     return { teamId, clientId: record.params.client_id, redirectUri: redirect, action: '/api/chatgpt/interaction/' + uid };
   }
-  return { consentDetails, origin, keys, bindings, userClient, teamId, userId, interaction, oauth };
+  return { admit: Adapter.admit, consentDetails, origin, keys, bindings, userClient, teamId, userId, interaction, oauth };
 }
 
 let runtime;

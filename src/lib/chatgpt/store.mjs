@@ -3,6 +3,11 @@ import postgres from 'postgres';
 export function openStore(url, environment, local) {
   const sql = postgres(url, { ssl: local ? false : 'verify-full', prepare: false, max: 2, idle_timeout: 10 });
   return class Adapter {
+    // One fixed row per route, shared by every function instance.
+    static async admit(bucket) {
+      const [row] = await sql`select mcp_private.admit(${environment}, ${bucket}) as allowed`;
+      return row.allowed;
+    }
     constructor(model) { this.model = model; }
     async lookup(column, value) {
       const [row] = await sql`select payload from mcp_private.records
@@ -14,8 +19,10 @@ export function openStore(url, environment, local) {
     findByUid(uid) { return this.lookup(sql`payload->>'uid'`, uid); }
     findByUserCode(code) { return this.lookup(sql`payload->>'userCode'`, code); }
     async upsert(id, payload, ttl) {
+      // DCR registrations have no protocol TTL. Retain pilot clients for 30 days.
+      const lifetime = this.model === 'Client' ? 30 * 86400 : ttl ?? null;
       await sql`insert into mcp_private.records values
-        (${environment}, ${this.model}, ${id}, ${sql.json(payload)}, now() + ${ttl ?? null}::double precision * interval '1 second')
+        (${environment}, ${this.model}, ${id}, ${sql.json(payload)}, now() + ${lifetime}::double precision * interval '1 second')
         on conflict (environment, model, id) do update set payload = excluded.payload, expires_at = excluded.expires_at`;
     }
     async consume(id) {
