@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { POST } from "./route";
+import { authenticateMcp } from "@/lib/mcp/auth";
 
 const auth = vi.hoisted(() => ({ getClaims: vi.fn(), getUser: vi.fn() }));
 vi.mock("@supabase/supabase-js", () => ({ createClient: () => ({ auth }) }));
@@ -14,17 +14,16 @@ it.each([
   ["known-client", "authenticated", true, 401],
   ["known-client", "https://forena.example/api/mcp", false, 401],
   ["known-client", "https://forena.example/api/mcp", true, 200],
-] as const)("tools/list checks client %s, audience %s and active user %s", async (client, aud, active, status) => {
+] as const)("Legacy Supabase authentication checks client %s, audience %s and active user %s", async (client, aud, active, status) => {
   vi.stubEnv("SITE_URL", "https://forena.example");
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://issuer.example");
   vi.stubEnv("FORENA_MCP_OAUTH_CLIENT_IDS", "known-client");
   vi.stubEnv("FORENA_MCP_OAUTH_ENABLED", "true");
   auth.getClaims.mockResolvedValue({ data: { claims: { sub: "synthetic", role: "authenticated", client_id: client, aud } } });
   auth.getUser.mockResolvedValue({ data: { user: active ? { id: "synthetic" } : null } });
-  const response = await POST(new Request("https://forena.example/api/mcp", {
+  const result = await authenticateMcp(new Request("https://forena.example/api/mcp", {
     method: "POST", headers: { authorization: "Bearer synthetic", "content-type": "application/json", accept: "application/json, text/event-stream" },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
   }));
-  expect(response.status).toBe(status);
-  if (status === 200) expect((await response.json()).result.tools.length).toBeGreaterThan(0);
+  expect(Boolean(result)).toBe(status === 200);
 });

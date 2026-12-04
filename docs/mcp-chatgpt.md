@@ -242,8 +242,7 @@ detta prov med den faktiska klienten.
 ## Den befintliga Next-installationen på Vercel
 
 Installationens MCP-adress är `https://forena-johkin.vercel.app/api/mcp`. Här avser
-Vercel Production den befintliga testinstallationen. Flaggan nedan ersätter
-verktygskatalogen på just denna ingång med `get_team_member_names`.
+Vercel Production den befintliga testinstallationen. Denna ingång erbjuder alltid enbart `get_team_member_names`.
 
 1. Användaren loggar in via Supabase och väljer ett lag. Aktivt medlemskap
    och `team.view` kontrolleras vid godkännande och verktygsanrop.
@@ -267,7 +266,6 @@ verktygskatalogen på just denna ingång med `get_team_member_names`.
 | `FORENA_CHATGPT_DATABASE_CA_PEM` | Valfri servervariabel med rotcertifikatet för databasens TLS-kedja i PEM-format, inklusive faktiska radbrytningar |
 | `FORENA_CHATGPT_JWKS` | Privat JWKS-objekt med beständig RSA-signeringsnyckel, minst 2048 bitar, unikt kid och alg RS256 |
 | `FORENA_CHATGPT_COOKIE_KEYS` | JSON-lista med beständiga slumpmässiga hemligheter, minst 32 byte entropi per nyckel |
-| `FORENA_CHATGPT_ENABLED` | `true` för uttrycklig aktivering |
 
 Ta poolerns exakta DNS-namn, port och projektref från **Connect → Transaction
 pooler** i det avsedda Supabase-projektet. Använd rollen
@@ -279,7 +277,7 @@ valda endpointen och lägg PEM-innehållet i servervariabeln ovan. En explicit
 rot ersätter Nodes standardrötter för just den här anslutningen.
 [Supabases anslutnings- och TLS-guide](https://supabase.com/docs/guides/database/connecting-to-postgres#ssl).
 
-Efter migrationen och innan flaggan slås på, kör följande från repots rot i
+Efter migrationen och före leveransen, kör följande från repots rot i
 en betrodd Node 24-miljö med samma pooler-URL, roll och CA-inställning som
 Vercel. Läs in värdena via hemlighetshanteringen. Provet använder appens
 Postgres.js-klient och behöver bara läsa behörighetsmetadata.
@@ -302,7 +300,7 @@ JS
 ```
 
 Vid certifikatfel, kontrollera DNS-namnet och vilken rot som signerar kedjan
-för just poolern. Aktivera DCR först när provet lyckas med full verifiering.
+för just poolern. Verifiera anslutningen före leveransen.
 
 Vid uppgradering från #280, behåll databasrollen, nycklarna och TLS-konfigurationen.
 Ta bort FORENA_CHATGPT_USER_ID, FORENA_CHATGPT_TEAM_ID och FORENA_CHATGPT_CALLBACK.
@@ -326,22 +324,25 @@ Klienten skickar den publicerade resursadressen i kod- och tokenanropen.
 [OpenAI:s autentiseringsguide](https://developers.openai.com/plugins/build/auth)
 och [MCP:s auktoriseringsspecifikation](https://modelcontextprotocol.io/specification/latest/basic/authorization).
 
-Efter aktivering ska resursmetadata visa exakt MCP-adress och `teams.read`.
+Efter leverans ska resursmetadata visa exakt MCP-adress och `teams.read`.
 Verifiera webbinloggning, lagval, samtycke, verktygslista och visningsnamn
 från den faktiska ChatGPT-konfigurationen. JWT gäller i fem minuter.
 Refresh roteras och kräver fortsatt giltig samtyckesbindning. Bindningen lagrar
 endast webbens befintliga access-token och löper ut senast med denna.
 Därefter behövs ny webbauktorisering. Verktyget använder webbidentitetens RLS.
 
-För återställning, sätt flaggan till `false` och leverera inställningen på
-samma installation. För att permanent återkalla utfärdarens sessioner och
-registreringar, spärra databasrollens LOGIN och töm utfärdarens privata tabell
-via driftens normala rutin innan eventuell återaktivering. En pg_cron-körning rensar utgångna poster var tionde minut.
+MCP-rutterna ingår alltid i Next. Saknade eller ogiltiga OAuth-inställningar ger
+HTTP 503 på API- och discovery-rutterna. På `/connect` visas ett felmeddelande.
+Bygget och övriga appen kan köras utan utfärdarens inställningar. Ingen äldre
+verktygskatalog eller Supabase-bearer används som reservväg.
+För att spärra åtkomst, återkalla OAuth-rollens LOGIN och avsluta dess befintliga
+databassessioner. Återkalla registreringar och samtycken enligt driftens rutin.
+En pg_cron-körning rensar utgångna poster var tionde minut.
 
 OAuth-biblioteket tar Nodes IncomingMessage och ServerResponse. Next Pages API
 ger det gränssnittet med avstängd body-parser. App Router hanterar fortfarande
 MCP med SDK 2.4.0 och visar samtyckeskomponenten. Om denna kombination inte
-fungerar i den publicerade runtimen, avaktivera flaggan. Alternativen för separat
+fungerar i den publicerade runtimen, återställ den tidigare granskade leveransen. Alternativen för separat
 beslut är projektets Spring Authorization Server eller en förvaltad OAuth-issuer
 med verifierat stöd för DCR, resursaudiens och Förena-samtycke.
 

@@ -16,7 +16,9 @@ export function createRuntime() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-  if (!publishableKey?.startsWith('sb_publishable_') || new URL(supabaseUrl).protocol !== 'https:') throw new Error('Invalid OAuth settings');
+  const supabase = new URL(supabaseUrl);
+  if (!/^sb_publishable_[A-Za-z0-9_-]+$/.test(publishableKey) || supabase.protocol !== 'https:' ||
+      supabase.username || supabase.password || supabase.search || supabase.hash || supabase.pathname !== '/') throw new Error('Invalid OAuth settings');
   const jwks = JSON.parse(process.env.FORENA_CHATGPT_JWKS);
   const cookieKeys = JSON.parse(process.env.FORENA_CHATGPT_COOKIE_KEYS);
   const environment = createHash('sha256').update(JSON.stringify(['dcr-v2', origin, supabaseUrl])).digest('hex');
@@ -118,4 +120,9 @@ export function createRuntime() {
 }
 
 let runtime;
-export function getRuntime() { return runtime ??= createRuntime(); }
+export const oauthUnavailable = 'Förenas OAuth-anslutning är inte tillgänglig. Kontakta driftansvarig.';
+
+export function getRuntime() {
+  try { return runtime ??= createRuntime(); }
+  catch { return null; }
+}

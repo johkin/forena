@@ -3,7 +3,7 @@ import postgres from 'postgres';
 
 export function connectStore(url, local = false) {
   const database = new URL(url);
-  if (!['postgres:', 'postgresql:'].includes(database.protocol) || !database.hostname ||
+  if (!['postgres:', 'postgresql:'].includes(database.protocol) || !database.hostname || !database.password ||
       database.username.split('.')[0] !== 'forena_mcp_oauth' || database.search) {
     throw new Error('Dedicated database login required');
   }

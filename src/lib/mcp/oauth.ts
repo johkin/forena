@@ -40,27 +40,6 @@ export function getMcpOAuthConfig() {
 
 export const oauthScopes = ["openid", "email", "profile"];
 
-export function getChatGptResourceUrl() {
-  const origin = process.env.SITE_URL;
-  const local = origin === "https://127.0.0.1:44433" && !process.env.VERCEL;
-  return origin === "https://forena-johkin.vercel.app" || local ? origin + "/api/mcp" : null;
-}
-
-export function protectedResourceMetadata() {
-  if (process.env.FORENA_CHATGPT_ENABLED === "true") {
-    const resource = getChatGptResourceUrl();
-    const headers = { "Cache-Control": "no-store" };
-    if (!resource) {
-      return new Response(null, { status: 503, headers });
-    }
-    return Response.json({ resource, authorization_servers: [new URL(resource).origin], scopes_supported: ["teams.read"], bearer_methods_supported: ["header"] }, { headers });
-  }
-  const config = getMcpOAuthConfig();
-  const headers = { "Cache-Control": "no-store" };
-  if (!config) return Response.json({ error: "OAuth is not configured" }, { status: 503, headers });
-  return Response.json({ resource: config.resource, authorization_servers: [config.issuer], scopes_supported: oauthScopes, bearer_methods_supported: ["header"], resource_documentation: config.documentationUrl }, { headers });
-}
-
 export function mcpAuthenticationChallenge() {
   const config = getMcpOAuthConfig();
   return config ? `Bearer realm="forena", resource_metadata="${config.metadataUrl}"` : 'Bearer realm="forena"';

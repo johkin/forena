@@ -1,16 +1,17 @@
 import { notFound } from "next/navigation";
 import { TeamReadConsent } from "@/components/team-read-consent";
 import { createClient } from "@/lib/supabase/server";
-import { getRuntime } from "@/lib/chatgpt/runtime.mjs";
+import { getRuntime, oauthUnavailable } from "@/lib/chatgpt/runtime.mjs";
 
 export const dynamic = "force-dynamic";
 
 export default async function ChatGptConsent({ params }: { params: Promise<{ uid: string }> }) {
-  if (process.env.FORENA_CHATGPT_ENABLED !== "true") notFound();
+  const runtime = getRuntime();
+  if (!runtime) return <main className="auth-page"><p role="alert">{oauthUnavailable}</p></main>;
   const web = await createClient();
   const { data } = await web.auth.getUser();
   if (!data.user) notFound();
-  const consent = await getRuntime().consentDetails((await params).uid, data.user.id);
+  const consent = await runtime.consentDetails((await params).uid, data.user.id);
   if (!consent) notFound();
   const today = new Date().toISOString().slice(0, 10);
   const people = await web.from("people").select("id").eq("user_id", data.user.id).throwOnError();
