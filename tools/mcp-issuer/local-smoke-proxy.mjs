@@ -12,7 +12,6 @@ function listen(port, selectUpstream) {
     if (req.headers.host !== '127.0.0.1:' + port) return res.writeHead(403).end();
     const path = new URL(req.url, 'https://127.0.0.1').pathname;
     const upstream = selectUpstream(path);
-    if (!upstream) return res.writeHead(200, { 'Cache-Control': 'no-store' }).end();
     const outbound = request({ hostname: '127.0.0.1', port: upstream, method: req.method, path: req.url,
       headers: { ...req.headers, 'x-forwarded-host': req.headers.host, 'x-forwarded-proto': 'https' },
     }, incoming => {
@@ -25,7 +24,12 @@ function listen(port, selectUpstream) {
 }
 listen(44434, () => 54321);
 listen(44433, path => {
-  if (path === '/callback') return null;
   if (path === '/login' || path === '/auth/callback' || path.startsWith('/_next/')) return 43005;
   return 43872;
 });
+// A separate callback host also keeps issuer cookies out of the test client.
+createServer(tls, (req, res) => {
+  const valid = req.headers.host === 'localhost:44435' && req.method === 'GET'
+    && new URL(req.url, 'https://localhost:44435').pathname === '/callback';
+  res.writeHead(valid ? 200 : 404, { 'Cache-Control': 'no-store' }).end();
+}).listen(44435, '127.0.0.1');

@@ -82,7 +82,7 @@ aktuellt medlemskap och team.view och hämtar namnen med användarens RLS.
 En saknad eller utgången bindning ger 401.
 
 För ett helt lokalt webbläsarprov använder preview-smoke.mjs repots syntetiska
-Supabase-seed. Använd HTTPS på 127.0.0.1:44433 med lokal callback /callback
+Supabase-seed. Använd HTTPS på 127.0.0.1:44433 med lokal callback https://localhost:44435/callback
 och dirigera den enbart till en tom lokal svarssida. Ange seedens testledare
 och lag i config.json. Lita på den lokala certifikatutfärdaren med
 NODE_EXTRA_CA_CERTS och kör `node preview-smoke.mjs` efter npm ci i både roten
@@ -92,7 +92,7 @@ växlar koden och anropar verktyget med MCP:s klient-SDK.
 
 För denna lokala topologi finns `local-smoke-proxy.mjs`. Kör med NODE_ENV=test
 och sökvägar till en privat TLS-nyckel och ett lokalt betrott certifikat med
-IP-SAN 127.0.0.1. Proxyn kopplar 44433 till preview-processen och Next på
+IP-SAN 127.0.0.1 och DNS-SAN localhost. Proxyn kopplar 44433 till preview-processen och Next på
 127.0.0.1:43005 samt 44434 till lokal Supabase på 127.0.0.1:54321. Använd
 https://127.0.0.1:44434 för Supabase i båda processerna och konfigurera
 NODE_EXTRA_CA_CERTS för Node. Certifikatet och testets callback gäller enbart

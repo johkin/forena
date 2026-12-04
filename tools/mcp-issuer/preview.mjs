@@ -81,7 +81,7 @@ async function interaction(req, res) {
     pageUrl.search = new URLSearchParams({ team: teamId, client: params.client_id, callback: redirect, interaction: uid });
     const page = await fetch(pageUrl, { redirect: 'error', signal: AbortSignal.timeout(10000) });
     if (!page.ok) return res.writeHead(503).end();
-    res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+    res.setHeader('Content-Security-Policy', `default-src 'none'; style-src 'self'; font-src 'self'; form-action 'self' ${callback.origin}; frame-ancestors 'none'; base-uri 'none'`);
     return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(await page.text());
   }
   if (req.headers.origin !== origin) return res.writeHead(403).end();

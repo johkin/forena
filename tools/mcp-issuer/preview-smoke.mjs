@@ -6,7 +6,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
 const origin = 'https://127.0.0.1:44433';
-const redirect = origin + '/callback';
+const redirect = 'https://localhost:44435/callback';
 const teamId = '20000000-0000-0000-0000-000000000001';
 const resource = origin + '/api/mcp';
 const protectedMetadata = await fetch(origin + '/.well-known/oauth-protected-resource/api/mcp').then(r => r.json());
@@ -45,7 +45,14 @@ try {
       await form.waitFor();
       assert.equal(await form.evaluate(el => getComputedStyle(el).display), 'grid');
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-      await page.getByRole('button', { name: approve ? 'Godkänn läsåtkomst' : 'Avbryt' }).click();
+      const [callbackResponse] = await Promise.all([
+        page.waitForResponse(response => {
+          const url = new URL(response.url());
+          return response.request().isNavigationRequest() && url.origin + url.pathname === redirect;
+        }),
+        page.getByRole('button', { name: approve ? 'Godkänn läsåtkomst' : 'Avbryt' }).click(),
+      ]);
+      assert.equal(callbackResponse.status(), 200);
       await page.waitForURL(url => url.origin + url.pathname === redirect);
       const returned = new URL(page.url()).searchParams;
       assert.equal(returned.get('state'), state);
