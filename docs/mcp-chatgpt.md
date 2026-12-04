@@ -241,20 +241,20 @@ detta prov med den faktiska klienten.
 
 ## Den befintliga Next-installationen på Vercel
 
-Pilotens MCP-adress är `https://forena-johkin.vercel.app/api/mcp`. Här avser
-Vercel Production den befintliga testinstallationen. Flaggan nedan ersätter
-verktygskatalogen på just denna ingång med `get_team_member_names`.
+Installationens MCP-adress är `https://forena-johkin.vercel.app/api/mcp`. Här avser
+Vercel Production den befintliga testinstallationen. Denna ingång erbjuder alltid enbart `get_team_member_names`.
 
-1. Kontrollera att både det avsedda kontot och **samtliga medlemmar i laget**
-   är syntetiska. Kontot ska ha aktivt medlemskap och `team.view`.
-2. Efter granskning använder driftansvarig ordinarie migrationsflöde för
-   `20261204000000_chatgpt_oauth.sql`. Det skapar ett privat schema och en
-   initialt inloggningsspärrad roll. Aktivera LOGIN och sätt ett unikt
-   lösenord för `forena_mcp_oauth` via databasens säkra administrationskanal.
-   Ge inga andra rollmedlemskap. Exponera aldrig `mcp_private` via PostgREST.
+1. Användaren loggar in via Supabase och väljer ett lag. Aktivt medlemskap
+   och `team.view` kontrolleras vid godkännande och verktygsanrop.
+2. Behåll den redan applicerade migrationen `20261204000000_chatgpt_oauth.sql`.
+   Kör sedan `20261204010000_chatgpt_oauth_rpc.sql` med ordinarie migrationsflöde.
+   Den behåller posterna och rensningsjobbet, skapar en PostgREST-funktion i
+   `public` och spärrar direktinloggning för den tidigare databasrollen.
+   Håll `mcp_private` utanför PostgREST:s exponerade scheman.
 3. Skapa anslutningskonfigurationen i ChatGPT för den exakta MCP-adressen,
-   välj OAuth och automatisk klientregistrering. Kopiera hela den callback
-   som just den konfigurationen visar. Kontrollera den före aktivering.
+   välj OAuth och automatisk klientregistrering. Klienten registrerar sina egna HTTPS-returadresser.
+   Användaren granskar den aktuella returadressen innan den delar namn.
+   DCR styrker inte klientägarens identitet.
 4. Ställ in följande i projektets hemlighets- och miljöinställningar för
    Vercel Production. Använd Node 24 och den vanliga Next-byggprocessen.
 
@@ -262,48 +262,45 @@ verktygskatalogen på just denna ingång med `get_team_member_names`.
 | --- | --- |
 | `SITE_URL` | `https://forena-johkin.vercel.app` |
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Befintliga webbappens HTTPS-projekt och publicerbara nyckel |
-| `FORENA_CHATGPT_DATABASE_URL` | TLS-verifierad Postgres-/pooler-URL som rollen ovan, utan query-parametrar |
-| `FORENA_CHATGPT_DATABASE_CA_PEM` | Valfri servervariabel med rotcertifikatet för databasens TLS-kedja i PEM-format, inklusive faktiska radbrytningar |
-| `FORENA_CHATGPT_USER_ID`, `FORENA_CHATGPT_TEAM_ID` | UUID för det kontrollerade syntetiska kontot och laget |
-| `FORENA_CHATGPT_CALLBACK` | Den exakt verifierade HTTPS-callbacken |
+| `SUPABASE_SECRET_KEY` | Befintlig serverhemlighet av typen `sb_secret_…` från samma projekt. Använd endast på servern. |
 | `FORENA_CHATGPT_JWKS` | Privat JWKS-objekt med beständig RSA-signeringsnyckel, minst 2048 bitar, unikt kid och alg RS256 |
 | `FORENA_CHATGPT_COOKIE_KEYS` | JSON-lista med beständiga slumpmässiga hemligheter, minst 32 byte entropi per nyckel |
-| `FORENA_CHATGPT_ENABLED` | `true` för uttrycklig aktivering |
 
-Ta poolerns exakta DNS-namn, port och projektref från **Connect → Transaction
-pooler** i det avsedda Supabase-projektet. Använd rollen
-`forena_mcp_oauth.<projektref>` och dess eget lösenord i anslutningssträngen.
-Postgres.js verifierar serverns certifikatkedja och DNS-namn med Nodes betrodda
-rötter som standard. Om endpointen kräver projektets egen rot, hämta dess
-certifikat från **Database settings → SSL**, kontrollera att det gäller den
-valda endpointen och lägg PEM-innehållet i servervariabeln ovan. En explicit
-rot ersätter Nodes standardrötter för just den här anslutningen.
-[Supabases anslutnings- och TLS-guide](https://supabase.com/docs/guides/database/connecting-to-postgres#ssl).
+Next anropar `public.mcp_oauth_store` via projektets vanliga HTTPS-API med
+verifierad TLS. Funktionen kan användas av `service_role` och ägs av
+`forena_mcp_oauth` (NOLOGIN). Ägaren har USAGE på `mcp_private`, CRUD på
+`mcp_private.records` under RLS och EXECUTE på den privata anropsbegränsaren.
+`anon` och `authenticated` saknar EXECUTE. Inga direkta tabellrättigheter har
+lagts till för `service_role`.
 
-Efter migrationen och innan flaggan slås på, kör följande från repots rot i
-en betrodd Node 24-miljö med samma pooler-URL, roll och CA-inställning som
-Vercel. Läs in värdena via hemlighetshanteringen. Provet använder appens
-Postgres.js-klient och behöver bara läsa behörighetsmetadata.
+Den isolerade serverklienten används endast för detta RPC. Själva
+projektets hemliga API-nyckel har fortfarande service-rollens bredare
+rättigheter, inklusive möjlighet att kringgå verksamhetsdatas RLS om nyckeln
+läcker. Förvara och rotera den som övriga serverhemligheter. En separat
+PostgREST-roll med eget JWT skulle kräva separat betrodd utfärdning och
+rotation. Denna installation använder projektets befintliga servernyckel.
+Samtyckessidan, medlemskontrollen och verktyget använder användarens egen
+Supabase-session och RLS.
+
+Verifiera efter migrationen och före leverans med en läsning av ett obefintligt
+klient-ID från en betrodd serverterminal med samma miljö som Vercel:
 
 ```sh
 node --input-type=module <<'JS'
-import { connectStore } from './src/lib/chatgpt/store.mjs';
-let db;
-try {
-  db = connectStore(process.env.FORENA_CHATGPT_DATABASE_URL);
-  const [row] = await db`select current_user as role,
-    has_table_privilege(current_user, 'mcp_private.records', 'SELECT') as can_read`;
-  if (row.role !== 'forena_mcp_oauth' || !row.can_read) throw new Error('Fel OAuth-roll eller behörighet');
-  console.log('TLS, pooler och OAuth-roll verifierade');
-} catch (error) {
-  console.error('Anslutningsprovet misslyckades', error.code ?? 'Kontrollera inställningar och roll');
-  process.exitCode = 1;
-} finally { await db?.end(); }
+import { randomBytes } from 'node:crypto';
+import { openStore } from './src/lib/chatgpt/store.mjs';
+const Store = openStore(process.env.NEXT_PUBLIC_SUPABASE_URL, randomBytes(32).toString('hex'));
+if (await new Store('Client').find('driftkontroll') !== undefined) throw new Error('Oväntat svar');
+console.log('OAuth-lagring via HTTPS verifierad');
 JS
 ```
 
-Vid certifikatfel, kontrollera DNS-namnet och vilken rot som signerar kedjan
-för just poolern. Aktivera piloten först när provet lyckas med full verifiering.
+Vid övergång från direktanslutning, samordna migration och leverans eftersom
+NOLOGIN stoppar nya anslutningar från äldre versioner. Avsluta kvarvarande
+gamla databassessioner och ta bort tidigare pooler-URL, lösenord och DB-CA från
+Vercel. Ingen ny databasanslutning från Next behövs. Behåll signeringsnycklar
+och cookie-nycklar. Vid uppgradering från #280 behöver äldre pilotklienter
+registreras på nytt och användaren lämna nytt samtycke.
 
 Generera nycklar i en betrodd miljö och lägg dem direkt i hemlighetshanteringen.
 Vid normal nyckelrotation läggs den nya nyckeln först och den tidigare behålls
@@ -314,34 +311,47 @@ Postgres får ett nycklat hashvärde. Vid HTTP 429 anger Retry-After väntetiden
 Dynamiska klientregistreringar löper ut efter 30 dagar. Skapa då en ny anslutning med DCR.
 Distribuera inställningarna med projektets ordinarie godkända leveransflöde.
 
-Efter aktivering ska resursmetadata visa exakt MCP-adress och `teams.read`.
-Verifiera webbinloggning, samtycke, verktygslista och syntetiska visningsnamn
+På `/connect` visas samma kanoniska MCP-adress. Välj DCR i ChatGPT.
+Kontrollera att båda discovery-dokumenten har samma issuer och
+`authorization_response_iss_parameter_supported: true`. Vid både godkännande
+och avslag ska callbackens `iss` vara exakt den issuer som klienten sparade.
+Klienten skickar den publicerade resursadressen i kod- och tokenanropen.
+[OpenAI:s autentiseringsguide](https://developers.openai.com/plugins/build/auth)
+och [MCP:s auktoriseringsspecifikation](https://modelcontextprotocol.io/specification/latest/basic/authorization).
+
+Efter leverans ska resursmetadata visa exakt MCP-adress och `teams.read`.
+Verifiera webbinloggning, lagval, samtycke, verktygslista och visningsnamn
 från den faktiska ChatGPT-konfigurationen. JWT gäller i fem minuter.
 Refresh roteras och kräver fortsatt giltig samtyckesbindning. Bindningen lagrar
 endast webbens befintliga access-token och löper ut senast med denna.
 Därefter behövs ny webbauktorisering. Verktyget använder webbidentitetens RLS.
 
-För återställning, sätt flaggan till `false` och leverera inställningen på
-samma installation. För att permanent återkalla pilotens sessioner och
-registreringar, spärra databasrollens LOGIN och töm pilotens privata tabell
-via driftens normala rutin innan eventuell återaktivering. En pg_cron-körning rensar utgångna poster var tionde minut.
+MCP-rutterna ingår alltid i Next. Saknade eller ogiltiga OAuth-inställningar ger
+HTTP 503 på API- och discovery-rutterna. På `/connect` visas ett felmeddelande.
+Bygget och övriga appen kan köras utan utfärdarens inställningar. Ingen äldre
+verktygskatalog eller Supabase-bearer används som reservväg.
+Vid akut avstängning kan driftansvarig återkalla service-rollens EXECUTE på
+`public.mcp_oauth_store(text,text,text,text,jsonb,integer)`. Återställ samma
+smala funktionsrättighet efter åtgärd. Hantera befintliga samtycken och
+registreringar enligt driftens återkallelserutin.
+En pg_cron-körning rensar utgångna poster var tionde minut.
 
 OAuth-biblioteket tar Nodes IncomingMessage och ServerResponse. Next Pages API
 ger det gränssnittet med avstängd body-parser. App Router hanterar fortfarande
 MCP med SDK 2.4.0 och visar samtyckeskomponenten. Om denna kombination inte
-fungerar i den publicerade runtimen, avaktivera flaggan. Alternativen för separat
+fungerar i den publicerade runtimen, återställ den tidigare granskade leveransen. Alternativen för separat
 beslut är projektets Spring Authorization Server eller en förvaltad OAuth-issuer
 med verifierat stöd för DCR, resursaudiens och Förena-samtycke.
 
 För lokalt webbläsarprov, använd repoets disponibla Supabase-seed med
-`tools/mcp-issuer/smoke-team.sql`, migrerad lokal Postgres och en lokal
-LOGIN för pilotrollen. Använd de seedade UUID:erna, lokala testnycklar,
+`tools/mcp-issuer/smoke-team.sql`, migrerad lokal Supabase och dess PostgREST. Använd lokala testnycklar,
 `SITE_URL=https://127.0.0.1:44433`, lokal Supabase via
-`https://127.0.0.1:44434` och testcallback `https://localhost:44435/callback`.
+`https://127.0.0.1:44434` och två lokala klientreturer på `https://localhost:44435`.
 Bygg Next med dessa webbinställningar och starta på 127.0.0.1:43005. Kör
 testpaketets TLS-proxy med `FORENA_SMOKE_TARGET=next NODE_ENV=test` enligt
 [den lokala provguiden](../tools/mcp-issuer/README.md). Kör därefter
-`node tools/mcp-issuer/preview-smoke.mjs` med lokalt certifikat betrott i
+`FORENA_SMOKE_TARGET=next node tools/mcp-issuer/preview-smoke.mjs` med lokalt certifikat betrott i
 Node. Det använder Chromium, verkligt lösenordsformulär, avböjt och beviljat
 samtycke, kodväxling, refresh och verktygsanrop. Ingen separat utfärdarprocess
-behövs för detta prov.
+behövs för detta prov. Kör även `node tools/mcp-issuer/store-smoke.mjs` för
+roller, samtidig konsumtion, anropsgränser och familjeåterkallelse.

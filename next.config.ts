@@ -7,7 +7,7 @@ export default function nextConfig(phase: string): NextConfig {
     (JSON.parse(readFileSync("public/app-version.json", "utf8")) as { version: string }).version;
   return {
     ...(process.env.FORENA_CONTAINER_BUILD === "true" ? { output: "standalone" as const } : {}),
-    serverExternalPackages: ["oidc-provider", "postgres"],
+    serverExternalPackages: ["oidc-provider"],
     async rewrites() {
       return [
         { source: "/.well-known/oauth-authorization-server", destination: "/api/chatgpt/metadata" },

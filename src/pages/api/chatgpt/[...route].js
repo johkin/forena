@@ -1,13 +1,14 @@
-import { getRuntime } from '../../../lib/chatgpt/runtime.mjs';
+import { getRuntime, oauthUnavailable } from '../../../lib/chatgpt/runtime.mjs';
 
 export const config = { api: { bodyParser: false, externalResolver: true } };
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Referrer-Policy', 'same-origin');
-  if (process.env.FORENA_CHATGPT_ENABLED !== 'true') return res.writeHead(404).end();
   try {
-    const { origin, interaction, oauth, admit } = getRuntime();
+    const runtime = getRuntime();
+    if (!runtime) return res.status(503).json({ error: 'temporarily_unavailable', error_description: oauthUnavailable });
+    const { origin, interaction, oauth, admit } = runtime;
     const host = new URL(origin).host;
     if (req.headers.host !== host || (req.headers.origin && req.headers.origin !== origin)) return res.writeHead(403).end();
     req.headers['x-forwarded-host'] = host;
@@ -29,7 +30,7 @@ export default async function handler(req, res) {
     }
     await oauth(req, res);
   } catch {
-    if (!res.headersSent) res.writeHead(503);
+    if (!res.headersSent) return res.status(503).json({ error: 'temporarily_unavailable', error_description: oauthUnavailable });
     res.end();
   }
 }

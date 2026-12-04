@@ -8,7 +8,7 @@ assistentens lokala callbacks och MCP-servern. Servern behöver
 ingen AI-modell eller modellleverantör; MCP-klienten står för AI:n.
 
 För användarsteg, OAuth-konfiguration och anslutningsprov, se
-[Anslut ChatGPT eller Claude till Förena](mcp-chatgpt.md). Guiden beskriver både Kotlin/Spring och den syntetiska Next-piloten på Vercel.
+[Anslut ChatGPT eller Claude till Förena](mcp-chatgpt.md). Guiden beskriver både Kotlin/Spring och Next-installationen på Vercel.
 
 OAuth-discovery annonserar DCR på `POST /oauth2/register`. Kompatibla klienter
 registrerar sin callback automatiskt och kan därefter be användaren logga in
@@ -58,17 +58,19 @@ servletfilter begränsar anropen till 64 KiB och sätter `Cache-Control: no-stor
 MCP-SDK:ns `DefaultServerTransportSecurityValidator` kontrollerar `Origin` mot
 appens konfigurerade origin. Saknad eller blank `Origin` tillåts.
 
-Verktygen och Supabase-flödena nedan avser den äldre Next-serverns separata
-implementation.
+## Next på Vercel
 
-Förena exponerar en MCP-server på `/api/mcp` i samma Next.js-applikation.
-Transporten är stateless Streamable HTTP med JSON-svar och en ny server och
-Supabase-klient för varje request. Ingen separat process, Redis eller
-MCP-sessionslagring behövs. Servern använder den officiella TypeScript-SDK:n.
+På `/connect` finns den publika anslutningsguiden. `/api/mcp` använder alltid
+OAuth DCR och erbjuder enbart `get_team_member_names` för det godkända laget.
+API- och discovery-rutterna svarar med 503 när OAuth-konfigurationen saknas.
+[Drift, verifiering och återställning](mcp-chatgpt.md#den-befintliga-next-installationen-på-vercel).
 
-Med `FORENA_CHATGPT_ENABLED=true` visar Next enbart `get_team_member_names` för det syntetiska laget. [Aktivering och återställning på Vercel](mcp-chatgpt.md#den-befintliga-next-installationen-på-vercel).
+<details>
+<summary>Arkiv för äldre Next-versioner med Supabase som OAuth-utfärdare</summary>
 
-## Verktyg
+Följande konfiguration och exempel avser den tidigare implementationen.
+
+## Historisk verktygskatalog för äldre Next-versioner
 
 | Verktyg | Resultat | Behörighet |
 | --- | --- | --- |
@@ -281,3 +283,5 @@ verktygsanrop, tokenhantering, origin/body-gränser, nekad åtkomst, lagisolerin
 minimerade svar och serievalidering. Databaspolicyn täcks separat av befintliga
 Supabase-isolationstester. Ett end-to-end-test med verklig Auth/PostgREST och en
 extern MCP-klient behövs även i avsedd testmiljö före användning med medlemsdata.
+
+</details>
