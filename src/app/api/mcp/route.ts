@@ -13,8 +13,8 @@ export async function POST(request: Request) {
   try {
     if (process.env.FORENA_CHATGPT_ENABLED === "true") {
       if (request.headers.get("host") !== new URL(siteOrigin).host) return new Response(null, { status: 403 });
-      const { syntheticResource } = await import("@/lib/chatgpt/entry.mjs");
-      return syntheticResource(request);
+      const { teamReadResource } = await import("@/lib/chatgpt/entry.mjs");
+      return await teamReadResource(request);
     }
     const authentication = await authenticateMcp(request);
     if (!authentication) return Response.json({ error: "Authentication required" }, {

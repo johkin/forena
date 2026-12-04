@@ -8,7 +8,7 @@ assistentens lokala callbacks och MCP-servern. Servern behöver
 ingen AI-modell eller modellleverantör; MCP-klienten står för AI:n.
 
 För användarsteg, OAuth-konfiguration och anslutningsprov, se
-[Anslut ChatGPT eller Claude till Förena](mcp-chatgpt.md). Guiden beskriver både Kotlin/Spring och den syntetiska Next-piloten på Vercel.
+[Anslut ChatGPT eller Claude till Förena](mcp-chatgpt.md). Guiden beskriver både Kotlin/Spring och Next-installationen på Vercel.
 
 OAuth-discovery annonserar DCR på `POST /oauth2/register`. Kompatibla klienter
 registrerar sin callback automatiskt och kan därefter be användaren logga in
@@ -66,7 +66,7 @@ Transporten är stateless Streamable HTTP med JSON-svar och en ny server och
 Supabase-klient för varje request. Ingen separat process, Redis eller
 MCP-sessionslagring behövs. Servern använder den officiella TypeScript-SDK:n.
 
-Med `FORENA_CHATGPT_ENABLED=true` visar Next enbart `get_team_member_names` för det syntetiska laget. [Aktivering och återställning på Vercel](mcp-chatgpt.md#den-befintliga-next-installationen-på-vercel).
+Med `FORENA_CHATGPT_ENABLED=true` visar Next enbart `get_team_member_names` för laget användaren godkände. [Aktivering och återställning på Vercel](mcp-chatgpt.md#den-befintliga-next-installationen-på-vercel).
 
 ## Verktyg
 

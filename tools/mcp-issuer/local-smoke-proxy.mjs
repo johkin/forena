@@ -31,6 +31,6 @@ listen(44433, path => {
 // A separate callback host also keeps issuer cookies out of the test client.
 createServer(tls, (req, res) => {
   const valid = req.headers.host === 'localhost:44435' && req.method === 'GET'
-    && new URL(req.url, 'https://localhost:44435').pathname === '/callback';
+    && ['/callback', '/callback-b'].includes(new URL(req.url, 'https://localhost:44435').pathname);
   res.writeHead(valid ? 200 : 404, { 'Cache-Control': 'no-store' }).end();
 }).listen(44435, '127.0.0.1');

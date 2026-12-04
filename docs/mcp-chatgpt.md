@@ -241,20 +241,21 @@ detta prov med den faktiska klienten.
 
 ## Den befintliga Next-installationen på Vercel
 
-Pilotens MCP-adress är `https://forena-johkin.vercel.app/api/mcp`. Här avser
+Installationens MCP-adress är `https://forena-johkin.vercel.app/api/mcp`. Här avser
 Vercel Production den befintliga testinstallationen. Flaggan nedan ersätter
 verktygskatalogen på just denna ingång med `get_team_member_names`.
 
-1. Kontrollera att både det avsedda kontot och **samtliga medlemmar i laget**
-   är syntetiska. Kontot ska ha aktivt medlemskap och `team.view`.
+1. Användaren loggar in via Supabase och väljer ett lag. Aktivt medlemskap
+   och `team.view` kontrolleras vid godkännande och verktygsanrop.
 2. Efter granskning använder driftansvarig ordinarie migrationsflöde för
    `20261204000000_chatgpt_oauth.sql`. Det skapar ett privat schema och en
    initialt inloggningsspärrad roll. Aktivera LOGIN och sätt ett unikt
    lösenord för `forena_mcp_oauth` via databasens säkra administrationskanal.
    Ge inga andra rollmedlemskap. Exponera aldrig `mcp_private` via PostgREST.
 3. Skapa anslutningskonfigurationen i ChatGPT för den exakta MCP-adressen,
-   välj OAuth och automatisk klientregistrering. Kopiera hela den callback
-   som just den konfigurationen visar. Kontrollera den före aktivering.
+   välj OAuth och automatisk klientregistrering. Klienten registrerar sina egna HTTPS-returadresser.
+   Användaren granskar den aktuella returadressen innan den delar namn.
+   DCR styrker inte klientägarens identitet.
 4. Ställ in följande i projektets hemlighets- och miljöinställningar för
    Vercel Production. Använd Node 24 och den vanliga Next-byggprocessen.
 
@@ -264,8 +265,6 @@ verktygskatalogen på just denna ingång med `get_team_member_names`.
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Befintliga webbappens HTTPS-projekt och publicerbara nyckel |
 | `FORENA_CHATGPT_DATABASE_URL` | TLS-verifierad Postgres-/pooler-URL som rollen ovan, utan query-parametrar |
 | `FORENA_CHATGPT_DATABASE_CA_PEM` | Valfri servervariabel med rotcertifikatet för databasens TLS-kedja i PEM-format, inklusive faktiska radbrytningar |
-| `FORENA_CHATGPT_USER_ID`, `FORENA_CHATGPT_TEAM_ID` | UUID för det kontrollerade syntetiska kontot och laget |
-| `FORENA_CHATGPT_CALLBACK` | Den exakt verifierade HTTPS-callbacken |
 | `FORENA_CHATGPT_JWKS` | Privat JWKS-objekt med beständig RSA-signeringsnyckel, minst 2048 bitar, unikt kid och alg RS256 |
 | `FORENA_CHATGPT_COOKIE_KEYS` | JSON-lista med beständiga slumpmässiga hemligheter, minst 32 byte entropi per nyckel |
 | `FORENA_CHATGPT_ENABLED` | `true` för uttrycklig aktivering |
@@ -303,7 +302,12 @@ JS
 ```
 
 Vid certifikatfel, kontrollera DNS-namnet och vilken rot som signerar kedjan
-för just poolern. Aktivera piloten först när provet lyckas med full verifiering.
+för just poolern. Aktivera DCR först när provet lyckas med full verifiering.
+
+Vid uppgradering från #280, behåll databasrollen, nycklarna och TLS-konfigurationen.
+Ta bort FORENA_CHATGPT_USER_ID, FORENA_CHATGPT_TEAM_ID och FORENA_CHATGPT_CALLBACK.
+Den nya lagringsnamnrymden kräver ny DCR och nytt samtycke för varje klient.
+Äldre poster löper ut enligt befintlig retention. Samma databasmigration används.
 
 Generera nycklar i en betrodd miljö och lägg dem direkt i hemlighetshanteringen.
 Vid normal nyckelrotation läggs den nya nyckeln först och den tidigare behålls
@@ -314,16 +318,24 @@ Postgres får ett nycklat hashvärde. Vid HTTP 429 anger Retry-After väntetiden
 Dynamiska klientregistreringar löper ut efter 30 dagar. Skapa då en ny anslutning med DCR.
 Distribuera inställningarna med projektets ordinarie godkända leveransflöde.
 
+På `/connect` visas samma kanoniska MCP-adress. Välj DCR i ChatGPT.
+Kontrollera att båda discovery-dokumenten har samma issuer och
+`authorization_response_iss_parameter_supported: true`. Vid både godkännande
+och avslag ska callbackens `iss` vara exakt den issuer som klienten sparade.
+Klienten skickar den publicerade resursadressen i kod- och tokenanropen.
+[OpenAI:s autentiseringsguide](https://developers.openai.com/plugins/build/auth)
+och [MCP:s auktoriseringsspecifikation](https://modelcontextprotocol.io/specification/latest/basic/authorization).
+
 Efter aktivering ska resursmetadata visa exakt MCP-adress och `teams.read`.
-Verifiera webbinloggning, samtycke, verktygslista och syntetiska visningsnamn
+Verifiera webbinloggning, lagval, samtycke, verktygslista och visningsnamn
 från den faktiska ChatGPT-konfigurationen. JWT gäller i fem minuter.
 Refresh roteras och kräver fortsatt giltig samtyckesbindning. Bindningen lagrar
 endast webbens befintliga access-token och löper ut senast med denna.
 Därefter behövs ny webbauktorisering. Verktyget använder webbidentitetens RLS.
 
 För återställning, sätt flaggan till `false` och leverera inställningen på
-samma installation. För att permanent återkalla pilotens sessioner och
-registreringar, spärra databasrollens LOGIN och töm pilotens privata tabell
+samma installation. För att permanent återkalla utfärdarens sessioner och
+registreringar, spärra databasrollens LOGIN och töm utfärdarens privata tabell
 via driftens normala rutin innan eventuell återaktivering. En pg_cron-körning rensar utgångna poster var tionde minut.
 
 OAuth-biblioteket tar Nodes IncomingMessage och ServerResponse. Next Pages API
@@ -335,13 +347,13 @@ med verifierat stöd för DCR, resursaudiens och Förena-samtycke.
 
 För lokalt webbläsarprov, använd repoets disponibla Supabase-seed med
 `tools/mcp-issuer/smoke-team.sql`, migrerad lokal Postgres och en lokal
-LOGIN för pilotrollen. Använd de seedade UUID:erna, lokala testnycklar,
+LOGIN för OAuth-rollen. Använd lokala testnycklar,
 `SITE_URL=https://127.0.0.1:44433`, lokal Supabase via
-`https://127.0.0.1:44434` och testcallback `https://localhost:44435/callback`.
+`https://127.0.0.1:44434` och två lokala klientreturer på `https://localhost:44435`.
 Bygg Next med dessa webbinställningar och starta på 127.0.0.1:43005. Kör
 testpaketets TLS-proxy med `FORENA_SMOKE_TARGET=next NODE_ENV=test` enligt
 [den lokala provguiden](../tools/mcp-issuer/README.md). Kör därefter
-`node tools/mcp-issuer/preview-smoke.mjs` med lokalt certifikat betrott i
+`FORENA_SMOKE_TARGET=next node tools/mcp-issuer/preview-smoke.mjs` med lokalt certifikat betrott i
 Node. Det använder Chromium, verkligt lösenordsformulär, avböjt och beviljat
 samtycke, kodväxling, refresh och verktygsanrop. Ingen separat utfärdarprocess
 behövs för detta prov.

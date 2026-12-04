@@ -2,6 +2,12 @@ import Provider, { errors } from 'oidc-provider';
 
 export const scope = 'teams.read';
 
+function validRedirect(uri) {
+  if (typeof uri !== 'string' || !uri.startsWith('https://') || /[\s\\#*]/.test(uri)) return false;
+  const url = URL.parse(uri);
+  return !!url && !!url.hostname && !url.username && !url.password;
+}
+
 export function createIssuer({ origin, resource, redirect, jwks, cookieKeys, Adapter, findAccount, extraTokenClaims, loadExistingGrant, routes, interactions }) {
   if (!jwks?.keys?.length || !jwks.keys.every(k => k.d && k.kid && k.alg === 'RS256')
       || !cookieKeys?.length || !cookieKeys.every(k => typeof k === 'string' && k.length >= 32)
@@ -21,7 +27,7 @@ export function createIssuer({ origin, resource, redirect, jwks, cookieKeys, Ada
       properties: ['scope'],
       validator(_ctx, _key, _value, client) {
         if (client.scope !== scope || client.application_type !== 'web'
-            || client.redirect_uris.length !== 1 || client.redirect_uris[0] !== redirect
+            || !client.redirect_uris?.length || !client.redirect_uris.every(uri => validRedirect(uri) && (!redirect || uri === redirect))
             || client.grant_types.some(type => !['authorization_code', 'refresh_token'].includes(type))
             || !client.grant_types.includes('authorization_code')) {
           throw new errors.InvalidClientMetadata('Unsupported public MCP client configuration');

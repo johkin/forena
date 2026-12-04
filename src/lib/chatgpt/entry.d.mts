@@ -1,1 +1,1 @@
-export function syntheticResource(request: Request): Promise<Response>;
+export function teamReadResource(request: Request): Promise<Response>;

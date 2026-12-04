@@ -33,6 +33,7 @@ test('public registration, explicit consent, restart, refresh and revocation', a
   }
   await start();
   const discovery = await (await fetch(origin + '/.well-known/openid-configuration')).json();
+  assert.equal(discovery.authorization_response_iss_parameter_supported, true);
   const register = callback => fetch(discovery.registration_endpoint, {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ redirect_uris: [callback], grant_types: ['authorization_code', 'refresh_token'],
@@ -68,7 +69,10 @@ test('public registration, explicit consent, restart, refresh and revocation', a
       }
       assert.ok(response.headers.has('location'), await response.text());
       url = new URL(response.headers.get('location'), origin);
-      if (url.origin === new URL(redirect).origin) return url.searchParams;
+      if (url.origin === new URL(redirect).origin) {
+        assert.equal(url.searchParams.get('iss'), origin);
+        return url.searchParams;
+      }
       assert.equal(url.origin, origin);
     }
     assert.fail('Authorization did not finish');
