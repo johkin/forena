@@ -18,7 +18,7 @@ revoke all on mcp_private.records from public, anon, authenticated, service_role
 grant select, insert, update, delete on mcp_private.records to forena_mcp_oauth;
 create policy oauth_runtime on mcp_private.records to forena_mcp_oauth using (true) with check (true);
 
--- One counter per origin binding and endpoint, shared by all function instances.
+-- One counter per origin, pseudonymous caller network and endpoint, shared by all function instances.
 create function mcp_private.admit(target_environment text, bucket text)
 returns boolean language sql volatile security invoker set search_path = '' as $$
   with permitted as (

@@ -24,7 +24,7 @@ export default async function handler(req, res) {
     }
     const registration = path === '/api/chatgpt/reg';
     const authorization = path === '/api/chatgpt/auth' || path.startsWith('/api/chatgpt/auth/');
-    if ((registration || authorization) && !await admit(registration ? 'registration' : 'authorization')) {
+    if ((registration || authorization) && !await admit(registration ? 'registration' : 'authorization', req)) {
       return res.writeHead(429, { 'Retry-After': registration ? '3600' : '60' }).end();
     }
     await oauth(req, res);

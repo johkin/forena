@@ -272,7 +272,9 @@ verktygskatalogen på just denna ingång med `get_team_member_names`.
 Generera nycklar i en betrodd miljö och lägg dem direkt i hemlighetshanteringen.
 Vid normal nyckelrotation läggs den nya nyckeln först och den tidigare behålls
 under utestående tokens respektive cookies livstid. Utfärdaren tillåter fyra registreringsanrop per timme och 60 auktoriseringsanrop per minut
-för hela pilotinstallationen. Vid HTTP 429 anger Retry-After väntetiden.
+per källnät (IPv4-adress eller IPv6-/64). Vercels ingress anger adressen.
+Postgres får ett nycklat hashvärde. Vid HTTP 429 anger Retry-After väntetiden.
+[Dokumentation om Vercels ingresshuvuden](https://vercel.com/docs/headers/request-headers).
 Dynamiska klientregistreringar löper ut efter 30 dagar. Skapa då en ny anslutning med DCR.
 Distribuera inställningarna med projektets ordinarie godkända leveransflöde.
 

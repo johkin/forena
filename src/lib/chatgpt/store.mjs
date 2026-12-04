@@ -3,9 +3,9 @@ import postgres from 'postgres';
 export function openStore(url, environment, local) {
   const sql = postgres(url, { ssl: local ? false : 'verify-full', prepare: false, max: 2, idle_timeout: 10 });
   return class Adapter {
-    // One fixed row per route, shared by every function instance.
-    static async admit(bucket) {
-      const [row] = await sql`select mcp_private.admit(${environment}, ${bucket}) as allowed`;
+    // Share each caller’s endpoint budget across function instances.
+    static async admit(bucket, caller) {
+      const [row] = await sql`select mcp_private.admit(${environment + '/' + caller}, ${bucket}) as allowed`;
       return row.allowed;
     }
     constructor(model) { this.model = model; }

@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(11);
+select plan(12);
 
 select ok(not has_schema_privilege('anon', 'mcp_private', 'USAGE'), 'anonymous has no access');
 select ok(not has_schema_privilege('authenticated', 'mcp_private', 'USAGE'), 'web role has no access');
@@ -15,6 +15,7 @@ select is((select count(*) from cron.job where jobname = 'forena-chatgpt-oauth-e
 select ok(mcp_private.admit('synthetic', 'registration'), 'first registration admitted');
 update mcp_private.records set payload = '{"count":4}' where environment = 'synthetic' and model = 'Admission';
 select ok(not mcp_private.admit('synthetic', 'registration'), 'registration quota enforced');
+select ok(mcp_private.admit('another-synthetic-caller', 'registration'), 'independent caller can register');
 update mcp_private.records set expires_at = now() where environment = 'synthetic' and model = 'Admission';
 select ok(mcp_private.admit('synthetic', 'registration'), 'expired quota renews');
 

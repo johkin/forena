@@ -1,4 +1,6 @@
-import { createHash, createPublicKey } from 'node:crypto';
+import { createHash, createHmac, createPublicKey } from 'node:crypto';
+import { isIP } from 'node:net';
+import ipaddr from 'ipaddr.js';
 import { errors } from 'oidc-provider';
 import { createLocalJWKSet } from 'jose';
 import { createClient } from '@supabase/supabase-js';
@@ -104,7 +106,20 @@ export function createRuntime() {
         record.params.redirect_uri !== redirect || record.params.scope !== scope) return null;
     return { teamId, clientId: record.params.client_id, redirectUri: redirect, action: '/api/chatgpt/interaction/' + uid };
   }
-  return { admit: Adapter.admit, consentDetails, origin, keys, bindings, userClient, teamId, userId, interaction, oauth };
+  async function admit(bucket, request) {
+    const address = local ? request.socket.remoteAddress : request.headers['x-vercel-forwarded-for'];
+    if ((!local && process.env.VERCEL !== '1') || typeof address !== 'string' || !isIP(address)) {
+      throw new Error('Trusted ingress address unavailable');
+    }
+    const ip = ipaddr.process(address);
+    const bytes = ip.toByteArray();
+    const network = ip.kind() === 'ipv6' ? bytes.slice(0, 8) : bytes;
+    // Domain-separate from cookie signatures. The store receives no raw addresses.
+    const caller = createHmac('sha256', cookieKeys[0]).update('forena-mcp-admission:')
+      .update(Buffer.from(network)).digest('hex');
+    return Adapter.admit(bucket, caller);
+  }
+  return { admit, consentDetails, origin, keys, bindings, userClient, teamId, userId, interaction, oauth };
 }
 
 let runtime;

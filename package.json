@@ -29,6 +29,7 @@
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.116.0",
     "ai": "7.0.111",
+    "ipaddr.js": "^2.5.0",
     "jose": "^6.2.19",
     "next": "16.4.1",
     "oidc-provider": "^9.15.1",
