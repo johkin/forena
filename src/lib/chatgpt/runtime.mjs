@@ -16,13 +16,11 @@ export function createRuntime() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-  const supabase = new URL(supabaseUrl);
-  if (!/^sb_publishable_[A-Za-z0-9_-]+$/.test(publishableKey) || supabase.protocol !== 'https:' ||
-      supabase.username || supabase.password || supabase.search || supabase.hash || supabase.pathname !== '/') throw new Error('Invalid OAuth settings');
+  if (!/^sb_publishable_[A-Za-z0-9_-]+$/.test(publishableKey)) throw new Error('Invalid OAuth settings');
   const jwks = JSON.parse(process.env.FORENA_CHATGPT_JWKS);
   const cookieKeys = JSON.parse(process.env.FORENA_CHATGPT_COOKIE_KEYS);
   const environment = createHash('sha256').update(JSON.stringify(['dcr-v2', origin, supabaseUrl])).digest('hex');
-  const Adapter = openStore(process.env.FORENA_CHATGPT_DATABASE_URL, environment, local);
+  const Adapter = openStore(supabaseUrl, environment);
   const bindings = new Adapter('ChatGPTConsent');
   const keys = createLocalJWKSet({ keys: jwks.keys.map(key => ({
     ...createPublicKey({ key, format: 'jwk' }).export({ format: 'jwk' }), kid: key.kid, alg: key.alg,

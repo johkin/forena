@@ -12,7 +12,7 @@ beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_unit");
   vi.stubEnv("FORENA_CHATGPT_JWKS", JSON.stringify({ keys: [key] }));
   vi.stubEnv("FORENA_CHATGPT_COOKIE_KEYS", JSON.stringify([randomBytes(32).toString("hex")]));
-  vi.stubEnv("FORENA_CHATGPT_DATABASE_URL", "postgres://forena_mcp_oauth:unit@127.0.0.1:54322/postgres");
+  vi.stubEnv("SUPABASE_SECRET_KEY", "sb_secret_unit");
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -28,7 +28,7 @@ async function metadataResponses() {
 }
 
 it.each(["SITE_URL", "NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
-  "FORENA_CHATGPT_JWKS", "FORENA_CHATGPT_COOKIE_KEYS", "FORENA_CHATGPT_DATABASE_URL"])(
+  "FORENA_CHATGPT_JWKS", "FORENA_CHATGPT_COOKIE_KEYS", "SUPABASE_SECRET_KEY"])(
   "serves only a safe availability error when %s is missing", async name => {
     vi.stubEnv(name, "");
     for (const response of [await initialize(), ...await metadataResponses()]) {

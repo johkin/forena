@@ -115,7 +115,14 @@ for (const [redirect, teamId] of scenarios) {
       assert.ok(names.length);
       assert.equal(names.includes('Elsa'), teamId === firstTeam);
       assert.equal((await read(teamId === firstTeam ? secondTeam : firstTeam)).isError, true);
-      console.log('Passed password login, denial, consent, code exchange and team-scoped MCP reads');
+      if (integrated) {
+        const revoked = await fetch(discovery.revocation_endpoint, { method: 'POST',
+          body: new URLSearchParams({ token: refresh_token, token_type_hint: 'refresh_token', client_id }) });
+        assert.equal(revoked.status, 200);
+        const disconnected = await fetch(resource, { method: 'POST', headers: { Authorization: 'Bearer ' + access_token } });
+        assert.equal(disconnected.status, 401);
+      }
+      console.log('Passed browser consent, token rotation, scoped MCP reads and disconnect');
     } finally { await client.close(); }
   } finally { await browser.close(); }
 }

@@ -1,56 +1,37 @@
-import { X509Certificate } from 'node:crypto';
-import postgres from 'postgres';
+import { createClient } from '@supabase/supabase-js';
 
-export function connectStore(url, local = false) {
-  const database = new URL(url);
-  if (!['postgres:', 'postgresql:'].includes(database.protocol) || !database.hostname || !database.password ||
-      database.username.split('.')[0] !== 'forena_mcp_oauth' || database.search) {
-    throw new Error('Dedicated database login required');
+// This server credential stays inside the adapter. Consent and team reads use
+// the separate client carrying the signed-in user's Supabase access token.
+export function openStore(url, environment) {
+  const endpoint = new URL(url);
+  if (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password ||
+      endpoint.search || endpoint.hash || endpoint.pathname !== '/') throw new Error('Invalid Supabase HTTPS origin');
+  const secret = process.env.SUPABASE_SECRET_KEY;
+  if (!/^sb_secret_[A-Za-z0-9_-]+$/.test(secret)) throw new Error('Missing Supabase server credential');
+  const storage = createClient(endpoint.origin, secret, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    global: { fetch: (input, init) => fetch(input, { ...init, redirect: 'error' }) },
+  });
+  async function rpc(operation, model, key, extra = {}) {
+    const { data, error } = await storage.rpc('mcp_oauth_store', {
+      namespace: environment, operation, record_model: model, record_key: key, ...extra,
+    });
+    if (error) throw new Error('OAuth storage unavailable');
+    return data;
   }
-  const ca = process.env.FORENA_CHATGPT_DATABASE_CA_PEM;
-  const ssl = { rejectUnauthorized: true };
-  if (ca !== undefined) ssl.ca = new X509Certificate(ca).toString();
-  const loopback = local && !process.env.VERCEL && ['127.0.0.1', '[::1]', 'localhost'].includes(database.hostname);
-  return postgres(database.href, { ssl: loopback && ca === undefined ? false : ssl, prepare: false, max: 2, idle_timeout: 10 });
-}
-
-export function openStore(url, environment, local) {
-  const sql = connectStore(url, local);
   return class Adapter {
-    // Share each caller’s endpoint budget across function instances.
-    static async admit(bucket, caller) {
-      const [row] = await sql`select mcp_private.admit(${environment + '/' + caller}, ${bucket}) as allowed`;
-      return row.allowed;
-    }
+    static async admit(bucket, caller) { return await rpc('admit', bucket, caller) === true; }
     constructor(model) { this.model = model; }
-    async lookup(column, value) {
-      const [row] = await sql`select payload from mcp_private.records
-        where environment = ${environment} and model = ${this.model} and ${column} = ${value}
-        and (expires_at is null or expires_at > now()) limit 1`;
-      return row?.payload;
-    }
-    find(id) { return this.lookup(sql`id`, id); }
-    findByUid(uid) { return this.lookup(sql`payload->>'uid'`, uid); }
-    findByUserCode(code) { return this.lookup(sql`payload->>'userCode'`, code); }
-    async upsert(id, payload, ttl) {
-      // DCR registrations have no protocol TTL. Retain pilot clients for 30 days.
-      const lifetime = this.model === 'Client' ? 30 * 86400 : ttl ?? null;
-      await sql`insert into mcp_private.records values
-        (${environment}, ${this.model}, ${id}, ${sql.json(payload)}, now() + ${lifetime}::double precision * interval '1 second')
-        on conflict (environment, model, id) do update set payload = excluded.payload, expires_at = excluded.expires_at`;
+    async find(id) { return await rpc('find', this.model, id) ?? undefined; }
+    async findByUid(uid) { return await rpc('find_uid', this.model, uid) ?? undefined; }
+    upsert(id, payload, ttl) {
+      const lifetime = this.model === 'Client' ? 30 * 86400 : ttl;
+      return rpc('upsert', this.model, id, { record_data: payload, lifetime });
     }
     async consume(id) {
-      const rows = await sql`update mcp_private.records set payload = payload ||
-        jsonb_build_object('consumed', floor(extract(epoch from now()))::bigint)
-        where environment = ${environment} and model = ${this.model} and id = ${id}
-        and not (payload ? 'consumed') and expires_at > now() returning id`;
-      if (!rows.length) throw new Error('Grant is no longer available');
+      if (await rpc('consume', this.model, id) !== true) throw new Error('Grant is no longer available');
     }
-    async destroy(id) {
-      await sql`delete from mcp_private.records where environment = ${environment} and model = ${this.model} and id = ${id}`;
-    }
-    async revokeByGrantId(id) {
-      await sql`delete from mcp_private.records where environment = ${environment} and payload->>'grantId' = ${id}`;
-    }
+    destroy(id) { return rpc('destroy', this.model, id); }
+    revokeByGrantId(id) { return rpc('revoke', this.model, id); }
   };
 }
