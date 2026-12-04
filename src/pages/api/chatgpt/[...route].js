@@ -4,7 +4,7 @@ export const config = { api: { bodyParser: false, externalResolver: true } };
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
-  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Referrer-Policy', 'same-origin');
   if (process.env.FORENA_CHATGPT_ENABLED !== 'true') return res.writeHead(404).end();
   try {
     const { origin, interaction, oauth } = getRuntime();

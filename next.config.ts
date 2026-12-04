@@ -21,7 +21,7 @@ export default function nextConfig(phase: string): NextConfig {
         source: "/oauth/chatgpt/:uid",
         headers: [
           { key: "Content-Security-Policy", value: "frame-ancestors 'none'; base-uri 'none'" },
-          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "Referrer-Policy", value: "same-origin" },
           { key: "Cache-Control", value: "private, no-store" },
         ],
       }, {

@@ -12,7 +12,7 @@ export async function POST(request: Request) {
   if (origin && origin !== siteOrigin) return Response.json({ error: "Origin not allowed" }, { status: 403 });
   try {
     if (process.env.FORENA_CHATGPT_ENABLED === "true") {
-      if (new URL(request.url).origin !== siteOrigin) return new Response(null, { status: 403 });
+      if (request.headers.get("host") !== new URL(siteOrigin).host) return new Response(null, { status: 403 });
       const { syntheticResource } = await import("@/lib/chatgpt/entry.mjs");
       return syntheticResource(request);
     }

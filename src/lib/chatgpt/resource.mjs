@@ -1,4 +1,4 @@
-import { jwtVerify } from 'jose';
+import { errors, jwtVerify } from 'jose';
 import { McpServer, WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { readTeamMemberNames } from '../mcp/member-names';
@@ -20,7 +20,9 @@ export async function serveResource(request, { origin, keys, bindings, userClien
         const record = await bindings.find(payload.grant_id);
         if (record && record.userId === userId && record.userId === payload.sub && record.clientId === payload.client_id && record.teamId === teamId) binding = record;
       }
-    } catch { /* Invalid or expired bearer. */ }
+    } catch (error) {
+      if (!(error instanceof errors.JOSEError)) throw error;
+    }
   }
   if (!binding) return new Response(null, { status: 401, headers: { 'Cache-Control': 'no-store', 'WWW-Authenticate': `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource/api/mcp", scope="teams.read"` } });
   const client = userClient(binding.accessToken);

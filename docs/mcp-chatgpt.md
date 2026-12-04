@@ -1,10 +1,13 @@
 # Anslut ChatGPT eller Claude till Förena
 
-För att prova **DCR med Supabase-webbinloggning** finns en separat,
+För ChatGPT på `forena-johkin.vercel.app` används [anvisningarna för den
+befintliga Next-installationen på Vercel](#den-befintliga-next-installationen-på-vercel).
+
+För lokala protokollprov av **DCR med Supabase-webbinloggning** finns en separat,
 avstängd testvärd för ett syntetiskt lag. Där kan ChatGPT efter samtycke läsa
 de syntetiska lagmedlemmarnas visningsnamn. [Konfiguration och anslutningsprov för testvärden](../tools/mcp-issuer/README.md#separat-testvärd-för-chatgpt).
 
-Resten av guiden gäller Förenas **Kotlin/Spring-server**. AI-klienten ansluter via MCP och
+Avsnitten fram till Vercel-anvisningarna gäller Förenas **Kotlin/Spring-server**. AI-klienten ansluter via MCP och
 hämtar uppgifter med det Förena-konto som användaren loggar in med. Förena
 behöver ingen OpenAI-nyckel eller egen AI-modell för anslutningen.
 
@@ -292,3 +295,16 @@ MCP med SDK 2.4.0 och visar samtyckeskomponenten. Om denna kombination inte
 fungerar i den publicerade runtimen, avaktivera flaggan. Alternativen för separat
 beslut är projektets Spring Authorization Server eller en förvaltad OAuth-issuer
 med verifierat stöd för DCR, resursaudiens och Förena-samtycke.
+
+För lokalt webbläsarprov, använd repoets disponibla Supabase-seed med
+`tools/mcp-issuer/smoke-team.sql`, migrerad lokal Postgres och en lokal
+LOGIN för pilotrollen. Använd de seedade UUID:erna, lokala testnycklar,
+`SITE_URL=https://127.0.0.1:44433`, lokal Supabase via
+`https://127.0.0.1:44434` och testcallback `https://localhost:44435/callback`.
+Bygg Next med dessa webbinställningar och starta på 127.0.0.1:43005. Kör
+testpaketets TLS-proxy med `FORENA_SMOKE_TARGET=next NODE_ENV=test` enligt
+[den lokala provguiden](../tools/mcp-issuer/README.md). Kör därefter
+`node tools/mcp-issuer/preview-smoke.mjs` med lokalt certifikat betrott i
+Node. Det använder Chromium, verkligt lösenordsformulär, avböjt och beviljat
+samtycke, kodväxling, refresh och verktygsanrop. Ingen separat utfärdarprocess
+behövs för detta prov.
