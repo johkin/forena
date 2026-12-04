@@ -1,0 +1,18 @@
+name: Isolated MCP issuer
+on:
+  pull_request:
+    paths:
+      - tools/mcp-issuer/**
+      - .github/workflows/mcp-issuer.yml
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm ci && npm test
+        working-directory: tools/mcp-issuer
