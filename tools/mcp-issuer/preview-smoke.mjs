@@ -19,7 +19,7 @@ for (const metadata of [protectedMetadata, discovery, oidcDiscovery]) {
   assert.deepEqual(metadata.scopes_supported, [requestedScope]);
 }
 const registration = await fetch(discovery.registration_endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ redirect_uris: [redirect], grant_types: ['authorization_code'], response_types: ['code'], token_endpoint_auth_method: 'none', scope: requestedScope }) });
+  body: JSON.stringify({ redirect_uris: [redirect], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none', scope: requestedScope }) });
 assert.equal(registration.status, 201);
 const { client_id } = await registration.json();
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
@@ -65,7 +65,13 @@ try {
   const tokens = await fetch(discovery.token_endpoint, { method: 'POST',
     body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: redirect, client_id, code_verifier: verifier, resource }) });
   assert.equal(tokens.status, 200);
-  const { access_token } = await tokens.json();
+  const first = await tokens.json();
+  assert.ok(first.refresh_token);
+  const refreshed = await fetch(discovery.token_endpoint, { method: 'POST',
+    body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: first.refresh_token, client_id, resource }) });
+  assert.equal(refreshed.status, 200);
+  const { access_token, refresh_token } = await refreshed.json();
+  assert.ok(refresh_token && refresh_token !== first.refresh_token);
   const client = new Client({ name: 'synthetic-preview', version: '1' });
   try {
     await client.connect(new StreamableHTTPClientTransport(new URL(resource), { requestInit: { headers: { Authorization: 'Bearer ' + access_token } } }));

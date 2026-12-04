@@ -235,3 +235,60 @@ detta prov med den faktiska klienten.
 | `Uppgifterna kunde inte hämtas.` | Kontrollera aktuell Förena-behörighet och begärt lag eller aktivitet. Detta kan vara ett verktygsfel även om HTTP-svaret är 200. |
 | Verktygslista eller argument verkar inaktuella | Uppdatera anslutningens verktygsdefinitioner i ChatGPT och jämför med serverns aktuella katalog. |
 | Svaret visar bara en del av uppgifterna | Kontrollera `truncated`; för paginerad laglistning ska klienten följa `nextOffset` tills det är `null`. |
+
+## Den befintliga Next-installationen på Vercel
+
+Pilotens MCP-adress är `https://forena-johkin.vercel.app/api/mcp`. Här avser
+Vercel Production den befintliga testinstallationen. Flaggan nedan ersätter
+verktygskatalogen på just denna ingång med `get_team_member_names`.
+
+1. Kontrollera att både det avsedda kontot och **samtliga medlemmar i laget**
+   är syntetiska. Kontot ska ha aktivt medlemskap och `team.view`.
+2. Efter granskning använder driftansvarig ordinarie migrationsflöde för
+   `20261204000000_chatgpt_oauth.sql`. Det skapar ett privat schema och en
+   initialt inloggningsspärrad roll. Aktivera LOGIN och sätt ett unikt
+   lösenord för `forena_mcp_oauth` via databasens säkra administrationskanal.
+   Ge inga andra rollmedlemskap. Exponera aldrig `mcp_private` via PostgREST.
+3. Skapa anslutningskonfigurationen i ChatGPT för den exakta MCP-adressen,
+   välj OAuth och automatisk klientregistrering. Kopiera hela den callback
+   som just den konfigurationen visar. Kontrollera den före aktivering.
+4. Ställ in följande i projektets hemlighets- och miljöinställningar för
+   Vercel Production. Använd Node 24 och den vanliga Next-byggprocessen.
+
+| Inställning | Källa eller värde |
+| --- | --- |
+| `SITE_URL` | `https://forena-johkin.vercel.app` |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Befintliga webbappens HTTPS-projekt och publicerbara nyckel |
+| `FORENA_CHATGPT_DATABASE_URL` | TLS-verifierad Postgres-/pooler-URL som rollen ovan, utan query-parametrar |
+| `FORENA_CHATGPT_USER_ID`, `FORENA_CHATGPT_TEAM_ID` | UUID för det kontrollerade syntetiska kontot och laget |
+| `FORENA_CHATGPT_CALLBACK` | Den exakt verifierade HTTPS-callbacken |
+| `FORENA_CHATGPT_JWKS` | Privat JWKS-objekt med beständig RSA-signeringsnyckel, minst 2048 bitar, unikt kid och alg RS256 |
+| `FORENA_CHATGPT_COOKIE_KEYS` | JSON-lista med beständiga slumpmässiga hemligheter, minst 32 byte entropi per nyckel |
+| `FORENA_CHATGPT_ENABLED` | `true` för uttrycklig aktivering |
+
+Generera nycklar i en betrodd miljö och lägg dem direkt i hemlighetshanteringen.
+Vid normal nyckelrotation läggs den nya nyckeln först och den tidigare behålls
+under utestående tokens respektive cookies livstid. Skydda DCR-rutten
+`/api/chatgpt/reg` med anropsgräns i projektets befintliga ingress före aktivering.
+Distribuera inställningarna med projektets ordinarie godkända leveransflöde.
+
+Efter aktivering ska resursmetadata visa exakt MCP-adress och `teams.read`.
+Verifiera webbinloggning, samtycke, verktygslista och syntetiska visningsnamn
+från den faktiska ChatGPT-konfigurationen. JWT gäller i fem minuter.
+Refresh roteras och kräver fortsatt giltig samtyckesbindning. Bindningen lagrar
+endast webbens befintliga access-token och löper ut senast med denna.
+Därefter behövs ny webbauktorisering. Verktyget använder webbidentitetens RLS.
+
+För återställning, sätt flaggan till `false` och leverera inställningen på
+samma installation. För att permanent återkalla pilotens sessioner och
+registreringar, spärra databasrollens LOGIN och töm pilotens privata tabell
+via driftens normala rutin innan eventuell återaktivering. Rensa även utgångna
+poster regelbundet, eftersom samtyckesbindningar innehåller tidsbegränsade
+webbuppgifter.
+
+OAuth-biblioteket tar Nodes IncomingMessage och ServerResponse. Next Pages API
+ger det gränssnittet med avstängd body-parser. App Router hanterar fortfarande
+MCP med SDK 2.4.0 och visar samtyckeskomponenten. Om denna kombination inte
+fungerar i den publicerade runtimen, avaktivera flaggan. Alternativen för separat
+beslut är projektets Spring Authorization Server eller en förvaltad OAuth-issuer
+med verifierat stöd för DCR, resursaudiens och Förena-samtycke.

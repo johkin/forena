@@ -24,6 +24,7 @@ function listen(port, selectUpstream) {
 }
 listen(44434, () => 54321);
 listen(44433, path => {
+  if (process.env.FORENA_SMOKE_TARGET === 'next') return 43005;
   if (path === '/login' || path === '/auth/callback' || path.startsWith('/_next/')) return 43005;
   return 43872;
 });

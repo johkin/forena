@@ -35,7 +35,7 @@ const loadMyTeams: LoadMyTeams = async signal => {
 };
 
 export function AppHeader({ homeHref = "/", navigation, organization, team, workspaces, accountEmail, loginHref, logoutDestination = "/", adminHref, sidebarNavigation = false, accountMenu = "full" }: AppHeaderProps) {
-  const pathname = usePathname();
+  const pathname = usePathname() ?? "/";
   return <AppHeaderFrame homeHref={homeHref} sidebarNavigation={sidebarNavigation} mobileNavigation={Boolean(accountEmail && accountMenu === "full")}
     teamsNavigation={<MyTeamsPanel key={accountEmail} loadTeams={loadMyTeams} pathname={pathname} />}
     actions={accountEmail ? accountMenu === "full" ? <NotificationSettings /> : null : <a className="secondary" href={loginHref ?? `/login?next=${encodeURIComponent(team && organization ? `/o/${organization.slug}/t/${team.slug}` : homeHref)}`}>Logga in</a>}>
