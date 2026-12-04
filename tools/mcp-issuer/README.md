@@ -101,3 +101,8 @@ det lokala provet.
 Läs in `smoke-team.sql` i den disponibla lokala seeddatabasen före provet.
 Det lägger till ett andra syntetiskt lag med medlemskap och behörighet för
 testledaren. Webbinloggningen får läsa båda lagen. MCP-samtycket gäller ett.
+
+För Next med `FORENA_SMOKE_TARGET=next`, kör även
+`node preview-smoke.mjs --teams` med samma lokala seed. Provet ansluter till
+`/api/mcp/teams`, godkänner laglistan utan lagval och läser med en förnyad token.
+Chromium visar resultatet och tomläget i en isolerad MCP Apps-testvärd.

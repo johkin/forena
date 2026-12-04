@@ -56,3 +56,15 @@ it("only supports POST", async () => {
   expect(GET().status).toBe(405);
   expect(DELETE().headers.get("allow")).toBe("POST");
 });
+
+it("discovers a list-only resource without changing the member resource", async () => {
+  const { POST } = await import("./teams/route");
+  const { GET } = await import("@/app/.well-known/oauth-protected-resource/api/mcp/teams/route");
+  const resource = origin + "/api/mcp/teams";
+  const response = await POST(new Request(resource, { method: "POST", headers: { host: new URL(origin).host } }));
+  expect(response.status).toBe(401);
+  expect(response.headers.get("www-authenticate")).toBe(
+    `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource/api/mcp/teams", scope="teams.list"`);
+  expect(await GET().json()).toEqual({ resource, authorization_servers: [origin],
+    scopes_supported: ["teams.list"], bearer_methods_supported: ["header"] });
+});

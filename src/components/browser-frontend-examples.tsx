@@ -6,6 +6,7 @@ import { InformationExamples } from "./information-examples";
 import type { NavigationLink } from "./navigation-link";
 import { useCallback, useRef, useState } from "react";
 import { TeamReadConsent } from "./team-read-consent";
+import { TeamListExample } from "./team-list-example";
 import { PasswordLoginForm } from "./password-login-form";
 import { ActivityInvitationResponse, type ParticipationFetch } from "./activity-invitation-response";
 import { PersonalOverview } from "./personal-overview";
@@ -109,6 +110,8 @@ export function BrowserFrontendExamples({ linkComponent }: { linkComponent?: Nav
     <section><h2>E-post verifierad</h2><EmailVerification verified onVerify={() => {}} /></section>
     <section><h2>Ogiltig verifieringslänk</h2><EmailVerification error="Länken är ogiltig eller har gått ut." onVerify={() => {}} /></section>
     <section><h2>OAuth-godkännande</h2><OAuthConsent example data={{clientId:"example",clientName:"Exempelklient",state:"example",scope:"mcp:read",resource:"https://example.invalid/api/mcp",csrfParameter:"_csrf",csrfToken:"example"}} /></section>
+    <section><h2>Samtycke för laglistan</h2><TeamReadConsent listing clientId="exempelklient" redirectUri="https://example.invalid/callback" /></section>
+    <section><h2>Lagöversikt i MCP</h2><TeamListExample /><TeamListExample empty /></section>
     <section><h2>Samtycke för lagläsning</h2><TeamReadConsent teams={[{ id: "20000000-0000-4000-8000-000000000001", name: "Exempellaget" }]} clientId="exempelklient" redirectUri="https://example.invalid/callback" /></section>
     <section><h2>Samtycke utan tillgängliga lag</h2><TeamReadConsent teams={[]} clientId="exempelklient" redirectUri="https://example.invalid/callback" /></section>
     <section><h2>OAuth laddas</h2><OAuthConsent pending /></section>

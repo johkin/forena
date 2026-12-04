@@ -23,15 +23,20 @@ export default async function ConnectPage() {
         <div className="connection-content">
           <section className="form-section" aria-labelledby="connection-address-heading">
             <h2 id="connection-address-heading">Serveradress</h2>
-            <p>Den här adressen används för att ansluta till Förena.</p>
+            <p>För att dela medlemsnamn väljer du ett lag när du ger samtycke.</p>
             {address ? <CopyAddress address={address} /> : <p>Serveradressen är inte tillgänglig.</p>}
           </section>
+          {address && <section className="form-section">
+            <h2>Mina lag</h2>
+            <p>Skapa en separat anslutning för att visa din laglista. Godkänn lagöversikten utan att välja ett lag.</p>
+            <CopyAddress address={address + "/teams"} label="MCP-adress för Mina lag" />
+          </section>}
           <section className="connection-note" aria-labelledby="connection-chatgpt-heading">
             <h2 id="connection-chatgpt-heading">ChatGPT</h2>
             <p>{address ? "Välj OAuth och dynamisk klientregistrering (DCR). Lämna klient-ID och klienthemlighet tomma." : oauthUnavailable}</p>
           </section>
           <section className="form-section" aria-labelledby="connection-steps-heading">
-            <h2 id="connection-steps-heading">Anslut med en MCP-klient</h2>
+            <h2 id="connection-steps-heading">Anslut för medlemsnamn</h2>
             <ol className="connection-steps">
               <li>Kopiera MCP-adressen ovan.</li>
               <li>Lägg till en MCP-server i din klient och klistra in adressen. Välj Streamable HTTP om klienten frågar efter anslutningstyp.</li>
