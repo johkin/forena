@@ -13,15 +13,20 @@ const protectedMetadata = await fetch(origin + '/.well-known/oauth-protected-res
 assert.deepEqual(protectedMetadata.authorization_servers, [origin]);
 assert.equal(protectedMetadata.resource, resource);
 const discovery = await fetch(origin + '/.well-known/oauth-authorization-server').then(r => r.json());
+const requestedScope = 'teams.read';
+const oidcDiscovery = await fetch(origin + '/.well-known/openid-configuration').then(r => r.json());
+for (const metadata of [protectedMetadata, discovery, oidcDiscovery]) {
+  assert.deepEqual(metadata.scopes_supported, [requestedScope]);
+}
 const registration = await fetch(discovery.registration_endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ redirect_uris: [redirect], grant_types: ['authorization_code'], response_types: ['code'], token_endpoint_auth_method: 'none', scope: 'teams.read' }) });
+  body: JSON.stringify({ redirect_uris: [redirect], grant_types: ['authorization_code'], response_types: ['code'], token_endpoint_auth_method: 'none', scope: requestedScope }) });
 assert.equal(registration.status, 201);
 const { client_id } = await registration.json();
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 try {
   const verifier = randomBytes(48).toString('base64url');
   const auth = new URL(discovery.authorization_endpoint);
-  auth.search = new URLSearchParams({ response_type: 'code', client_id, redirect_uri: redirect, resource, scope: 'teams.read',
+  auth.search = new URLSearchParams({ response_type: 'code', client_id, redirect_uri: redirect, resource, scope: requestedScope,
     code_challenge_method: 'S256', code_challenge: createHash('sha256').update(verifier).digest('base64url') });
   async function authorize(approve) {
     const viewport = approve ? { width: 390, height: 844 } : { width: 1280, height: 800 };
@@ -35,7 +40,7 @@ try {
       await page.getByLabel('E-postadress').fill('ledare@forena.test');
       await page.getByLabel('Lösenord', { exact: true }).fill('Forena-test-2026!');
       await page.getByRole('button', { name: 'Logga in', exact: true }).click();
-      await page.getByRole('heading', { name: 'Dela testlagets visningsnamn med ChatGPT?' }).waitFor();
+      await page.getByRole('heading', { name: 'Dela de syntetiska lagmedlemmarnas visningsnamn med ChatGPT?' }).waitFor();
       const form = page.locator('.auth-card .auth-form');
       await form.waitFor();
       assert.equal(await form.evaluate(el => getComputedStyle(el).display), 'grid');

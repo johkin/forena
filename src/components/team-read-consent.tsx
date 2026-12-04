@@ -8,7 +8,7 @@ type Props = {
 export function TeamReadConsent({ teamId, clientId, redirectUri, action }: Props) {
   const buttonType = action ? "submit" : "button";
   return <section className="auth-card">
-    <h1>Dela testlagets visningsnamn med ChatGPT?</h1>
+    <h1>Dela de syntetiska lagmedlemmarnas visningsnamn med ChatGPT?</h1>
     <p>Åtkomsten gäller lag {teamId} med behörigheten teams.read.</p>
     <p>Klient {clientId}</p>
     <p>Återgång till {redirectUri}</p>

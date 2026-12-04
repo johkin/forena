@@ -39,7 +39,7 @@ export async function serveResource(req, res, { origin, keys, bindings, userClie
   const client = userClient(binding.accessToken);
   const server = new McpServer({ name: 'forena', version: '0.1.0' });
   server.registerTool('get_team_member_names', {
-    description: 'Hämta visningsnamn i det godkända testlaget ' + teamId,
+    description: 'Hämta medlemmarnas visningsnamn i det godkända testlaget ' + teamId,
     inputSchema: { teamId: z.guid() }, annotations: { readOnlyHint: true, openWorldHint: false },
   }, async ({ teamId: requested }) => {
     if (requested === teamId) {

@@ -71,7 +71,7 @@ Båda värdprocesserna och Supabase måste kunna ta emot sina respektive anrop.
 Anslut i ChatGPT med testvärdens /api/mcp, OAuth och automatisk
 klientregistrering. Hämta callback från just den anslutningsvyn innan
 konfigurationen färdigställs. Logga in med testkontot, kontrollera lag-id och
-godkänn läsåtkomst. Be om lagets visningsnamn med get_team_member_names.
+godkänn läsåtkomst. Be om de syntetiska lagmedlemmarnas visningsnamn med get_team_member_names.
 Prova sedan ett annat syntetiskt lag-id och kontrollera att åtkomst nekas.
 [OpenAI om autentisering](https://developers.openai.com/plugins/build/auth)
 
