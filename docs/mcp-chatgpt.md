@@ -1,6 +1,10 @@
 # Anslut ChatGPT eller Claude till Förena
 
-Guiden gäller Förenas **Kotlin/Spring-server**. AI-klienten ansluter via MCP och
+För att prova **DCR med Supabase-webbinloggning** finns en separat,
+avstängd testvärd för ett syntetiskt lag. Där kan ChatGPT efter samtycke läsa
+de syntetiska lagmedlemmarnas visningsnamn. [Konfiguration och anslutningsprov för testvärden](../tools/mcp-issuer/README.md#separat-testvärd-för-chatgpt).
+
+Resten av guiden gäller Förenas **Kotlin/Spring-server**. AI-klienten ansluter via MCP och
 hämtar uppgifter med det Förena-konto som användaren loggar in med. Förena
 behöver ingen OpenAI-nyckel eller egen AI-modell för anslutningen.
 
