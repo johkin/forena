@@ -26,9 +26,7 @@ export function createRuntime() {
   const jwks = JSON.parse(process.env.FORENA_CHATGPT_JWKS);
   const cookieKeys = JSON.parse(process.env.FORENA_CHATGPT_COOKIE_KEYS);
   const environment = createHash('sha256').update(JSON.stringify([origin, redirect, userId, teamId, supabaseUrl])).digest('hex');
-  const database = new URL(process.env.FORENA_CHATGPT_DATABASE_URL);
-  if (!['postgres:', 'postgresql:'].includes(database.protocol) || database.username.split('.')[0] !== 'forena_mcp_oauth' || database.search) throw new Error('Dedicated database login required');
-  const Adapter = openStore(database.href, environment, local);
+  const Adapter = openStore(process.env.FORENA_CHATGPT_DATABASE_URL, environment, local);
   const bindings = new Adapter('ChatGPTConsent');
   const keys = createLocalJWKSet({ keys: jwks.keys.map(key => ({
     ...createPublicKey({ key, format: 'jwk' }).export({ format: 'jwk' }), kid: key.kid, alg: key.alg,

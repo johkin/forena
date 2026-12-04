@@ -1,7 +1,21 @@
+import { X509Certificate } from 'node:crypto';
 import postgres from 'postgres';
 
+export function connectStore(url, local = false) {
+  const database = new URL(url);
+  if (!['postgres:', 'postgresql:'].includes(database.protocol) || !database.hostname ||
+      database.username.split('.')[0] !== 'forena_mcp_oauth' || database.search) {
+    throw new Error('Dedicated database login required');
+  }
+  const ca = process.env.FORENA_CHATGPT_DATABASE_CA_PEM;
+  const ssl = { rejectUnauthorized: true };
+  if (ca !== undefined) ssl.ca = new X509Certificate(ca).toString();
+  const loopback = local && !process.env.VERCEL && ['127.0.0.1', '[::1]', 'localhost'].includes(database.hostname);
+  return postgres(database.href, { ssl: loopback && ca === undefined ? false : ssl, prepare: false, max: 2, idle_timeout: 10 });
+}
+
 export function openStore(url, environment, local) {
-  const sql = postgres(url, { ssl: local ? false : 'verify-full', prepare: false, max: 2, idle_timeout: 10 });
+  const sql = connectStore(url, local);
   return class Adapter {
     // Share each caller’s endpoint budget across function instances.
     static async admit(bucket, caller) {

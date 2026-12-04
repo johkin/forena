@@ -263,11 +263,47 @@ verktygskatalogen på just denna ingång med `get_team_member_names`.
 | `SITE_URL` | `https://forena-johkin.vercel.app` |
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Befintliga webbappens HTTPS-projekt och publicerbara nyckel |
 | `FORENA_CHATGPT_DATABASE_URL` | TLS-verifierad Postgres-/pooler-URL som rollen ovan, utan query-parametrar |
+| `FORENA_CHATGPT_DATABASE_CA_PEM` | Valfri servervariabel med rotcertifikatet för databasens TLS-kedja i PEM-format, inklusive faktiska radbrytningar |
 | `FORENA_CHATGPT_USER_ID`, `FORENA_CHATGPT_TEAM_ID` | UUID för det kontrollerade syntetiska kontot och laget |
 | `FORENA_CHATGPT_CALLBACK` | Den exakt verifierade HTTPS-callbacken |
 | `FORENA_CHATGPT_JWKS` | Privat JWKS-objekt med beständig RSA-signeringsnyckel, minst 2048 bitar, unikt kid och alg RS256 |
 | `FORENA_CHATGPT_COOKIE_KEYS` | JSON-lista med beständiga slumpmässiga hemligheter, minst 32 byte entropi per nyckel |
 | `FORENA_CHATGPT_ENABLED` | `true` för uttrycklig aktivering |
+
+Ta poolerns exakta DNS-namn, port och projektref från **Connect → Transaction
+pooler** i det avsedda Supabase-projektet. Använd rollen
+`forena_mcp_oauth.<projektref>` och dess eget lösenord i anslutningssträngen.
+Postgres.js verifierar serverns certifikatkedja och DNS-namn med Nodes betrodda
+rötter som standard. Om endpointen kräver projektets egen rot, hämta dess
+certifikat från **Database settings → SSL**, kontrollera att det gäller den
+valda endpointen och lägg PEM-innehållet i servervariabeln ovan. En explicit
+rot ersätter Nodes standardrötter för just den här anslutningen.
+[Supabases anslutnings- och TLS-guide](https://supabase.com/docs/guides/database/connecting-to-postgres#ssl).
+
+Efter migrationen och innan flaggan slås på, kör följande från repots rot i
+en betrodd Node 24-miljö med samma pooler-URL, roll och CA-inställning som
+Vercel. Läs in värdena via hemlighetshanteringen. Provet använder appens
+Postgres.js-klient och behöver bara läsa behörighetsmetadata.
+
+```sh
+node --input-type=module <<'JS'
+import { connectStore } from './src/lib/chatgpt/store.mjs';
+let db;
+try {
+  db = connectStore(process.env.FORENA_CHATGPT_DATABASE_URL);
+  const [row] = await db`select current_user as role,
+    has_table_privilege(current_user, 'mcp_private.records', 'SELECT') as can_read`;
+  if (row.role !== 'forena_mcp_oauth' || !row.can_read) throw new Error('Fel OAuth-roll eller behörighet');
+  console.log('TLS, pooler och OAuth-roll verifierade');
+} catch (error) {
+  console.error('Anslutningsprovet misslyckades', error.code ?? 'Kontrollera inställningar och roll');
+  process.exitCode = 1;
+} finally { await db?.end(); }
+JS
+```
+
+Vid certifikatfel, kontrollera DNS-namnet och vilken rot som signerar kedjan
+för just poolern. Aktivera piloten först när provet lyckas med full verifiering.
 
 Generera nycklar i en betrodd miljö och lägg dem direkt i hemlighetshanteringen.
 Vid normal nyckelrotation läggs den nya nyckeln först och den tidigare behålls
