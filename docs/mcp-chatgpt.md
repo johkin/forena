@@ -1,10 +1,13 @@
 # Anslut ChatGPT eller Claude till Förena
 
-För att prova **DCR med Supabase-webbinloggning** finns en separat,
+För ChatGPT på `forena-johkin.vercel.app` används [anvisningarna för den
+befintliga Next-installationen på Vercel](#den-befintliga-next-installationen-på-vercel).
+
+För lokala protokollprov av **DCR med Supabase-webbinloggning** finns en separat,
 avstängd testvärd för ett syntetiskt lag. Där kan ChatGPT efter samtycke läsa
 de syntetiska lagmedlemmarnas visningsnamn. [Konfiguration och anslutningsprov för testvärden](../tools/mcp-issuer/README.md#separat-testvärd-för-chatgpt).
 
-Resten av guiden gäller Förenas **Kotlin/Spring-server**. AI-klienten ansluter via MCP och
+Avsnitten fram till Vercel-anvisningarna gäller Förenas **Kotlin/Spring-server**. AI-klienten ansluter via MCP och
 hämtar uppgifter med det Förena-konto som användaren loggar in med. Förena
 behöver ingen OpenAI-nyckel eller egen AI-modell för anslutningen.
 
@@ -235,3 +238,110 @@ detta prov med den faktiska klienten.
 | `Uppgifterna kunde inte hämtas.` | Kontrollera aktuell Förena-behörighet och begärt lag eller aktivitet. Detta kan vara ett verktygsfel även om HTTP-svaret är 200. |
 | Verktygslista eller argument verkar inaktuella | Uppdatera anslutningens verktygsdefinitioner i ChatGPT och jämför med serverns aktuella katalog. |
 | Svaret visar bara en del av uppgifterna | Kontrollera `truncated`; för paginerad laglistning ska klienten följa `nextOffset` tills det är `null`. |
+
+## Den befintliga Next-installationen på Vercel
+
+Pilotens MCP-adress är `https://forena-johkin.vercel.app/api/mcp`. Här avser
+Vercel Production den befintliga testinstallationen. Flaggan nedan ersätter
+verktygskatalogen på just denna ingång med `get_team_member_names`.
+
+1. Kontrollera att både det avsedda kontot och **samtliga medlemmar i laget**
+   är syntetiska. Kontot ska ha aktivt medlemskap och `team.view`.
+2. Efter granskning använder driftansvarig ordinarie migrationsflöde för
+   `20261204000000_chatgpt_oauth.sql`. Det skapar ett privat schema och en
+   initialt inloggningsspärrad roll. Aktivera LOGIN och sätt ett unikt
+   lösenord för `forena_mcp_oauth` via databasens säkra administrationskanal.
+   Ge inga andra rollmedlemskap. Exponera aldrig `mcp_private` via PostgREST.
+3. Skapa anslutningskonfigurationen i ChatGPT för den exakta MCP-adressen,
+   välj OAuth och automatisk klientregistrering. Kopiera hela den callback
+   som just den konfigurationen visar. Kontrollera den före aktivering.
+4. Ställ in följande i projektets hemlighets- och miljöinställningar för
+   Vercel Production. Använd Node 24 och den vanliga Next-byggprocessen.
+
+| Inställning | Källa eller värde |
+| --- | --- |
+| `SITE_URL` | `https://forena-johkin.vercel.app` |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Befintliga webbappens HTTPS-projekt och publicerbara nyckel |
+| `FORENA_CHATGPT_DATABASE_URL` | TLS-verifierad Postgres-/pooler-URL som rollen ovan, utan query-parametrar |
+| `FORENA_CHATGPT_DATABASE_CA_PEM` | Valfri servervariabel med rotcertifikatet för databasens TLS-kedja i PEM-format, inklusive faktiska radbrytningar |
+| `FORENA_CHATGPT_USER_ID`, `FORENA_CHATGPT_TEAM_ID` | UUID för det kontrollerade syntetiska kontot och laget |
+| `FORENA_CHATGPT_CALLBACK` | Den exakt verifierade HTTPS-callbacken |
+| `FORENA_CHATGPT_JWKS` | Privat JWKS-objekt med beständig RSA-signeringsnyckel, minst 2048 bitar, unikt kid och alg RS256 |
+| `FORENA_CHATGPT_COOKIE_KEYS` | JSON-lista med beständiga slumpmässiga hemligheter, minst 32 byte entropi per nyckel |
+| `FORENA_CHATGPT_ENABLED` | `true` för uttrycklig aktivering |
+
+Ta poolerns exakta DNS-namn, port och projektref från **Connect → Transaction
+pooler** i det avsedda Supabase-projektet. Använd rollen
+`forena_mcp_oauth.<projektref>` och dess eget lösenord i anslutningssträngen.
+Postgres.js verifierar serverns certifikatkedja och DNS-namn med Nodes betrodda
+rötter som standard. Om endpointen kräver projektets egen rot, hämta dess
+certifikat från **Database settings → SSL**, kontrollera att det gäller den
+valda endpointen och lägg PEM-innehållet i servervariabeln ovan. En explicit
+rot ersätter Nodes standardrötter för just den här anslutningen.
+[Supabases anslutnings- och TLS-guide](https://supabase.com/docs/guides/database/connecting-to-postgres#ssl).
+
+Efter migrationen och innan flaggan slås på, kör följande från repots rot i
+en betrodd Node 24-miljö med samma pooler-URL, roll och CA-inställning som
+Vercel. Läs in värdena via hemlighetshanteringen. Provet använder appens
+Postgres.js-klient och behöver bara läsa behörighetsmetadata.
+
+```sh
+node --input-type=module <<'JS'
+import { connectStore } from './src/lib/chatgpt/store.mjs';
+let db;
+try {
+  db = connectStore(process.env.FORENA_CHATGPT_DATABASE_URL);
+  const [row] = await db`select current_user as role,
+    has_table_privilege(current_user, 'mcp_private.records', 'SELECT') as can_read`;
+  if (row.role !== 'forena_mcp_oauth' || !row.can_read) throw new Error('Fel OAuth-roll eller behörighet');
+  console.log('TLS, pooler och OAuth-roll verifierade');
+} catch (error) {
+  console.error('Anslutningsprovet misslyckades', error.code ?? 'Kontrollera inställningar och roll');
+  process.exitCode = 1;
+} finally { await db?.end(); }
+JS
+```
+
+Vid certifikatfel, kontrollera DNS-namnet och vilken rot som signerar kedjan
+för just poolern. Aktivera piloten först när provet lyckas med full verifiering.
+
+Generera nycklar i en betrodd miljö och lägg dem direkt i hemlighetshanteringen.
+Vid normal nyckelrotation läggs den nya nyckeln först och den tidigare behålls
+under utestående tokens respektive cookies livstid. Utfärdaren tillåter fyra registreringsanrop per timme och 60 auktoriseringsanrop per minut
+per källnät (IPv4-adress eller IPv6-/64). Vercels ingress anger adressen.
+Postgres får ett nycklat hashvärde. Vid HTTP 429 anger Retry-After väntetiden.
+[Dokumentation om Vercels ingresshuvuden](https://vercel.com/docs/headers/request-headers).
+Dynamiska klientregistreringar löper ut efter 30 dagar. Skapa då en ny anslutning med DCR.
+Distribuera inställningarna med projektets ordinarie godkända leveransflöde.
+
+Efter aktivering ska resursmetadata visa exakt MCP-adress och `teams.read`.
+Verifiera webbinloggning, samtycke, verktygslista och syntetiska visningsnamn
+från den faktiska ChatGPT-konfigurationen. JWT gäller i fem minuter.
+Refresh roteras och kräver fortsatt giltig samtyckesbindning. Bindningen lagrar
+endast webbens befintliga access-token och löper ut senast med denna.
+Därefter behövs ny webbauktorisering. Verktyget använder webbidentitetens RLS.
+
+För återställning, sätt flaggan till `false` och leverera inställningen på
+samma installation. För att permanent återkalla pilotens sessioner och
+registreringar, spärra databasrollens LOGIN och töm pilotens privata tabell
+via driftens normala rutin innan eventuell återaktivering. En pg_cron-körning rensar utgångna poster var tionde minut.
+
+OAuth-biblioteket tar Nodes IncomingMessage och ServerResponse. Next Pages API
+ger det gränssnittet med avstängd body-parser. App Router hanterar fortfarande
+MCP med SDK 2.4.0 och visar samtyckeskomponenten. Om denna kombination inte
+fungerar i den publicerade runtimen, avaktivera flaggan. Alternativen för separat
+beslut är projektets Spring Authorization Server eller en förvaltad OAuth-issuer
+med verifierat stöd för DCR, resursaudiens och Förena-samtycke.
+
+För lokalt webbläsarprov, använd repoets disponibla Supabase-seed med
+`tools/mcp-issuer/smoke-team.sql`, migrerad lokal Postgres och en lokal
+LOGIN för pilotrollen. Använd de seedade UUID:erna, lokala testnycklar,
+`SITE_URL=https://127.0.0.1:44433`, lokal Supabase via
+`https://127.0.0.1:44434` och testcallback `https://localhost:44435/callback`.
+Bygg Next med dessa webbinställningar och starta på 127.0.0.1:43005. Kör
+testpaketets TLS-proxy med `FORENA_SMOKE_TARGET=next NODE_ENV=test` enligt
+[den lokala provguiden](../tools/mcp-issuer/README.md). Kör därefter
+`node tools/mcp-issuer/preview-smoke.mjs` med lokalt certifikat betrott i
+Node. Det använder Chromium, verkligt lösenordsformulär, avböjt och beviljat
+samtycke, kodväxling, refresh och verktygsanrop. Ingen separat utfärdarprocess
+behövs för detta prov.

@@ -11,6 +11,11 @@ export async function POST(request: Request) {
   const siteOrigin = new URL(process.env.SITE_URL || request.url).origin;
   if (origin && origin !== siteOrigin) return Response.json({ error: "Origin not allowed" }, { status: 403 });
   try {
+    if (process.env.FORENA_CHATGPT_ENABLED === "true") {
+      if (request.headers.get("host") !== new URL(siteOrigin).host) return new Response(null, { status: 403 });
+      const { syntheticResource } = await import("@/lib/chatgpt/entry.mjs");
+      return syntheticResource(request);
+    }
     const authentication = await authenticateMcp(request);
     if (!authentication) return Response.json({ error: "Authentication required" }, {
       status: 401, headers: { "WWW-Authenticate": mcpAuthenticationChallenge(), "Cache-Control": "no-store" },

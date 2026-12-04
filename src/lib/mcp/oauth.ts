@@ -41,6 +41,14 @@ export function getMcpOAuthConfig() {
 export const oauthScopes = ["openid", "email", "profile"];
 
 export function protectedResourceMetadata() {
+  if (process.env.FORENA_CHATGPT_ENABLED === "true") {
+    const origin = process.env.SITE_URL;
+    const headers = { "Cache-Control": "no-store" };
+    if (origin !== "https://forena-johkin.vercel.app" && !(origin === "https://127.0.0.1:44433" && !process.env.VERCEL)) {
+      return new Response(null, { status: 503, headers });
+    }
+    return Response.json({ resource: origin + "/api/mcp", authorization_servers: [origin], scopes_supported: ["teams.read"], bearer_methods_supported: ["header"] }, { headers });
+  }
   const config = getMcpOAuthConfig();
   const headers = { "Cache-Control": "no-store" };
   if (!config) return Response.json({ error: "OAuth is not configured" }, { status: 503, headers });

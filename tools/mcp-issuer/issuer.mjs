@@ -2,7 +2,7 @@ import Provider, { errors } from 'oidc-provider';
 
 export const scope = 'teams.read';
 
-export function createIssuer({ origin, resource, redirect, jwks, cookieKeys, Adapter, findAccount, extraTokenClaims, loadExistingGrant }) {
+export function createIssuer({ origin, resource, redirect, jwks, cookieKeys, Adapter, findAccount, extraTokenClaims, loadExistingGrant, routes, interactions }) {
   if (!jwks?.keys?.length || !jwks.keys.every(k => k.d && k.kid && k.alg === 'RS256')
       || !cookieKeys?.length || !cookieKeys.every(k => typeof k === 'string' && k.length >= 32)
       || !Adapter || typeof findAccount !== 'function') {
@@ -10,6 +10,7 @@ export function createIssuer({ origin, resource, redirect, jwks, cookieKeys, Ada
   }
   if (new URL(resource).origin + '/api/mcp' !== resource) throw new Error('Invalid MCP resource');
   return new Provider(origin, {
+    ...(routes && { routes }), ...(interactions && { interactions }),
     ...(extraTokenClaims && { extraTokenClaims }),
     ...(loadExistingGrant && { loadExistingGrant }),
     adapter: Adapter, jwks, cookies: { keys: cookieKeys }, findAccount,

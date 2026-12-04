@@ -19,7 +19,7 @@ function ScrollLock() { useModalScrollLock(); return null; }
 
 /** One responsive assistant surface for all authenticated organization pages. */
 export function FloatingAssistant({ organization, team, section, options = {} }: { organization: Organization; team?: Team; section?: Section; options?: FloatingAssistantOptions }) {
-  const pathname = usePathname();
+  const pathname = usePathname() ?? "/";
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
