@@ -53,7 +53,7 @@ export function createRuntime() {
   provider.use(async (ctx, next) => {
     await next();
     if (['/.well-known/oauth-authorization-server', '/.well-known/openid-configuration'].includes(ctx.path) && ctx.status === 200) {
-      ctx.body.scopes_supported = [scope, listScope];
+      ctx.body.scopes_supported = supportedScopes;
     }
   });
   provider.proxy = true;
@@ -108,7 +108,7 @@ export function createRuntime() {
     const record = await new Adapter('Interaction').find(uid);
     if (record?.prompt?.name !== 'consent' || record.session?.accountId !== account ||
         !matchesConsent(record.params)) return null;
-    return { choosePermissions: parseScopes(record.params.scope).length > 1, listing: record.params.scope === listScope, clientId: record.params.client_id, redirectUri: record.params.redirect_uri, action: '/api/chatgpt/interaction/' + uid };
+    return { requestedScopes: parseScopes(record.params.scope), choosePermissions: parseScopes(record.params.scope).length > 1, listing: record.params.scope === listScope, clientId: record.params.client_id, redirectUri: record.params.redirect_uri, action: '/api/chatgpt/interaction/' + uid };
   }
   async function admit(bucket, request) {
     const address = local ? request.socket.remoteAddress : request.headers['x-vercel-forwarded-for'];

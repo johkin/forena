@@ -11,14 +11,28 @@ li strong,li small{display:block}
 const send = message => parent.postMessage({jsonrpc:'2.0', ...message}, '*');
 const statusLine = document.getElementById('status');
 const list = document.getElementById('teams');
+let canCallTools = false;
+let requestId = 1;
+let pending = null;
+const overview = document.createElement('p');
+overview.style.whiteSpace = 'pre-line';
+
 window.addEventListener('message', event => {
   const message = event.data;
   if (event.source !== parent || message?.jsonrpc !== '2.0') return;
   if (message.id === 1 && message.result) {
+    canCallTools = Boolean(message.result.hostCapabilities?.serverTools);
     send({method:'ui/notifications/initialized', params:{}});
     return;
   }
+  if (pending !== null && message.id === pending) {
+    pending = null;
+    overview.textContent = message.result?.content?.find(part => part.type === 'text')?.text || 'Lagöversikten kunde inte hämtas.';
+    return;
+  }
   if (message.method !== 'ui/notifications/tool-result') return;
+  pending = null;
+  overview.textContent = '';
   list.replaceChildren();
   const teams = message.params?.structuredContent?.teams;
   if (message.params?.isError || !Array.isArray(teams)) {
@@ -36,6 +50,18 @@ window.addEventListener('message', event => {
       const detail = document.createElement('small');
       detail.textContent = context;
       item.append(detail);
+    }
+    if (canCallTools && team.id) {
+      const button = document.createElement('button');
+      button.textContent = 'Visa lagöversikt';
+      button.setAttribute('aria-label', 'Visa lagöversikt för ' + team.name);
+      button.onclick = () => {
+        item.append(overview);
+        pending = ++requestId;
+        overview.textContent = 'Hämtar lagöversikten …';
+        send({id:pending, method:'tools/call', params:{name:'get_team_overview', arguments:{teamId:team.id}}});
+      };
+      item.append(button);
     }
     list.append(item);
   }
