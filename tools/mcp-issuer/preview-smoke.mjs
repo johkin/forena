@@ -10,24 +10,25 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 const origin = 'https://127.0.0.1:44433';
 const callback = 'https://localhost:44435/callback';
 const firstTeam = '20000000-0000-0000-0000-000000000001';
-const resource = origin + '/api/mcp';
-const protectedMetadata = await fetch(origin + '/.well-known/oauth-protected-resource/api/mcp').then(r => r.json());
+const integrated = process.env.FORENA_SMOKE_TARGET === 'next';
+const listing = integrated && process.argv.includes('--teams');
+const resourcePath = listing ? '/api/mcp/teams' : '/api/mcp';
+const resource = origin + resourcePath;
+const protectedMetadata = await fetch(origin + '/.well-known/oauth-protected-resource' + resourcePath).then(r => r.json());
 assert.deepEqual(protectedMetadata.authorization_servers, [origin]);
 assert.equal(protectedMetadata.resource, resource);
 const discovery = await fetch(origin + '/.well-known/oauth-authorization-server').then(r => r.json());
-const requestedScope = 'teams.read';
+const requestedScope = listing ? 'teams.list' : 'teams.read';
 const oidcDiscovery = await fetch(origin + '/.well-known/openid-configuration').then(r => r.json());
-for (const metadata of [protectedMetadata, discovery, oidcDiscovery]) {
-  assert.deepEqual(metadata.scopes_supported, [requestedScope]);
-}
+assert.deepEqual(protectedMetadata.scopes_supported, [requestedScope]);
 for (const metadata of [discovery, oidcDiscovery]) {
+  assert.deepEqual(metadata.scopes_supported, integrated ? ['teams.read', 'teams.list'] : ['teams.read']);
   assert.equal(metadata.issuer, origin);
   assert.equal(metadata.authorization_response_iss_parameter_supported, true);
   assert.deepEqual(metadata.code_challenge_methods_supported, ['S256']);
 }
-const integrated = process.env.FORENA_SMOKE_TARGET === 'next';
 const secondTeam = '20000000-0000-4000-8000-000000000099';
-const scenarios = integrated ? [[callback, firstTeam], [callback + '-b', secondTeam]] : [[callback, firstTeam]];
+const scenarios = integrated && !listing ? [[callback, firstTeam], [callback + '-b', secondTeam]] : [[callback, firstTeam]];
 // Trust the loopback proxy certificate used by Node, also in Chromium.
 const certificate = new X509Certificate(await readFile(process.env.FORENA_SMOKE_CERT ?? process.env.NODE_EXTRA_CA_CERTS));
 const pin = createHash('sha256').update(certificate.publicKey.export({ type: 'spki', format: 'der' })).digest('base64');
@@ -51,11 +52,11 @@ for (const [redirect, teamId] of scenarios) {
         const page = await context.newPage();
         if (integrated) {
           await page.goto(origin + '/connect');
-          const address = await page.getByLabel('MCP-adress', { exact: true }).inputValue();
+          const address = await page.getByLabel(listing ? 'MCP-adress för Mina lag' : 'MCP-adress', { exact: true }).inputValue();
           assert.equal(address, resource);
           const challenge = await fetch(address, { method: 'POST' });
           assert.equal(challenge.status, 401);
-          assert.ok(challenge.headers.get('www-authenticate').includes(origin + '/.well-known/oauth-protected-resource/api/mcp'));
+          assert.ok(challenge.headers.get('www-authenticate').includes(origin + '/.well-known/oauth-protected-resource' + resourcePath));
         }
         const state = randomBytes(24).toString('base64url');
         auth.searchParams.set('state', state);
@@ -63,12 +64,13 @@ for (const [redirect, teamId] of scenarios) {
         await page.getByLabel('E-postadress').fill('ledare@forena.test');
         await page.getByLabel('Lösenord', { exact: true }).fill('Forena-test-2026!');
         await page.getByRole('button', { name: 'Logga in', exact: true }).click();
-        await page.getByRole('heading', { name: 'Dela lagmedlemmarnas visningsnamn?' }).waitFor();
+        await page.getByRole('heading', { name: listing ? 'Dela din laglista?' : 'Dela lagmedlemmarnas visningsnamn?' }).waitFor();
         const form = page.locator('.auth-card .auth-form');
         await form.waitFor();
         assert.equal(await form.evaluate(el => getComputedStyle(el).display), 'grid');
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-        if (integrated) await page.getByRole('combobox', { name: 'Lag' }).selectOption(teamId);
+        if (listing) assert.equal(await page.getByRole('combobox').count(), 0);
+        else if (integrated) await page.getByRole('combobox', { name: 'Lag' }).selectOption(teamId);
         await page.getByText('Mottagarens returadress: ' + redirect, { exact: true }).waitFor();
         const [callbackResponse] = await Promise.all([
           page.waitForResponse(response => {
@@ -109,6 +111,47 @@ for (const [redirect, teamId] of scenarios) {
     const client = new Client({ name: 'synthetic-preview', version: '1' });
     try {
       await client.connect(new StreamableHTTPClientTransport(new URL(resource), { requestInit: { headers: { Authorization: 'Bearer ' + access_token } } }));
+      if (listing) {
+        const { tools } = await client.listTools();
+        assert.deepEqual(tools.map(tool => tool.name), ['list_my_teams']);
+        const result = await client.callTool({ name: 'list_my_teams', arguments: {} });
+        const teams = result.structuredContent.teams;
+        assert.ok([firstTeam, secondTeam].every(id => teams.some(team => team.id === id)));
+        const { contents } = await client.readResource({ uri: tools[0]._meta.ui.resourceUri });
+        assert.equal(contents[0].mimeType, 'text/html;profile=mcp-app');
+        const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+        await page.setContent('<iframe title="Mina lag" sandbox="allow-scripts" style="width:100%;border:0"></iframe>');
+        await page.evaluate(({ html, result }) => {
+          const frame = document.querySelector('iframe');
+          window.addEventListener('message', event => {
+            if (event.source !== frame.contentWindow) return;
+            const { method, id } = event.data;
+            if (method === 'ui/initialize') {
+              frame.contentWindow.postMessage({ jsonrpc: '2.0', id, result: {
+                protocolVersion: '2026-01-26', hostInfo: { name: 'Testvärd', version: '1' },
+                hostCapabilities: {}, hostContext: {},
+              } }, '*');
+            } else if (method === 'ui/notifications/initialized') {
+              frame.contentWindow.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: result }, '*');
+            }
+          });
+          frame.srcdoc = html;
+        }, { html: contents[0].text, result });
+        const widget = page.frameLocator('iframe');
+        await widget.getByText(teams[0].name, { exact: true }).first().waitFor();
+        assert.equal(await widget.getByRole('listitem').count(), teams.length);
+        for (const width of [390, 1280]) {
+          await page.setViewportSize({ width, height: 844 });
+          assert.ok(await widget.locator('html').evaluate(el => el.scrollWidth <= el.clientWidth));
+        }
+        await page.evaluate(() => document.querySelector('iframe').contentWindow.postMessage({
+          jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: { structuredContent: { teams: [] } },
+        }, '*'));
+        await widget.getByText('Du har inga lag att visa just nu.').waitFor();
+        console.log('Passed widget rendering on mobile and desktop, including empty state');
+        console.log('Passed list consent without team selection, rotation, team list and UI resource');
+        continue;
+      }
       assert.deepEqual((await client.listTools()).tools.map(tool => tool.name), ['get_team_member_names']);
       const read = id => client.callTool({ name: 'get_team_member_names', arguments: { teamId: id } });
       const names = (await read(teamId)).structuredContent.names;

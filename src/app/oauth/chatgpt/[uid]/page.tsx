@@ -13,6 +13,7 @@ export default async function ChatGptConsent({ params }: { params: Promise<{ uid
   if (!data.user) notFound();
   const consent = await runtime.consentDetails((await params).uid, data.user.id);
   if (!consent) notFound();
+  if (consent.listing) return <main className="auth-page"><TeamReadConsent {...consent} /></main>;
   const today = new Date().toISOString().slice(0, 10);
   const people = await web.from("people").select("id").eq("user_id", data.user.id).throwOnError();
   const memberships = await web.from("memberships").select("team_id")

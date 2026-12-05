@@ -5,7 +5,7 @@ import { errors } from 'oidc-provider';
 import { createLocalJWKSet } from 'jose';
 import { createClient } from '@supabase/supabase-js';
 import { createServerClient, parseCookieHeader, serializeCookieHeader } from '@supabase/ssr';
-import { createIssuer, approveConsent, scope } from '../../../tools/mcp-issuer/issuer.mjs';
+import { createIssuer, approveConsent, scope, listScope } from '../../../tools/mcp-issuer/issuer.mjs';
 import { openStore } from './store.mjs';
 import { memberCanRead } from './membership.mjs';
 
@@ -26,7 +26,11 @@ export function createRuntime() {
     ...createPublicKey({ key, format: 'jwk' }).export({ format: 'jwk' }), kid: key.kid, alg: key.alg,
   })) });
   const resource = origin + '/api/mcp';
-  const provider = createIssuer({ origin, resource, jwks, cookieKeys, Adapter,
+  const listResource = resource + '/teams';
+  const matchesConsent = ({ scope: requested, resource: target }) =>
+    (requested === scope && (target === undefined || target === resource)) ||
+    (requested === listScope && target === listResource);
+  const provider = createIssuer({ origin, resource, listResource, jwks, cookieKeys, Adapter,
     routes: { authorization: '/api/chatgpt/auth', registration: '/api/chatgpt/reg', token: '/api/chatgpt/token',
       revocation: '/api/chatgpt/revoke', jwks: '/api/chatgpt/jwks' },
     interactions: { url: (_ctx, i) => '/api/chatgpt/interaction/' + i.uid },
@@ -44,12 +48,11 @@ export function createRuntime() {
       return { grant_id: token.grantId };
     },
   });
-  // oidc-provider also advertises OIDC's implicit openid scope. This particular
-  // resource has no identity tools and only registers clients for teams.read.
+  // Publish the resource scopes without the provider implicit openid scope.
   provider.use(async (ctx, next) => {
     await next();
     if (['/.well-known/oauth-authorization-server', '/.well-known/openid-configuration'].includes(ctx.path) && ctx.status === 200) {
-      ctx.body.scopes_supported = [scope];
+      ctx.body.scopes_supported = [scope, listScope];
     }
   });
   provider.proxy = true;
@@ -73,7 +76,7 @@ export function createRuntime() {
     if (!identity?.data.user) return res.writeHead(303, { Location: '/login?mode=password&next=' + encodeURIComponent(req.url) }).end();
     const userId = identity.data.user.id;
     if (prompt.name === 'login') return provider.interactionFinished(req, res, { login: { accountId: userId } });
-    if (session?.accountId !== userId || params.scope !== scope) return res.writeHead(403).end();
+    if (session?.accountId !== userId || !matchesConsent(params)) return res.writeHead(403).end();
     if (req.method === 'GET') {
       return res.writeHead(303, { Location: '/oauth/chatgpt/' + uid }).end();
     }
@@ -85,21 +88,22 @@ export function createRuntime() {
     }
     const form = new URLSearchParams(body);
     if (form.get('decision') !== 'approve') return provider.interactionFinished(req, res, { error: 'access_denied' });
-    const teamId = form.get('teamId');
-    if (!uuid.test(teamId) || !await memberCanRead(client, userId, teamId)) return res.writeHead(403).end();
-    await approveConsent(provider, req, res, resource, grantId => {
+    const listing = params.scope === listScope;
+    const teamId = listing ? null : form.get('teamId');
+    if (!listing && (!uuid.test(teamId) || !await memberCanRead(client, userId, teamId))) return res.writeHead(403).end();
+    await approveConsent(provider, req, res, listing ? listResource : resource, grantId => {
       const ttl = Math.min(86400, browser.session.expires_at - Math.ceil(Date.now() / 1000));
       if (!(ttl > 0)) throw new Error('Session expired');
-      return bindings.upsert(grantId, { grantId, clientId: params.client_id, teamId, userId, accessToken }, ttl);
-    });
+      return bindings.upsert(grantId, { grantId, clientId: params.client_id, scope: params.scope, teamId, userId, accessToken }, ttl);
+    }, params.scope);
   }
 
   async function consentDetails(uid, account) {
     if (!uuid.test(account) || !/^[A-Za-z0-9_-]{1,200}$/.test(uid)) return null;
     const record = await new Adapter('Interaction').find(uid);
     if (record?.prompt?.name !== 'consent' || record.session?.accountId !== account ||
-        record.params.scope !== scope) return null;
-    return { clientId: record.params.client_id, redirectUri: record.params.redirect_uri, action: '/api/chatgpt/interaction/' + uid };
+        !matchesConsent(record.params)) return null;
+    return { listing: record.params.scope === listScope, clientId: record.params.client_id, redirectUri: record.params.redirect_uri, action: '/api/chatgpt/interaction/' + uid };
   }
   async function admit(bucket, request) {
     const address = local ? request.socket.remoteAddress : request.headers['x-vercel-forwarded-for'];

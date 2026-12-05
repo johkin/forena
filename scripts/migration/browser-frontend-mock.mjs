@@ -10,7 +10,11 @@ const users=['22222222-2222-4222-8222-222222222222','33333333-3333-4333-8333-333
 const browser=await chromium.launch({...(process.env.FORENA_BROWSER_EXECUTABLE ? { executablePath: process.env.FORENA_BROWSER_EXECUTABLE } : {}),headless:true,env:Object.fromEntries(Object.entries(process.env).filter(([k])=>!k.startsWith('FORENA_')))});
 const context=await browser.newContext({viewport:{width:390,height:844}});
 await context.addCookies([{name:'_vercel_jwt',value:'synthetic-protection-cookie',url:base.origin}]);
-await context.addInitScript(()=>{if(!sessionStorage.getItem('migration-seeded')){localStorage.setItem('forena-kotlin-browser-auth','{"access_token":"obsolete-private-token"}');sessionStorage.setItem('migration-seeded','true');}});
+await context.addInitScript(() => {
+ if (window !== window.top || sessionStorage.getItem('migration-seeded')) return;
+ localStorage.setItem('forena-kotlin-browser-auth', '{"access_token":"obsolete-private-token"}');
+ sessionStorage.setItem('migration-seeded', 'true');
+});
 let magicRequested=false, registrationVerified=false;
 let current=null, revoked=false, platformDenied=false, sessionUnavailable=false, overviewUnavailable=false, sessionReads=0, requests=0, privateRequests=0, directProviderRequests=0, detailReads=0, answerUnavailable=false, holdAnswer=false, releaseAnswer;
 let invitations=[{id,person_id:users[0],name:'Alex Exempel med ett längre familjenamn',response:'pending',response_comment:null,consumes_capacity:true},

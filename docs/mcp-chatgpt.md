@@ -355,3 +355,22 @@ Node. Det använder Chromium, verkligt lösenordsformulär, avböjt och beviljat
 samtycke, kodväxling, refresh och verktygsanrop. Ingen separat utfärdarprocess
 behövs för detta prov. Kör även `node tools/mcp-issuer/store-smoke.mjs` för
 roller, samtidig konsumtion, anropsgränser och familjeåterkallelse.
+
+### Mina lag i ChatGPT (Next)
+
+Skapa en separat OAuth-anslutning med automatisk klientregistrering till
+`https://forena-johkin.vercel.app/api/mcp/teams`. Resursens discovery och
+401-svar begär enbart `teams.list`. Logga in, granska mottagaren på sidan
+**Dela din laglista?** och välj **Godkänn läsåtkomst**. Inget lagval behövs.
+Öppna en ny chatt, välj anslutningen och fråga ”Visa mina lag i Förena”.
+Verktyget `list_my_teams` tar inga argument. Klienter med MCP Apps visar
+laglistan i chatten. Text och strukturerade data finns i samma resultat.
+
+Varje anrop använder kontots Supabase-session, RLS och aktuell `team.view`.
+Klubbens och sektionens namn visas när kontot får läsa dem. Samtycket gäller
+även framtida ändringar i vilka lag kontot får se. När webbsessionens
+åtkomst upphör krävs nytt samtycke. För medlemsnamn används den tidigare
+adressen `/api/mcp` med separat lagval och `teams.read`. Varje grant gäller
+en resurs och ett scope även vid tokenförnyelse. Om en klient begär båda
+scopen samtidigt måste den använda resursens eget scope i en separat
+auktorisering. En äldre anslutning kan fortsätta använda sitt tidigare grant.

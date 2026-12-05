@@ -3,10 +3,11 @@ import { McpServer, WebStandardStreamableHTTPServerTransport } from '@modelconte
 import { z } from 'zod';
 import { readTeamMemberNames } from '../mcp/member-names';
 import { memberCanRead } from './membership.mjs';
-const scope = 'teams.read';
+import { registerTeamList } from './team-list.mjs';
 
-export async function serveResource(request, { origin, keys, bindings, userClient }) {
-  const resource = origin + '/api/mcp';
+export async function serveResource(request, { origin, keys, bindings, userClient }, listing = false) {
+  const resource = origin + (listing ? '/api/mcp/teams' : '/api/mcp');
+  const scope = listing ? 'teams.list' : 'teams.read';
   const token = /^Bearer ([^\s]+)$/i.exec(request.headers.get('authorization') ?? '')?.[1];
   let binding;
   if (token) {
@@ -18,17 +19,18 @@ export async function serveResource(request, { origin, keys, bindings, userClien
       if (payload.aud === resource && payload.scope === scope && payload.exp - payload.iat <= 300
           && typeof payload.grant_id === 'string') {
         const record = await bindings.find(payload.grant_id);
-        if (record && record.userId === payload.sub && record.clientId === payload.client_id) binding = record;
+        if (record && (record.scope ?? 'teams.read') === scope && record.userId === payload.sub && record.clientId === payload.client_id) binding = record;
       }
     } catch (error) {
       if (!(error instanceof errors.JOSEError)) throw error;
     }
   }
-  if (!binding) return new Response(null, { status: 401, headers: { 'Cache-Control': 'no-store', 'WWW-Authenticate': `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource/api/mcp", scope="teams.read"` } });
+  if (!binding) return new Response(null, { status: 401, headers: { 'Cache-Control': 'no-store', 'WWW-Authenticate': `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource${new URL(resource).pathname}", scope="${scope}"` } });
   const teamId = binding.teamId;
   const client = userClient(binding.accessToken);
   const server = new McpServer({ name: 'forena', version: '0.1.0' });
-  server.registerTool('get_team_member_names', {
+  if (listing) registerTeamList(server, client, binding);
+  else server.registerTool('get_team_member_names', {
     description: 'Hämta medlemmarnas visningsnamn i det godkända laget ' + teamId,
     inputSchema: z.object({ teamId: z.guid() }), annotations: { readOnlyHint: true, openWorldHint: false },
   }, async ({ teamId: requested }) => {
