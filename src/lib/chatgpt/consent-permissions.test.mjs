@@ -1,0 +1,27 @@
+import { expect, it } from 'vitest';
+import { createClient } from '@supabase/supabase-js';
+import { grantableScopes } from './consent-permissions.mjs';
+
+it('allows requested reads across independently eligible teams and follows current access', async () => {
+  const teams = [{ id: 'a' }, { id: 'b' }];
+  const readable = new Set(['a', 'b']);
+  const client = createClient('https://example.invalid', 'synthetic', { global: { fetch: async (input, init) => {
+    const url = new URL(input);
+    switch (url.pathname) {
+      case '/rest/v1/teams': return Response.json(teams);
+      case '/rest/v1/people': return Response.json([{ id: 'person' }]);
+      case '/rest/v1/memberships': return Response.json(url.searchParams.get('team_id') === 'eq.a' ? [{ id: 'member' }] : []);
+      case '/rest/v1/rpc/has_team_permission': {
+        const { target_permission, target_team_id } = JSON.parse(init.body);
+        return Response.json(readable.has(target_team_id) && (target_permission === 'team.view' || target_team_id === 'b'));
+      }
+      default: throw new Error('Unexpected query');
+    }
+  } } });
+  const requested = ['teams.overview', 'teams.read', 'signals.read'];
+  expect(await grantableScopes(client, 'user', requested)).toEqual(requested);
+  readable.delete('b');
+  expect(await grantableScopes(client, 'user', requested)).toEqual(['teams.overview', 'teams.read']);
+  readable.clear();
+  expect(await grantableScopes(client, 'user', requested)).toEqual([]);
+});

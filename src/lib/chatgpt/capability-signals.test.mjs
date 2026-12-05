@@ -13,6 +13,7 @@ it('reads only active squad facts with the approved user session and current inv
       const url = new URL(input);
       expect(new Headers(init.headers).get('authorization')).toBe('Bearer web-session');
       if (url.pathname === '/rest/v1/rpc/has_team_permission') {
+        if (JSON.parse(init.body).target_permission === 'team.view') return Response.json(true);
         expect(JSON.parse(init.body)).toEqual({ target_team_id: teamId, target_permission: 'invitation.manage' });
         return Response.json(permitted);
       }
