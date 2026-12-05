@@ -1,4 +1,4 @@
-import { grantedScopes } from './grant-scopes.mjs';
+import { permitsTeam, grantedScopes } from './grant-scopes.mjs';
 import { scope } from '../../../tools/mcp-issuer/scopes.mjs';
 import { errors, jwtVerify } from 'jose';
 import { McpServer, WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/server';
@@ -52,10 +52,10 @@ export async function serveResource(request, { origin, keys, bindings, userClien
   }, async ({ teamId: requested }) => {
     const challenge = missingPermission(scope);
     if (challenge) return challenge;
-    if (requested === teamId) {
+    if (permitsTeam(binding, requested)) {
       const { data, error } = await client.auth.getUser(binding.accessToken);
-      if (!error && data.user?.id === binding.userId && await memberCanRead(client, binding.userId, teamId)) {
-        const output = await readTeamMemberNames(client, teamId);
+      if (!error && data.user?.id === binding.userId && await memberCanRead(client, binding.userId, requested)) {
+        const output = await readTeamMemberNames(client, requested);
         return { structuredContent: output, content: [{ type: 'text', text: JSON.stringify(output) }] };
       }
     }

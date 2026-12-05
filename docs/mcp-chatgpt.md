@@ -373,9 +373,8 @@ ChatGPT efter leverans. En anslutning till den avvecklade adressen
   samtycken behöver kompletteras. Klicket har verifierats i Chromium med
   komponentgalleriets lokala MCP Apps-värd vid 390 och 1280 pixlars bredd.
   Klick och omsamtycke i verklig ChatGPT återstår att verifiera.
-- Be sedan om medlemsnamnen i ett syntetiskt lag. Med `teams.read` väljer du
-  laget vid samtycket. Om klienten begär båda behörigheterna kryssar du själv
-  i laglista, medlemsnamn eller båda. Lagval krävs när du delar medlemsnamn.
+- Be sedan om medlemsnamnen i ett syntetiskt lag. Med `teams.read` kan klienten läsa visningsnamn där du är aktiv ledare eller deltagare och har `team.view`. Begärda läsbehörigheter med minst ett tillåtet lag är förvalda. Du kan kryssa ur dem innan du godkänner. Utan godkännande beviljas ingenting.
+- Lagbundna verktyg kräver ett explicit `teamId`. Saknas det avvisas anropet. Klienten kan först använda `list_my_teams` om du även godkänt `teams.list`. Nya samtycken följer aktuell behörighet även för lag som tillkommer.
 
 En befintlig medlemsanslutning behåller sitt lag och sitt scope vid
 tokenförnyelse. Laglistan kräver nytt samtycke. Om ChatGPT inte frågar efter
@@ -389,7 +388,7 @@ behöver verifieras efter godkänd leverans.
 och [UI i MCP-servern](https://developers.openai.com/plugins/build/chatgpt-ui).
 
 För `get_capability_signals` begär klienten `signals.read` och användaren
-väljer lag. Förena kontrollerar aktuell `invitation.manage` vid både samtycke
+godkänner läsning i sina behöriga lag. Förena kontrollerar aktuell `team.view` och `invitation.manage` vid både samtycke
 och läsning. Verktyget returnerar lag-ID och högst 25 aktiva truppsignaler
 med aktivitets-ID, önskat antal, antal ja och nivå. Tidigare samtycken behåller
 sina ursprungliga behörigheter även när klienten förnyar sin token.

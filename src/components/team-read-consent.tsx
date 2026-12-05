@@ -4,32 +4,21 @@ import { useState } from "react";
 
 type Props = {
   requestedScopes?: string[];
-  signalTeams?: { id: string; name: string }[];
-  choosePermissions?: boolean;
-  listing?: boolean;
+  eligible?: string[];
   teamId?: string;
-  teams?: { id: string; name: string }[];
   clientId: string;
   redirectUri: string;
   action?: string;
 };
 
-export function TeamReadConsent({ requestedScopes, signalTeams, choosePermissions, listing, teams, teamId, clientId, redirectUri, action }: Props) {
-  const requested = requestedScopes ?? (choosePermissions ? ["teams.read", "teams.list", "teams.overview"] : [listing ? "teams.list" : "teams.read"]);
+export function TeamReadConsent({ requestedScopes: requested = ["teams.read"], eligible = requested, teamId, clientId, redirectUri, action }: Props) {
   const multiple = requested.length > 1;
-  const [selected, setSelected] = useState<string[]>([]);
-  const approved = multiple ? selected : requested;
-  const readNames = approved.includes("teams.read");
-  const readSignals = approved.includes("signals.read");
-  const showTeams = readNames || readSignals;
-  const candidates = readSignals
-    ? signalTeams?.filter(team => !readNames || teams?.some(memberTeam => memberTeam.id === team.id))
-    : teams;
+  const [selected, setSelected] = useState<string[]>(eligible);
   const descriptions: Record<string, string> = {
     "teams.overview": "Visa lagnamn, klubb, sektion, kommande aktivitetstyper och tider samt om du får hantera aktiviteter, kallelser och trupp i alla lag du får läsa, även framtida lag (teams.overview).",
-    "teams.read": "Visa medlemsnamn i ett valt lag (teams.read).",
+    "teams.read": "Visa medlemsnamn i alla lag där du är aktiv ledare eller deltagare och får läsa laget (teams.read).",
     "teams.list": "Visa namn, klubb och sektion för alla lag du får läsa, även framtida lag (teams.list).",
-    "signals.read": "Visa aktiva truppsignaler för ett valt lag med aktivitet, målantal, antal ja och varningsnivå (signals.read).",
+    "signals.read": "Visa aktiva truppsignaler i alla läsbara lag där du får hantera kallelser med aktivitet, målantal, antal ja och varningsnivå (signals.read).",
   };
   const headings: Record<string, string> = {
     "teams.overview": "Dela lagöversikter?",
@@ -40,26 +29,23 @@ export function TeamReadConsent({ requestedScopes, signalTeams, choosePermission
   const buttonType = action ? "submit" : "button";
   return <section className="auth-card">
     <h1>{multiple ? "Vad vill du dela?" : headings[requested[0]]}</h1>
-    <p>{multiple ? "Välj vilka läsbehörigheter du vill ge mottagaren." : descriptions[requested[0]]}</p>
+    <p>{multiple ? "Välj vilka läsbehörigheter du vill ge mottagaren." : "Välj om du vill dela dessa uppgifter."}</p>
     <p>Mottagare <strong><bdi>{new URL(redirectUri).host}</bdi></strong></p>
     <p>Klient {clientId}</p>
     <p>Mottagarens returadress: {redirectUri}</p>
-    {showTeams && candidates?.length === 0 && <p>Inga lag är tillgängliga för valda behörigheter.</p>}
+    {teamId ? <p>Visa medlemsnamn i lag {teamId}.</p> : <p>Valda behörigheter gäller även framtida lag där du får motsvarande åtkomst. Du kan koppla från Förena i klienten. Klienten kan återkalla åtkomsten via OAuth.</p>}
     <form className="auth-form" method="post" action={action}>
-      {multiple && <fieldset>
+      {!teamId && <input type="hidden" name="consentVersion" value="2" />}
+      {!teamId && <fieldset>
         <legend>Behörigheter</legend>
         {requested.map(permission => <label key={permission}>
-          <input type="checkbox" name="permission" value={permission} checked={selected.includes(permission)}
+          <input type="checkbox" name="permission" value={permission} disabled={!eligible.includes(permission)} checked={selected.includes(permission)}
             onChange={event => setSelected(event.target.checked
               ? [...selected, permission] : selected.filter(item => item !== permission))} />
-          {descriptions[permission]}
+          {descriptions[permission]}{!eligible.includes(permission) && " – ingen aktuell lagbehörighet"}
         </label>)}
       </fieldset>}
-      {showTeams && (candidates ? <label>Lag<select name="teamId" required defaultValue="">
-        <option disabled value="">Välj lag</option>
-        {candidates.map(team => <option key={team.id} value={team.id}>{team.name}</option>)}
-      </select></label> : <p>Lag {teamId}</p>)}
-      <button disabled={(showTeams && candidates?.length === 0) || approved.length === 0} className="primary" type={buttonType} name="decision" value="approve">Godkänn läsåtkomst</button>
+      <button disabled={selected.length === 0} className="primary" type={buttonType} name="decision" value="approve">Godkänn läsåtkomst</button>
       <button formNoValidate className="secondary" type={buttonType} name="decision" value="deny">Avbryt</button>
     </form>
   </section>;
