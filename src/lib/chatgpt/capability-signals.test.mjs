@@ -16,10 +16,16 @@ it('reads only active squad facts with the approved user session and current inv
         expect(JSON.parse(init.body)).toEqual({ target_team_id: teamId, target_permission: 'invitation.manage' });
         return Response.json(permitted);
       }
+      if (url.pathname === '/rest/v1/teams') {
+        expect(url.searchParams.get('id')).toBe('eq.' + teamId);
+        return Response.json([{ sections: { disciplines: { key: 'football' } } }]);
+      }
       expect(url.pathname).toBe('/rest/v1/capability_signals');
       expect(Object.fromEntries(url.searchParams)).toMatchObject({
         team_id: 'eq.' + teamId, capability_id: 'eq.targetTeamSize', type: 'eq.team_size_shortage',
-        status: 'eq.active', limit: '25',
+        status: 'eq.active', limit: '25', discipline_key: 'eq.football',
+        'activities.teams.sections.disciplines.key': 'eq.football',
+        'activities.status': 'eq.published', 'activities.starts_at': 'gt.now', 'activities.source_kind': 'neq.imported',
       });
       reads++;
       return Response.json([row]);

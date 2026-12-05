@@ -135,4 +135,7 @@ Webbens **För laget** läser det sparade resultatet via `read_team_signals`.
 Det nya läsverktyget `get_capability_signals` på `/api/mcp` läser samma
 tabell genom användarens Supabase-session och tabellens RLS. Det filtrerar på
 det godkända laget, `active`, `targetTeamSize` och `team_size_shortage`.
+Precis som webbens läsning krävs också en publicerad, framtida aktivitet med
+lokal källa och signalens disciplin i lagets aktuella sektion. Det gäller även
+medan en ändring väntar på utvärdering.
 Svaret innehåller högst 25 signaler, senast upptäckta först.
