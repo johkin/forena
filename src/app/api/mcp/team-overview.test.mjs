@@ -35,7 +35,7 @@ beforeAll(async () => {
             expect(url.searchParams.get('limit')).toBe('3');
             expect(url.searchParams.get('status')).toBe('neq.cancelled');
             expect(url.searchParams.get('starts_at')).toMatch(/^gte\./);
-            return Response.json([{ starts_at: '2030-01-01T10:00:00Z', activity_types: { system_category: 'session' } }]);
+            return Response.json([{ id: 'activity', starts_at: '2030-01-01T10:00:00Z', activity_types: { system_category: 'session' } }]);
           default: throw new Error('Unexpected request');
         }
       } } }),
@@ -60,7 +60,7 @@ it('reads the selected team and current permissions through the canonical endpoi
   canView = true;
   const result = await overview();
   expect(result.structuredContent).toEqual({ name: 'Exempellaget', club: null, section: 'Fotboll',
-    activities: [{ type: 'Träning', startsAt: '2030-01-01T10:00:00Z' }],
+    activities: [{ activityId: 'activity', type: 'Träning', startsAt: '2030-01-01T10:00:00Z' }],
     permissions: { 'activity.manage': false, 'invitation.manage': true, 'roster.manage': false } });
   expect(result.content[0].text).toContain('invitation.manage: ja');
   canView = false;

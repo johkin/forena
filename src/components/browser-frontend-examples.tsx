@@ -113,6 +113,7 @@ export function BrowserFrontendExamples({ linkComponent }: { linkComponent?: Nav
     <section><h2>Val av behörigheter</h2><TeamReadConsent requestedScopes={["teams.read", "teams.list", "teams.overview", "signals.read"]} clientId="exempelklient" redirectUri="https://example.invalid/callback" /></section>
     <section><h2>Samtycke för lagöversikter</h2><TeamReadConsent requestedScopes={["teams.overview"]} clientId="exempelklient" redirectUri="https://example.invalid/callback" /></section>
     <section><h2>Samtycke för truppsignaler</h2><TeamReadConsent requestedScopes={["signals.read"]} clientId="exempelklient" redirectUri="https://example.invalid/callback" /></section>
+    <section><h2>Samtycke för kallelsestatus</h2><TeamReadConsent requestedScopes={["rsvp.summary", "rsvp.invitees"]} clientId="exempelklient" redirectUri="https://example.invalid/callback" /></section>
     <section><h2>Samtycke för laglistan</h2><TeamReadConsent requestedScopes={["teams.list"]} clientId="exempelklient" redirectUri="https://example.invalid/callback" /></section>
     <section><h2>Lagöversikt i MCP</h2><TeamListExample /><TeamListExample empty /></section>
     <section><h2>Samtycke för lagläsning</h2><TeamReadConsent clientId="exempelklient" redirectUri="https://example.invalid/callback" /></section>

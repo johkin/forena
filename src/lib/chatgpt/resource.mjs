@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { readTeamMemberNames } from '../mcp/member-names';
 import { memberCanRead } from './membership.mjs';
 import { registerCapabilitySignals } from './capability-signals.mjs';
+import { registerActivityRsvp } from './activity-rsvp.mjs';
 import { registerTeamOverview } from './team-overview.mjs';
 import { registerTeamList } from './team-list.mjs';
 
@@ -43,6 +44,7 @@ export async function serveResource(request, { origin, keys, bindings, userClien
       _meta: { 'mcp/www_authenticate': [`Bearer error="insufficient_scope", scope="${required}", resource_metadata="${metadata}"`] } };
   }
   registerCapabilitySignals(server, client, binding, missingPermission);
+  registerActivityRsvp(server, client, binding, missingPermission);
   registerTeamOverview(server, client, binding, missingPermission);
   registerTeamList(server, client, binding, missingPermission);
   server.registerTool('get_team_member_names', {

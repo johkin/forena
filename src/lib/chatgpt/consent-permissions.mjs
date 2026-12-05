@@ -1,6 +1,7 @@
-import { scope, listScope, overviewScope, signalScope } from '../../../tools/mcp-issuer/scopes.mjs';
-import { memberCanRead } from './membership.mjs';
-import { canReadSignals } from './capability-signals.mjs';
+import { scope, listScope, overviewScope, signalScope, summaryScope, inviteesScope } from '../../../tools/mcp-issuer/scopes.mjs';
+import { memberCanRead, canManageInvitations } from './membership.mjs';
+
+const invitationScopes = [signalScope, summaryScope, inviteesScope];
 
 // Query with the user's RLS session. Different teams may qualify for different scopes.
 export async function grantableScopes(client, userId, requested) {
@@ -18,7 +19,9 @@ export async function grantableScopes(client, userId, requested) {
       remaining.delete(listScope);
       remaining.delete(overviewScope);
       if (remaining.has(scope) && await memberCanRead(client, userId, id)) remaining.delete(scope);
-      if (remaining.has(signalScope) && await canReadSignals(client, id)) remaining.delete(signalScope);
+      if (invitationScopes.some(item => remaining.has(item)) && await canManageInvitations(client, id)) {
+        for (const item of invitationScopes) remaining.delete(item);
+      }
       if (!remaining.size) break;
     }
     if (data.length < 25) break;

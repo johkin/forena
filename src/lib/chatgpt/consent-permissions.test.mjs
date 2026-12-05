@@ -18,7 +18,7 @@ it('allows requested reads across independently eligible teams and follows curre
       default: throw new Error('Unexpected query');
     }
   } } });
-  const requested = ['teams.overview', 'teams.read', 'signals.read'];
+  const requested = ['teams.overview', 'teams.read', 'signals.read', 'rsvp.summary', 'rsvp.invitees'];
   expect(await grantableScopes(client, 'user', requested)).toEqual(requested);
   readable.delete('b');
   expect(await grantableScopes(client, 'user', requested)).toEqual(['teams.overview', 'teams.read']);

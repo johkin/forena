@@ -13,17 +13,21 @@ type Props = {
 
 export function TeamReadConsent({ requestedScopes: requested = ["teams.read"], eligible = requested, teamId, clientId, redirectUri, action }: Props) {
   const multiple = requested.length > 1;
-  const [selected, setSelected] = useState<string[]>(eligible);
+  const [selected, setSelected] = useState<string[]>(() => eligible.filter(scope => scope !== "rsvp.summary" && scope !== "rsvp.invitees"));
   const descriptions: Record<string, string> = {
     "teams.overview": "Visa lagnamn, klubb, sektion, kommande aktivitetstyper och tider samt om du får hantera aktiviteter, kallelser och trupp i alla lag du får läsa, även framtida lag (teams.overview).",
     "teams.read": "Visa medlemsnamn i alla lag där du är aktiv ledare eller deltagare och får läsa laget (teams.read).",
     "teams.list": "Visa namn, klubb och sektion för alla lag du får läsa, även framtida lag (teams.list).",
+    "rsvp.summary": "Visa antal kallade, ja, nej och ej svarat i alla läsbara lag där du får hantera kallelser.",
+    "rsvp.invitees": "Visa totalsiffror samt de kallades visningsnamn och svar i alla läsbara lag där du får hantera kallelser.",
     "signals.read": "Visa aktiva truppsignaler i alla läsbara lag där du får hantera kallelser med aktivitet, målantal, antal ja och varningsnivå (signals.read).",
   };
   const headings: Record<string, string> = {
     "teams.overview": "Dela lagöversikter?",
     "teams.read": "Dela lagmedlemmarnas visningsnamn?",
     "teams.list": "Dela din laglista?",
+    "rsvp.summary": "Dela kallelsestatistik?",
+    "rsvp.invitees": "Dela de kallades namn och svar?",
     "signals.read": "Dela lagets truppsignaler?",
   };
   const buttonType = action ? "submit" : "button";

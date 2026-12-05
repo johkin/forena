@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { parseScopes, scope, signalScope } from '../../../tools/mcp-issuer/scopes.mjs';
+import { parseScopes, scope, signalScope, summaryScope, inviteesScope } from '../../../tools/mcp-issuer/scopes.mjs';
 
 // Before the canonical resource was stored, only member-name grants belonged
 // to /api/mcp. The original format also omitted the scope field.
@@ -10,7 +10,10 @@ export function grantedScopes(record, resource, tokenScope) {
   if (legacy ? approved.join(' ') !== scope : record.resource !== resource) return [];
   if (record.consentVersion !== undefined) {
     if (record.consentVersion !== 2 || legacy || record.teamId !== null) return [];
-  } else if ((approved.includes(scope) || approved.includes(signalScope)) ? !z.guid().safeParse(record.teamId).success : record.teamId !== null) return [];
+  } else {
+    const teamBound = [scope, signalScope, summaryScope, inviteesScope].some(item => approved.includes(item));
+    if (teamBound ? !z.guid().safeParse(record.teamId).success : record.teamId !== null) return [];
+  }
   const issued = parseScopes(tokenScope);
   return issued.join(' ') === approved.join(' ') ? issued : [];
 }

@@ -2,14 +2,7 @@ import { permitsTeam } from './grant-scopes.mjs';
 import { z } from 'zod';
 import { signalScope } from '../../../tools/mcp-issuer/scopes.mjs';
 
-export async function canReadSignals(client, teamId) {
-  const view = await client.rpc('has_team_permission', { target_team_id: teamId, target_permission: 'team.view' });
-  if (view.error || view.data !== true) return false;
-  const { data, error } = await client.rpc('has_team_permission', {
-    target_team_id: teamId, target_permission: 'invitation.manage',
-  });
-  return !error && data === true;
-}
+import { canManageInvitations } from './membership.mjs';
 
 const signal = z.object({
   activityId: z.guid(), targetTeamSize: z.number().int(), acceptedPlayers: z.number().int(),
@@ -45,7 +38,7 @@ export function registerCapabilitySignals(server, client, binding, missingPermis
     if (challenge) return challenge;
     try {
       const { data, error } = await client.auth.getUser(binding.accessToken);
-      if (!permitsTeam(binding, teamId) || error || data.user?.id !== binding.userId || !await canReadSignals(client, teamId)) {
+      if (!permitsTeam(binding, teamId) || error || data.user?.id !== binding.userId || !await canManageInvitations(client, teamId)) {
         return { isError: true, content: [{ type: 'text', text: 'Åtkomst saknas.' }] };
       }
       const signals = await readCurrentSignals(client, teamId);

@@ -26,12 +26,12 @@ export function registerTeamOverview(server, client, binding, missingPermission)
       }
       const [team, upcoming, rights] = await Promise.all([
         client.from('teams').select('name,organizations(name),sections(name)').eq('id', teamId).single().throwOnError(),
-        client.from('activities').select('starts_at,activity_types(system_category)').eq('team_id', teamId)
+        client.from('activities').select('id,starts_at,activity_types(system_category)').eq('team_id', teamId)
           .neq('status', 'cancelled').gte('starts_at', new Date().toISOString()).order('starts_at').order('id').limit(3).throwOnError(),
         Promise.all(management.map(async permission => [permission, await permitted(permission)])),
       ]);
       const activities = upcoming.data.map(row => ({
-        type: labels[row.activity_types?.system_category] ?? 'Aktivitet', startsAt: row.starts_at,
+        activityId: row.id, type: labels[row.activity_types?.system_category] ?? 'Aktivitet', startsAt: row.starts_at,
       }));
       const overview = { name: team.data.name, club: team.data.organizations?.name ?? null,
         section: team.data.sections?.name ?? null, activities, permissions: Object.fromEntries(rights) };
