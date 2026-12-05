@@ -93,15 +93,14 @@ for (const [index, scenario] of scenarios.entries()) {
         await form.waitFor();
         assert.equal(await form.evaluate(el => getComputedStyle(el).display), 'grid');
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-        if (choose) {
-          const options = page.getByRole('checkbox');
-          assert.equal(await options.count(), requestedScope.split(' ').length);
-          for (const permission of approvedScope.split(' ')) {
-            await form.locator('input[value="' + permission + '"]').check();
+        if (integrated) {
+          assert.equal(await page.getByRole('combobox').count(), 0);
+          for (const permission of requestedScope.split(' ')) {
+            const option = form.locator('input[value="' + permission + '"]');
+            assert.equal(await option.isChecked(), true);
+            if (!approvedScope.split(' ').includes(permission)) await option.uncheck();
           }
         }
-        if (listing || (overview && !signals)) assert.equal(await page.getByRole('combobox').count(), 0);
-        else if (integrated) await page.getByRole('combobox', { name: 'Lag' }).selectOption(teamId);
         await page.getByText('Mottagarens returadress: ' + redirect, { exact: true }).waitFor();
         const [callbackResponse] = await Promise.all([
           page.waitForResponse(response => {
@@ -170,8 +169,8 @@ for (const [index, scenario] of scenarios.entries()) {
         assert.equal(result.structuredContent.teamId, teamId);
         assert.ok(Array.isArray(result.structuredContent.signals));
         assert.deepEqual(JSON.parse(result.content[0].text), result.structuredContent);
-        assert.equal((await read(secondTeam)).isError, true);
-        console.log('Passed team-bound signal consent, refresh and MCP read');
+        assert.equal((await read(secondTeam)).structuredContent.teamId, secondTeam);
+        console.log('Passed permission-based signal consent, refresh and MCP read');
         continue;
       }
       if (listing || both) {
@@ -218,7 +217,9 @@ for (const [index, scenario] of scenarios.entries()) {
       const names = (await read(teamId)).structuredContent.names;
       assert.ok(names.length);
       assert.equal(names.includes('Elsa'), teamId === firstTeam);
-      assert.equal((await read(teamId === firstTeam ? secondTeam : firstTeam)).isError, true);
+      const otherTeam = await read(teamId === firstTeam ? secondTeam : firstTeam);
+      if (integrated) assert.ok(Array.isArray(otherTeam.structuredContent.names));
+      else assert.equal(otherTeam.isError, true);
       if (matrix && requestedScope === 'teams.read') {
         originalMemberRefresh = refresh_token;
       } else if (integrated) {

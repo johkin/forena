@@ -1,3 +1,4 @@
+import { permitsTeam } from './grant-scopes.mjs';
 import { z } from 'zod';
 import { signalScope } from '../../../tools/mcp-issuer/scopes.mjs';
 
@@ -37,7 +38,7 @@ export function registerCapabilitySignals(server, client, binding, missingPermis
     if (challenge) return challenge;
     try {
       const { data, error } = await client.auth.getUser(binding.accessToken);
-      if (teamId !== binding.teamId || error || data.user?.id !== binding.userId || !await canManageInvitations(client, teamId)) {
+      if (!permitsTeam(binding, teamId) || error || data.user?.id !== binding.userId || !await canManageInvitations(client, teamId)) {
         return { isError: true, content: [{ type: 'text', text: 'Åtkomst saknas.' }] };
       }
       const signals = await readCurrentSignals(client, teamId);

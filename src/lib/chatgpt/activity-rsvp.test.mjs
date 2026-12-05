@@ -18,8 +18,9 @@ function fixture({ scopes = ['rsvp.summary'], rows = invited, manage = true } = 
     requests.push([init.method, url.pathname]);
     expect(new Headers(init.headers).get('authorization')).toBe('Bearer session');
     if (url.pathname === '/rest/v1/rpc/has_team_permission') {
-      expect(JSON.parse(init.body)).toEqual({ target_team_id: teamId, target_permission: 'invitation.manage' });
-      return Response.json(manage);
+      const { target_team_id, target_permission } = JSON.parse(init.body);
+      expect(['team.view', 'invitation.manage']).toContain(target_permission);
+      return Response.json(target_team_id === teamId && (target_permission === 'team.view' || manage));
     }
     expect([init.method, url.pathname]).toEqual(['GET', '/rest/v1/activities']);
     expect(params.get('team_id')).toBe('eq.' + teamId);
@@ -42,7 +43,7 @@ function fixture({ scopes = ['rsvp.summary'], rows = invited, manage = true } = 
   const client = createClient('https://example.invalid', 'synthetic', { global: { fetch, headers: { Authorization: 'Bearer session' } } });
   vi.spyOn(client.auth, 'getUser').mockResolvedValue({ data: { user: { id: 'leader' } } });
   const server = { registerTool: vi.fn() };
-  registerActivityRsvp(server, client, { teamId, userId: 'leader', accessToken: 'session' },
+  registerActivityRsvp(server, client, { teamId: null, consentVersion: 2, userId: 'leader', accessToken: 'session' },
     required => scopes.includes(required) ? undefined : { isError: true, required });
   const handler = server.registerTool.mock.calls[0][2];
   return { read: args => handler({ teamId, activityId, ...args }), requests };
@@ -53,7 +54,7 @@ describe('activity RSVP', () => {
     const { read, requests } = fixture();
     expect((await read()).structuredContent).toEqual({ total: 52, accepted: 18, declined: 17, pending: 17 });
     expect(await read({ include_invitees: true })).toEqual({ isError: true, required: 'rsvp.invitees' });
-    expect(requests).toHaveLength(2);
+    expect(requests).toHaveLength(3);
   });
   it('pages only invitees with their response and matches the totals without dispatching anything', async () => {
     const { read, requests } = fixture({ scopes: ['rsvp.invitees'] });
@@ -66,7 +67,7 @@ describe('activity RSVP', () => {
     expect(people.some(row => row.displayName === roster.at(-1).display_name)).toBe(false);
     expect(people).toHaveLength(first.total);
     for (const status of states) expect(people.filter(row => row.response === status)).toHaveLength(first[status]);
-    expect(requests).toEqual(Array(2).fill([['POST', '/rest/v1/rpc/has_team_permission'], ['GET', '/rest/v1/activities']]).flat());
+    expect(requests).toEqual(Array(2).fill([['POST', '/rest/v1/rpc/has_team_permission'], ['POST', '/rest/v1/rpc/has_team_permission'], ['GET', '/rest/v1/activities']]).flat());
   });
   it('distinguishes zero invitations, outstanding responses and unavailable activities', async () => {
     expect((await fixture({ rows: [] }).read()).structuredContent).toEqual({ total: 0, accepted: 0, declined: 0, pending: 0 });
@@ -75,13 +76,14 @@ describe('activity RSVP', () => {
     expect((await fixture().read({ teamId: otherId })).isError).toBe(true);
     const denied = fixture({ manage: false, scopes: ['rsvp.invitees'] });
     expect((await denied.read({ include_invitees: true })).isError).toBe(true);
-    expect(denied.requests).toHaveLength(1);
+    expect(denied.requests).toHaveLength(2);
   });
-  it.each(['rsvp.summary', 'rsvp.invitees'])('requires a new team-bound grant for %s', scope => {
+  it.each(['rsvp.summary', 'rsvp.invitees'])('preserves old grant boundaries and accepts explicit dynamic consent for %s', scope => {
     const resource = 'https://example.invalid/api/mcp';
     for (const old of ['teams.read', 'teams.list', 'teams.overview', 'signals.read']) {
       expect(grantedScopes({ teamId, resource, scope: old }, resource, scope)).toEqual([]);
     }
+    expect(grantedScopes({ teamId: null, consentVersion: 2, resource, scope }, resource, scope)).toEqual([scope]);
     expect(grantedScopes({ teamId: null, resource, scope }, resource, scope)).toEqual([]);
     expect(grantedScopes({ teamId, resource, scope }, resource, scope)).toEqual([scope]);
   });

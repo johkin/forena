@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { grantedScopes } from "./grant-scopes.mjs";
+import { permitsTeam, grantedScopes } from "./grant-scopes.mjs";
 
 const resource = "https://example.invalid/api/mcp";
 const teamId = "20000000-0000-0000-0000-000000000001";
@@ -23,4 +23,19 @@ describe("stored team grants", () => {
     expect(grantedScopes(record, resource, "teams.list")).toEqual([]);
     expect(grantedScopes({ ...record, resource }, resource, "teams.list")).toEqual(["teams.list"]);
   });
+});
+
+it("requires explicit new consent for dynamic teams, including on refresh", () => {
+  const other = "20000000-0000-4000-8000-000000000002";
+  const grant = { resource, scope: "teams.read signals.read", teamId: null, consentVersion: 2 };
+  expect(grantedScopes(grant, resource, grant.scope)).toEqual(["teams.read", "signals.read"]);
+  expect(permitsTeam(grant, teamId)).toBe(true);
+  expect(permitsTeam(grant, other)).toBe(true);
+  expect(permitsTeam(grant, undefined)).toBe(false);
+  for (const invalid of [{ consentVersion: undefined }, { consentVersion: 3 }, { teamId }, { resource: undefined }]) {
+    expect(grantedScopes({ ...grant, ...invalid }, resource, grant.scope)).toEqual([]);
+  }
+  const old = { resource, scope: grant.scope, teamId };
+  expect(grantedScopes(old, resource, old.scope)).toEqual(["teams.read", "signals.read"]);
+  expect(permitsTeam(old, other)).toBe(false);
 });

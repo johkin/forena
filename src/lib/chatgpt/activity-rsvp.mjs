@@ -1,3 +1,4 @@
+import { permitsTeam } from './grant-scopes.mjs';
 import { z } from 'zod';
 import { summaryScope, inviteesScope } from '../../../tools/mcp-issuer/scopes.mjs';
 import { canManageInvitations } from './membership.mjs';
@@ -22,7 +23,7 @@ export function registerActivityRsvp(server, client, binding, missingPermission)
     if (challenge) return challenge;
     try {
       const identity = await client.auth.getUser(binding.accessToken);
-      if (teamId !== binding.teamId || identity.error || identity.data.user?.id !== binding.userId ||
+      if (!permitsTeam(binding, teamId) || identity.error || identity.data.user?.id !== binding.userId ||
           !await canManageInvitations(client, teamId)) return unavailable();
 
       // Embedded counts and optional detail rows share the same activity and database snapshot.
