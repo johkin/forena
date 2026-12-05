@@ -6,11 +6,10 @@ import { createLocalJWKSet } from 'jose';
 import { createClient } from '@supabase/supabase-js';
 import { createServerClient, parseCookieHeader, serializeCookieHeader } from '@supabase/ssr';
 import { createIssuer, approveConsent } from '../../../tools/mcp-issuer/issuer.mjs';
-import { signalScope, scope, supportedScopes, parseScopes } from '../../../tools/mcp-issuer/scopes.mjs';
+import { summaryScope, inviteesScope, signalScope, scope, supportedScopes, parseScopes } from '../../../tools/mcp-issuer/scopes.mjs';
 import { grantedScopes } from './grant-scopes.mjs';
 import { openStore } from './store.mjs';
-import { canReadSignals } from './capability-signals.mjs';
-import { memberCanRead } from './membership.mjs';
+import { canManageInvitations, memberCanRead } from './membership.mjs';
 
 export function createRuntime() {
   const origin = process.env.SITE_URL;
@@ -91,14 +90,15 @@ export function createRuntime() {
     const form = new URLSearchParams(body);
     if (form.get('decision') !== 'approve') return provider.interactionFinished(req, res, { error: 'access_denied' });
     const requested = parseScopes(params.scope);
-    const selected = requested.length === 1 ? requested : form.getAll('permission');
+    const chooseScopes = requested.length > 1 || requested.includes(summaryScope) || requested.includes(inviteesScope);
+    const selected = chooseScopes ? form.getAll('permission') : requested;
     const approved = parseScopes(selected.join(' '));
     if (!approved.length || !approved.every(item => requested.includes(item))) return res.writeHead(403).end();
     const memberNames = approved.includes(scope);
-    const signals = approved.includes(signalScope);
-    const teamId = memberNames || signals ? form.get('teamId') : null;
+    const needsInvitationPermission = [signalScope, summaryScope, inviteesScope].some(item => approved.includes(item));
+    const teamId = memberNames || needsInvitationPermission ? form.get('teamId') : null;
     if (memberNames && (!uuid.test(teamId) || !await memberCanRead(client, userId, teamId))) return res.writeHead(403).end();
-    if (signals && (!uuid.test(teamId) || !await canReadSignals(client, teamId))) return res.writeHead(403).end();
+    if (needsInvitationPermission && (!uuid.test(teamId) || !await canManageInvitations(client, teamId))) return res.writeHead(403).end();
     await approveConsent(provider, req, res, resource, grantId => {
       const ttl = Math.min(86400, browser.session.expires_at - Math.ceil(Date.now() / 1000));
       if (!(ttl > 0)) throw new Error('Session expired');

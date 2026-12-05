@@ -394,3 +394,13 @@ och läsning. Verktyget returnerar lag-ID och högst 25 aktiva truppsignaler
 med aktivitets-ID, önskat antal, antal ja och nivå. Tidigare samtycken behåller
 sina ursprungliga behörigheter även när klienten förnyar sin token.
 Det lokala webbläsarprovet för verktyget körs med `FORENA_SMOKE_TARGET=next node tools/mcp-issuer/preview-smoke.mjs --signals`.
+
+### Kallelsestatus i Next-installationen
+
+På `/api/mcp` ger `get_team_overview` ett `activityId` för varje visad aktivitet.
+Använd det tillsammans med samma `teamId` i `get_activity_rsvp_summary`.
+`rsvp.summary` ger antal kallade, ja, nej och ej svarat. `rsvp.invitees`
+ger dessutom visningsnamn och svar när `include_invitees` är sant. Fortsätt
+med `offset` från `nextOffset` tills värdet är null. Båda samtyckena gäller
+ett valt lag och kräver aktuell `invitation.manage`. Varje sida visar aktuellt
+svarsläge. Noll kallade och en nekad läsning ger olika resultat.

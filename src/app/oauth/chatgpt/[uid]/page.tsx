@@ -13,9 +13,10 @@ export default async function ChatGptConsent({ params }: { params: Promise<{ uid
   if (!data.user) notFound();
   const consent = await runtime.consentDetails((await params).uid, data.user.id);
   if (!consent) notFound();
-  if (!consent.requestedScopes.includes("teams.read") && !consent.requestedScopes.includes("signals.read")) return <main className="auth-page"><TeamReadConsent {...consent} /></main>;
+  const needsInvitationPermission = ["signals.read", "rsvp.summary", "rsvp.invitees"].some(scope => consent.requestedScopes.includes(scope));
+  if (!consent.requestedScopes.includes("teams.read") && !needsInvitationPermission) return <main className="auth-page"><TeamReadConsent {...consent} /></main>;
   const signalTeams: { id: string; name: string }[] = [];
-  if (consent.requestedScopes.includes("signals.read")) {
+  if (needsInvitationPermission) {
     for (let offset = 0; ; offset += 25) {
       const { data: candidates } = await web.from("teams").select("id,name")
         .order("name").order("id").range(offset, offset + 24).throwOnError();

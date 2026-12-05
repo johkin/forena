@@ -113,6 +113,7 @@ export function BrowserFrontendExamples({ linkComponent }: { linkComponent?: Nav
     <section><h2>Val av behörigheter</h2><TeamReadConsent choosePermissions teams={[{ id: "20000000-0000-4000-8000-000000000001", name: "Exempellaget" }]} clientId="exempelklient" redirectUri="https://example.invalid/callback" /></section>
     <section><h2>Samtycke för lagöversikter</h2><TeamReadConsent requestedScopes={["teams.overview"]} clientId="exempelklient" redirectUri="https://example.invalid/callback" /></section>
     <section><h2>Samtycke för truppsignaler</h2><TeamReadConsent requestedScopes={["signals.read"]} signalTeams={[{ id: "20000000-0000-4000-8000-000000000001", name: "Exempellaget" }]} clientId="exempelklient" redirectUri="https://example.invalid/callback" /></section>
+    <section><h2>Samtycke för kallelsestatus</h2><TeamReadConsent requestedScopes={["rsvp.summary", "rsvp.invitees"]} signalTeams={[{ id: "20000000-0000-4000-8000-000000000001", name: "Exempellaget" }]} clientId="exempelklient" redirectUri="https://example.invalid/callback" /></section>
     <section><h2>Samtycke för laglistan</h2><TeamReadConsent listing clientId="exempelklient" redirectUri="https://example.invalid/callback" /></section>
     <section><h2>Lagöversikt i MCP</h2><TeamListExample /><TeamListExample empty /></section>
     <section><h2>Samtycke för lagläsning</h2><TeamReadConsent teams={[{ id: "20000000-0000-4000-8000-000000000001", name: "Exempellaget" }]} clientId="exempelklient" redirectUri="https://example.invalid/callback" /></section>

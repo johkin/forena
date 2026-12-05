@@ -9,3 +9,10 @@ export async function memberCanRead(client, userId, teamId) {
   const permission = await client.rpc('has_team_permission', { target_team_id: teamId, target_permission: 'team.view' });
   return !permission.error && permission.data === true;
 }
+
+export async function canManageInvitations(client, teamId) {
+  const { data, error } = await client.rpc('has_team_permission', {
+    target_team_id: teamId, target_permission: 'invitation.manage',
+  });
+  return !error && data === true;
+}
