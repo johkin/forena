@@ -6,9 +6,10 @@ import { createLocalJWKSet } from 'jose';
 import { createClient } from '@supabase/supabase-js';
 import { createServerClient, parseCookieHeader, serializeCookieHeader } from '@supabase/ssr';
 import { createIssuer, approveConsent } from '../../../tools/mcp-issuer/issuer.mjs';
-import { listScope, scope, supportedScopes, parseScopes } from '../../../tools/mcp-issuer/scopes.mjs';
+import { signalScope, scope, supportedScopes, parseScopes } from '../../../tools/mcp-issuer/scopes.mjs';
 import { grantedScopes } from './grant-scopes.mjs';
 import { openStore } from './store.mjs';
+import { canReadSignals } from './capability-signals.mjs';
 import { memberCanRead } from './membership.mjs';
 
 export function createRuntime() {
@@ -53,7 +54,7 @@ export function createRuntime() {
   provider.use(async (ctx, next) => {
     await next();
     if (['/.well-known/oauth-authorization-server', '/.well-known/openid-configuration'].includes(ctx.path) && ctx.status === 200) {
-      ctx.body.scopes_supported = [scope, listScope];
+      ctx.body.scopes_supported = supportedScopes;
     }
   });
   provider.proxy = true;
@@ -94,8 +95,10 @@ export function createRuntime() {
     const approved = parseScopes(selected.join(' '));
     if (!approved.length || !approved.every(item => requested.includes(item))) return res.writeHead(403).end();
     const memberNames = approved.includes(scope);
-    const teamId = memberNames ? form.get('teamId') : null;
+    const signals = approved.includes(signalScope);
+    const teamId = memberNames || signals ? form.get('teamId') : null;
     if (memberNames && (!uuid.test(teamId) || !await memberCanRead(client, userId, teamId))) return res.writeHead(403).end();
+    if (signals && (!uuid.test(teamId) || !await canReadSignals(client, teamId))) return res.writeHead(403).end();
     await approveConsent(provider, req, res, resource, grantId => {
       const ttl = Math.min(86400, browser.session.expires_at - Math.ceil(Date.now() / 1000));
       if (!(ttl > 0)) throw new Error('Session expired');
@@ -108,7 +111,7 @@ export function createRuntime() {
     const record = await new Adapter('Interaction').find(uid);
     if (record?.prompt?.name !== 'consent' || record.session?.accountId !== account ||
         !matchesConsent(record.params)) return null;
-    return { choosePermissions: parseScopes(record.params.scope).length > 1, listing: record.params.scope === listScope, clientId: record.params.client_id, redirectUri: record.params.redirect_uri, action: '/api/chatgpt/interaction/' + uid };
+    return { requestedScopes: parseScopes(record.params.scope), clientId: record.params.client_id, redirectUri: record.params.redirect_uri, action: '/api/chatgpt/interaction/' + uid };
   }
   async function admit(bucket, request) {
     const address = local ? request.socket.remoteAddress : request.headers['x-vercel-forwarded-for'];

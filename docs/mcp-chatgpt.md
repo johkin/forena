@@ -242,7 +242,7 @@ detta prov med den faktiska klienten.
 ## Den befintliga Next-installationen på Vercel
 
 Installationens MCP-adress är `https://forena-johkin.vercel.app/api/mcp`. Här avser
-Vercel Production den befintliga testinstallationen. Samma ingång erbjuder `get_team_member_names`, `list_my_teams` och laglistans UI-resurs.
+Vercel Production den befintliga testinstallationen. Samma ingång erbjuder `get_team_member_names`, `list_my_teams`, `get_capability_signals` och laglistans UI-resurs.
 
 1. Användaren loggar in via Supabase. För medlemsnamn väljer användaren ett lag. Aktivt medlemskap
    och `team.view` kontrolleras vid godkännande och verktygsanrop.
@@ -319,7 +319,7 @@ Klienten skickar den publicerade resursadressen i kod- och tokenanropen.
 [OpenAI:s autentiseringsguide](https://developers.openai.com/plugins/build/auth)
 och [MCP:s auktoriseringsspecifikation](https://modelcontextprotocol.io/specification/latest/basic/authorization).
 
-Efter leverans ska resursmetadata visa exakt MCP-adress och scopen `teams.read` och `teams.list`.
+Efter leverans ska resursmetadata visa exakt MCP-adress och scopen `teams.read`, `teams.list` och `signals.read`.
 Verifiera webbinloggning, lagval, samtycke, verktygslista och visningsnamn
 från den faktiska ChatGPT-konfigurationen. JWT gäller i fem minuter.
 Refresh roteras och kräver fortsatt giltig samtyckesbindning. Bindningen lagrar
@@ -375,9 +375,16 @@ En befintlig medlemsanslutning behåller sitt lag och sitt scope vid
 tokenförnyelse. Laglistan kräver nytt samtycke. Om ChatGPT inte frågar efter
 behörigheten, återanslut samma plugin via OAuth. Om den tidigare dynamiska
 registreringen endast omfattar `teams.read`, registrera anslutningen på nytt
-med DCR på samma adress. Båda verktygen annonserar sina egna OAuth-scopes.
+med DCR på samma adress. Verktygen annonserar sina egna OAuth-scopes.
 Medlemsverktyget har tidigare provats i verklig ChatGPT. Automatisk
 omauktorisering från en installerad plugin och laglistans rendering i ChatGPT
 behöver verifieras efter godkänd leverans.
 [OpenAI om autentisering](https://developers.openai.com/plugins/build/auth)
 och [UI i MCP-servern](https://developers.openai.com/plugins/build/chatgpt-ui).
+
+För `get_capability_signals` begär klienten `signals.read` och användaren
+väljer lag. Förena kontrollerar aktuell `invitation.manage` vid både samtycke
+och läsning. Verktyget returnerar lag-ID och högst 25 aktiva truppsignaler
+med aktivitets-ID, önskat antal, antal ja och nivå. Tidigare samtycken behåller
+sina ursprungliga behörigheter även när klienten förnyar sin token.
+Det lokala webbläsarprovet för verktyget körs med `FORENA_SMOKE_TARGET=next node tools/mcp-issuer/preview-smoke.mjs --signals`.

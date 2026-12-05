@@ -123,3 +123,16 @@ supabase db start --workdir "$pilot_dir"
 node scripts/probes/rsvp-signals.mjs
 supabase stop --workdir "$pilot_dir" --no-backup
 ```
+
+## Truppsignal i MCP
+
+Sedan #265 publicerar kallelsesvaret en domänhändelse och den beständiga kön
+leder vidare till `scheduled-task-worker`, som använder TypeScript-regeln i
+`_shared/target-team-size.ts`. Precis som i Kotlins `TargetTeamSizeCapability`
+avgör målantal, antal ja och passerad kontrolltid om spelarbrist föreligger.
+Webbens **För laget** läser det sparade resultatet via `read_team_signals`.
+
+Det nya läsverktyget `get_capability_signals` på `/api/mcp` läser samma
+tabell genom användarens Supabase-session och tabellens RLS. Det filtrerar på
+det godkända laget, `active`, `targetTeamSize` och `team_size_shortage`.
+Svaret innehåller högst 25 signaler, senast upptäckta först.
