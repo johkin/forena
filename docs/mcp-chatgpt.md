@@ -242,7 +242,7 @@ detta prov med den faktiska klienten.
 ## Den befintliga Next-installationen på Vercel
 
 Installationens MCP-adress är `https://forena-johkin.vercel.app/api/mcp`. Här avser
-Vercel Production den befintliga testinstallationen. Samma ingång erbjuder `get_team_member_names`, `list_my_teams`, `get_capability_signals` och laglistans UI-resurs.
+Vercel Production den befintliga testinstallationen. Samma ingång erbjuder `get_team_member_names`, `list_my_teams`, `get_team_overview`, `get_capability_signals` och laglistans UI-resurs.
 
 1. Användaren loggar in via Supabase. För medlemsnamn väljer användaren ett lag. Aktivt medlemskap
    och `team.view` kontrolleras vid godkännande och verktygsanrop.
@@ -319,7 +319,7 @@ Klienten skickar den publicerade resursadressen i kod- och tokenanropen.
 [OpenAI:s autentiseringsguide](https://developers.openai.com/plugins/build/auth)
 och [MCP:s auktoriseringsspecifikation](https://modelcontextprotocol.io/specification/latest/basic/authorization).
 
-Efter leverans ska resursmetadata visa exakt MCP-adress och scopen `teams.read`, `teams.list` och `signals.read`.
+Efter leverans ska resursmetadata visa exakt MCP-adress och scopen `teams.read`, `teams.list`, `teams.overview` och `signals.read`.
 Verifiera webbinloggning, lagval, samtycke, verktygslista och visningsnamn
 från den faktiska ChatGPT-konfigurationen. JWT gäller i fem minuter.
 Refresh roteras och kräver fortsatt giltig samtyckesbindning. Bindningen lagrar
@@ -367,6 +367,12 @@ ChatGPT efter leverans. En anslutning till den avvecklade adressen
   laglistan utan lagval. Verktyget visar namn, klubb och sektion för lag som
   ditt konto för närvarande får läsa, inklusive framtida lag. MCP Apps-värdar
   kan visa listan i chatten. Samma resultat innehåller även text.
+- Välj **Visa lagöversikt** på lagkortet eller be om översikten i samtalet.
+  Med `teams.overview` godkänner du aktivitetstyper, starttider och dina
+  hanteringsrättigheter för alla läsbara lag, inklusive framtida lag. Äldre
+  samtycken behöver kompletteras. Klicket har verifierats i Chromium med
+  komponentgalleriets lokala MCP Apps-värd vid 390 och 1280 pixlars bredd.
+  Klick och omsamtycke i verklig ChatGPT återstår att verifiera.
 - Be sedan om medlemsnamnen i ett syntetiskt lag. Med `teams.read` väljer du
   laget vid samtycket. Om klienten begär båda behörigheterna kryssar du själv
   i laglista, medlemsnamn eller båda. Lagval krävs när du delar medlemsnamn.

@@ -13,7 +13,7 @@ export default async function ChatGptConsent({ params }: { params: Promise<{ uid
   if (!data.user) notFound();
   const consent = await runtime.consentDetails((await params).uid, data.user.id);
   if (!consent) notFound();
-  if (consent.requestedScopes.length === 1 && consent.requestedScopes[0] === "teams.list") return <main className="auth-page"><TeamReadConsent {...consent} /></main>;
+  if (!consent.requestedScopes.includes("teams.read") && !consent.requestedScopes.includes("signals.read")) return <main className="auth-page"><TeamReadConsent {...consent} /></main>;
   const signalTeams: { id: string; name: string }[] = [];
   if (consent.requestedScopes.includes("signals.read")) {
     for (let offset = 0; ; offset += 25) {

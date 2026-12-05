@@ -15,7 +15,7 @@ type Props = {
 };
 
 export function TeamReadConsent({ requestedScopes, signalTeams, choosePermissions, listing, teams, teamId, clientId, redirectUri, action }: Props) {
-  const requested = requestedScopes ?? (choosePermissions ? ["teams.read", "teams.list"] : [listing ? "teams.list" : "teams.read"]);
+  const requested = requestedScopes ?? (choosePermissions ? ["teams.read", "teams.list", "teams.overview"] : [listing ? "teams.list" : "teams.read"]);
   const multiple = requested.length > 1;
   const [selected, setSelected] = useState<string[]>([]);
   const approved = multiple ? selected : requested;
@@ -26,11 +26,13 @@ export function TeamReadConsent({ requestedScopes, signalTeams, choosePermission
     ? signalTeams?.filter(team => !readNames || teams?.some(memberTeam => memberTeam.id === team.id))
     : teams;
   const descriptions: Record<string, string> = {
+    "teams.overview": "Visa lagnamn, klubb, sektion, kommande aktivitetstyper och tider samt om du får hantera aktiviteter, kallelser och trupp i alla lag du får läsa, även framtida lag (teams.overview).",
     "teams.read": "Visa medlemsnamn i ett valt lag (teams.read).",
     "teams.list": "Visa namn, klubb och sektion för alla lag du får läsa, även framtida lag (teams.list).",
     "signals.read": "Visa aktiva truppsignaler för ett valt lag med aktivitet, målantal, antal ja och varningsnivå (signals.read).",
   };
   const headings: Record<string, string> = {
+    "teams.overview": "Dela lagöversikter?",
     "teams.read": "Dela lagmedlemmarnas visningsnamn?",
     "teams.list": "Dela din laglista?",
     "signals.read": "Dela lagets truppsignaler?",
