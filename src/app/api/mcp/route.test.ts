@@ -47,7 +47,7 @@ it("advertises the configured issuer and requires authentication", async () => {
   expect(response.headers.get("www-authenticate")).toContain(origin + "/.well-known/oauth-protected-resource/api/mcp");
   for (const metadata of await metadataResponses()) {
     expect(await metadata.json()).toEqual({ resource: origin + "/api/mcp", authorization_servers: [origin],
-      scopes_supported: ["teams.read"], bearer_methods_supported: ["header"] });
+      scopes_supported: ["teams.read", "teams.list"], bearer_methods_supported: ["header"] });
   }
 });
 
@@ -57,14 +57,10 @@ it("only supports POST", async () => {
   expect(DELETE().headers.get("allow")).toBe("POST");
 });
 
-it("discovers a list-only resource without changing the member resource", async () => {
+it("retires the old team URL without an OAuth challenge or redirect", async () => {
   const { POST } = await import("./teams/route");
-  const { GET } = await import("@/app/.well-known/oauth-protected-resource/api/mcp/teams/route");
-  const resource = origin + "/api/mcp/teams";
-  const response = await POST(new Request(resource, { method: "POST", headers: { host: new URL(origin).host } }));
-  expect(response.status).toBe(401);
-  expect(response.headers.get("www-authenticate")).toBe(
-    `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource/api/mcp/teams", scope="teams.list"`);
-  expect(await GET().json()).toEqual({ resource, authorization_servers: [origin],
-    scopes_supported: ["teams.list"], bearer_methods_supported: ["header"] });
+  const response = POST();
+  expect(response.status).toBe(410);
+  expect(response.headers.has("www-authenticate")).toBe(false);
+  expect(response.headers.has("location")).toBe(false);
 });

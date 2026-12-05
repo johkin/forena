@@ -242,9 +242,9 @@ detta prov med den faktiska klienten.
 ## Den befintliga Next-installationen på Vercel
 
 Installationens MCP-adress är `https://forena-johkin.vercel.app/api/mcp`. Här avser
-Vercel Production den befintliga testinstallationen. Denna ingång erbjuder alltid enbart `get_team_member_names`.
+Vercel Production den befintliga testinstallationen. Samma ingång erbjuder `get_team_member_names`, `list_my_teams` och laglistans UI-resurs.
 
-1. Användaren loggar in via Supabase och väljer ett lag. Aktivt medlemskap
+1. Användaren loggar in via Supabase. För medlemsnamn väljer användaren ett lag. Aktivt medlemskap
    och `team.view` kontrolleras vid godkännande och verktygsanrop.
 2. Behåll den redan applicerade migrationen `20261204000000_chatgpt_oauth.sql`.
    Kör sedan `20261204010000_chatgpt_oauth_rpc.sql` med ordinarie migrationsflöde.
@@ -319,7 +319,7 @@ Klienten skickar den publicerade resursadressen i kod- och tokenanropen.
 [OpenAI:s autentiseringsguide](https://developers.openai.com/plugins/build/auth)
 och [MCP:s auktoriseringsspecifikation](https://modelcontextprotocol.io/specification/latest/basic/authorization).
 
-Efter leverans ska resursmetadata visa exakt MCP-adress och `teams.read`.
+Efter leverans ska resursmetadata visa exakt MCP-adress och scopen `teams.read` och `teams.list`.
 Verifiera webbinloggning, lagval, samtycke, verktygslista och visningsnamn
 från den faktiska ChatGPT-konfigurationen. JWT gäller i fem minuter.
 Refresh roteras och kräver fortsatt giltig samtyckesbindning. Bindningen lagrar
@@ -358,19 +358,26 @@ roller, samtidig konsumtion, anropsgränser och familjeåterkallelse.
 
 ### Mina lag i ChatGPT (Next)
 
-Skapa en separat OAuth-anslutning med automatisk klientregistrering till
-`https://forena-johkin.vercel.app/api/mcp/teams`. Resursens discovery och
-401-svar begär enbart `teams.list`. Logga in, granska mottagaren på sidan
-**Dela din laglista?** och välj **Godkänn läsåtkomst**. Inget lagval behövs.
-Öppna en ny chatt, välj anslutningen och fråga ”Visa mina lag i Förena”.
-Verktyget `list_my_teams` tar inga argument. Klienter med MCP Apps visar
-laglistan i chatten. Text och strukturerade data finns i samma resultat.
+Använd en plugin med OAuth och automatisk klientregistrering till
+`https://forena-johkin.vercel.app/api/mcp`. Uppdatera verktygskatalogen i
+ChatGPT efter leverans. En anslutning till den avvecklade adressen
+`/api/mcp/teams` behöver bytas tillbaka till `/api/mcp` och auktoriseras igen.
 
-Varje anrop använder kontots Supabase-session, RLS och aktuell `team.view`.
-Klubbens och sektionens namn visas när kontot får läsa dem. Samtycket gäller
-även framtida ändringar i vilka lag kontot får se. När webbsessionens
-åtkomst upphör krävs nytt samtycke. För medlemsnamn används den tidigare
-adressen `/api/mcp` med separat lagval och `teams.read`. Varje grant gäller
-en resurs och ett scope även vid tokenförnyelse. Om en klient begär båda
-scopen samtidigt måste den använda resursens eget scope i en separat
-auktorisering. En äldre anslutning kan fortsätta använda sitt tidigare grant.
+- Be ChatGPT ”Visa mina lag i Förena”. Med `teams.list` kan du godkänna
+  laglistan utan lagval. Verktyget visar namn, klubb och sektion för lag som
+  ditt konto för närvarande får läsa, inklusive framtida lag. MCP Apps-värdar
+  kan visa listan i chatten. Samma resultat innehåller även text.
+- Be sedan om medlemsnamnen i ett syntetiskt lag. Med `teams.read` väljer du
+  laget vid samtycket. Om klienten begär båda behörigheterna kryssar du själv
+  i laglista, medlemsnamn eller båda. Lagval krävs när du delar medlemsnamn.
+
+En befintlig medlemsanslutning behåller sitt lag och sitt scope vid
+tokenförnyelse. Laglistan kräver nytt samtycke. Om ChatGPT inte frågar efter
+behörigheten, återanslut samma plugin via OAuth. Om den tidigare dynamiska
+registreringen endast omfattar `teams.read`, registrera anslutningen på nytt
+med DCR på samma adress. Båda verktygen annonserar sina egna OAuth-scopes.
+Medlemsverktyget har tidigare provats i verklig ChatGPT. Automatisk
+omauktorisering från en installerad plugin och laglistans rendering i ChatGPT
+behöver verifieras efter godkänd leverans.
+[OpenAI om autentisering](https://developers.openai.com/plugins/build/auth)
+och [UI i MCP-servern](https://developers.openai.com/plugins/build/chatgpt-ui).

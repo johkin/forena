@@ -61,7 +61,8 @@ appens konfigurerade origin. Saknad eller blank `Origin` tillåts.
 ## Next på Vercel
 
 På `/connect` finns den publika anslutningsguiden. `/api/mcp` använder alltid
-OAuth DCR och erbjuder enbart `get_team_member_names` för det godkända laget.
+OAuth DCR. Samma adress erbjuder `list_my_teams` med laglistans UI-resurs
+och `get_team_member_names` för det godkända laget.
 API- och discovery-rutterna svarar med 503 när OAuth-konfigurationen saknas.
 [Drift, verifiering och återställning](mcp-chatgpt.md#den-befintliga-next-installationen-på-vercel).
 

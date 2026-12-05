@@ -11,16 +11,14 @@ const origin = 'https://127.0.0.1:44433';
 const callback = 'https://localhost:44435/callback';
 const firstTeam = '20000000-0000-0000-0000-000000000001';
 const integrated = process.env.FORENA_SMOKE_TARGET === 'next';
-const listing = integrated && process.argv.includes('--teams');
-const resourcePath = listing ? '/api/mcp/teams' : '/api/mcp';
+const resourcePath = '/api/mcp';
 const resource = origin + resourcePath;
 const protectedMetadata = await fetch(origin + '/.well-known/oauth-protected-resource' + resourcePath).then(r => r.json());
 assert.deepEqual(protectedMetadata.authorization_servers, [origin]);
 assert.equal(protectedMetadata.resource, resource);
 const discovery = await fetch(origin + '/.well-known/oauth-authorization-server').then(r => r.json());
-const requestedScope = listing ? 'teams.list' : 'teams.read';
 const oidcDiscovery = await fetch(origin + '/.well-known/openid-configuration').then(r => r.json());
-assert.deepEqual(protectedMetadata.scopes_supported, [requestedScope]);
+assert.deepEqual(protectedMetadata.scopes_supported, integrated ? ['teams.read', 'teams.list'] : ['teams.read']);
 for (const metadata of [discovery, oidcDiscovery]) {
   assert.deepEqual(metadata.scopes_supported, integrated ? ['teams.read', 'teams.list'] : ['teams.read']);
   assert.equal(metadata.issuer, origin);
@@ -28,16 +26,31 @@ for (const metadata of [discovery, oidcDiscovery]) {
   assert.deepEqual(metadata.code_challenge_methods_supported, ['S256']);
 }
 const secondTeam = '20000000-0000-4000-8000-000000000099';
-const scenarios = integrated && !listing ? [[callback, firstTeam], [callback + '-b', secondTeam]] : [[callback, firstTeam]];
 // Trust the loopback proxy certificate used by Node, also in Chromium.
 const certificate = new X509Certificate(await readFile(process.env.FORENA_SMOKE_CERT ?? process.env.NODE_EXTRA_CA_CERTS));
 const pin = createHash('sha256').update(certificate.publicKey.export({ type: 'spki', format: 'der' })).digest('base64');
-for (const [redirect, teamId] of scenarios) {
-  const registration = await fetch(discovery.registration_endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ redirect_uris: [redirect], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none', scope: requestedScope }) });
-  assert.equal(registration.status, 201);
-  const { client_id, client_secret } = await registration.json();
-  assert.ok(client_id && !client_secret);
+const allScopes = 'teams.read teams.list';
+const matrix = integrated && process.argv.includes('--matrix');
+const scenarios = matrix ? [
+  { teamId: firstTeam, requested: 'teams.read', approved: 'teams.read' },
+  { teamId: firstTeam, requested: 'teams.list', approved: 'teams.list' },
+  { teamId: firstTeam, requested: allScopes, approved: 'teams.list' },
+  { teamId: secondTeam, requested: allScopes, approved: 'teams.read' },
+  { teamId: secondTeam, requested: allScopes, approved: allScopes },
+] : [{ teamId: firstTeam, requested: process.argv.includes('--teams') ? 'teams.list' : 'teams.read',
+  approved: process.argv.includes('--teams') ? 'teams.list' : 'teams.read' }];
+const registration = await fetch(discovery.registration_endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ redirect_uris: matrix ? [callback, callback + '-b'] : [callback], grant_types: ['authorization_code', 'refresh_token'],
+    response_types: ['code'], token_endpoint_auth_method: 'none', scope: integrated ? allScopes : 'teams.read' }) });
+assert.equal(registration.status, 201);
+const { client_id, client_secret } = await registration.json();
+assert.ok(client_id && !client_secret);
+let originalMemberRefresh;
+for (const { teamId, requested: requestedScope, approved: approvedScope } of scenarios) {
+  const redirect = teamId === secondTeam ? callback + '-b' : callback;
+  const choose = requestedScope === allScopes;
+  const both = approvedScope === allScopes;
+  const listing = approvedScope === 'teams.list';
   const browser = await chromium.launch({ args: ['--ignore-certificate-errors-spki-list=' + pin], executablePath: process.env.CHROMIUM_PATH || undefined });
   try {
     const verifier = randomBytes(48).toString('base64url');
@@ -52,7 +65,7 @@ for (const [redirect, teamId] of scenarios) {
         const page = await context.newPage();
         if (integrated) {
           await page.goto(origin + '/connect');
-          const address = await page.getByLabel(listing ? 'MCP-adress för Mina lag' : 'MCP-adress', { exact: true }).inputValue();
+          const address = await page.getByLabel('MCP-adress', { exact: true }).inputValue();
           assert.equal(address, resource);
           const challenge = await fetch(address, { method: 'POST' });
           assert.equal(challenge.status, 401);
@@ -64,12 +77,16 @@ for (const [redirect, teamId] of scenarios) {
         await page.getByLabel('E-postadress').fill('ledare@forena.test');
         await page.getByLabel('Lösenord', { exact: true }).fill('Forena-test-2026!');
         await page.getByRole('button', { name: 'Logga in', exact: true }).click();
-        await page.getByRole('heading', { name: listing ? 'Dela din laglista?' : 'Dela lagmedlemmarnas visningsnamn?' }).waitFor();
+        await page.getByRole('heading', { name: choose ? 'Vad vill du dela?' : listing ? 'Dela din laglista?' : 'Dela lagmedlemmarnas visningsnamn?' }).waitFor();
         const form = page.locator('.auth-card .auth-form');
         await form.waitFor();
         assert.equal(await form.evaluate(el => getComputedStyle(el).display), 'grid');
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-        if (listing) assert.equal(await page.getByRole('combobox').count(), 0);
+        if (choose) {
+          if (listing || both) await page.getByRole('checkbox', { name: /teams.list/ }).check();
+          if (!listing || both) await page.getByRole('checkbox', { name: /teams.read/ }).check();
+        }
+        if (listing && !both) assert.equal(await page.getByRole('combobox').count(), 0);
         else if (integrated) await page.getByRole('combobox', { name: 'Lag' }).selectOption(teamId);
         await page.getByText('Mottagarens returadress: ' + redirect, { exact: true }).waitFor();
         const [callbackResponse] = await Promise.all([
@@ -95,6 +112,7 @@ for (const [redirect, teamId] of scenarios) {
     assert.equal(tokens.status, 200);
     const first = await tokens.json();
     assert.ok(first.refresh_token);
+    assert.deepEqual(first.scope.split(' ').sort(), approvedScope.split(' ').sort());
     const refreshed = await fetch(discovery.token_endpoint, { method: 'POST',
       body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: first.refresh_token, client_id, resource }) });
     assert.equal(refreshed.status, 200);
@@ -105,19 +123,29 @@ for (const [redirect, teamId] of scenarios) {
     });
     assert.equal(payload.aud, resource);
     assert.equal(payload.client_id, client_id);
-    assert.equal(payload.scope, requestedScope);
+    assert.deepEqual(payload.scope.split(' ').sort(), approvedScope.split(' ').sort());
     assert.ok(payload.exp - payload.iat <= 300);
     assert.ok(refresh_token && refresh_token !== first.refresh_token);
     const client = new Client({ name: 'synthetic-preview', version: '1' });
     try {
       await client.connect(new StreamableHTTPClientTransport(new URL(resource), { requestInit: { headers: { Authorization: 'Bearer ' + access_token } } }));
-      if (listing) {
-        const { tools } = await client.listTools();
-        assert.deepEqual(tools.map(tool => tool.name), ['list_my_teams']);
+      const { tools } = await client.listTools();
+      if (integrated) {
+        assert.deepEqual(tools.map(tool => tool.name).sort(), ['get_team_member_names', 'list_my_teams']);
+        for (const [name, permission] of [['list_my_teams', 'teams.list'], ['get_team_member_names', 'teams.read']]) {
+          assert.deepEqual(tools.find(tool => tool.name === name)._meta.securitySchemes, [{ type: 'oauth2', scopes: [permission] }]);
+          if (!approvedScope.split(' ').includes(permission)) {
+            const denied = await client.callTool({ name, arguments: permission === 'teams.list' ? {} : { teamId } });
+            assert.equal(denied.isError, true);
+            assert.ok(denied._meta['mcp/www_authenticate'][0].includes('scope="' + permission + '"'));
+          }
+        }
+      }
+      if (listing || both) {
         const result = await client.callTool({ name: 'list_my_teams', arguments: {} });
         const teams = result.structuredContent.teams;
         assert.ok([firstTeam, secondTeam].every(id => teams.some(team => team.id === id)));
-        const { contents } = await client.readResource({ uri: tools[0]._meta.ui.resourceUri });
+        const { contents } = await client.readResource({ uri: tools.find(tool => tool.name === 'list_my_teams')._meta.ui.resourceUri });
         assert.equal(contents[0].mimeType, 'text/html;profile=mcp-app');
         const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
         await page.setContent('<iframe title="Mina lag" sandbox="allow-scripts" style="width:100%;border:0"></iframe>');
@@ -149,16 +177,18 @@ for (const [redirect, teamId] of scenarios) {
         }, '*'));
         await widget.getByText('Du har inga lag att visa just nu.').waitFor();
         console.log('Passed widget rendering on mobile and desktop, including empty state');
-        console.log('Passed list consent without team selection, rotation, team list and UI resource');
-        continue;
+        console.log('Passed team list and UI resource for approved scope ' + approvedScope);
+        if (!both) continue;
       }
-      assert.deepEqual((await client.listTools()).tools.map(tool => tool.name), ['get_team_member_names']);
+      if (!integrated) assert.deepEqual(tools.map(tool => tool.name), ['get_team_member_names']);
       const read = id => client.callTool({ name: 'get_team_member_names', arguments: { teamId: id } });
       const names = (await read(teamId)).structuredContent.names;
       assert.ok(names.length);
       assert.equal(names.includes('Elsa'), teamId === firstTeam);
       assert.equal((await read(teamId === firstTeam ? secondTeam : firstTeam)).isError, true);
-      if (integrated) {
+      if (matrix && requestedScope === 'teams.read') {
+        originalMemberRefresh = refresh_token;
+      } else if (integrated) {
         const revoked = await fetch(discovery.revocation_endpoint, { method: 'POST',
           body: new URLSearchParams({ token: refresh_token, token_type_hint: 'refresh_token', client_id }) });
         assert.equal(revoked.status, 200);
@@ -168,4 +198,27 @@ for (const [redirect, teamId] of scenarios) {
       console.log('Passed browser consent, token rotation, scoped MCP reads and disconnect');
     } finally { await client.close(); }
   } finally { await browser.close(); }
+}
+
+// The same client subsequently obtained both permissions through fresh consent.
+// Its earlier grant must still rotate to a member-only token.
+if (originalMemberRefresh) {
+  const response = await fetch(discovery.token_endpoint, { method: 'POST', body: new URLSearchParams({
+    grant_type: 'refresh_token', refresh_token: originalMemberRefresh, client_id, resource,
+  }) });
+  assert.equal(response.status, 200);
+  const renewed = await response.json();
+  assert.equal(renewed.scope, 'teams.read');
+  const client = new Client({ name: 'original-member-grant', version: '1' });
+  try {
+    await client.connect(new StreamableHTTPClientTransport(new URL(resource), {
+      requestInit: { headers: { Authorization: 'Bearer ' + renewed.access_token } },
+    }));
+    const names = await client.callTool({ name: 'get_team_member_names', arguments: { teamId: firstTeam } });
+    assert.ok(names.structuredContent.names.includes('Elsa'));
+    const list = await client.callTool({ name: 'list_my_teams', arguments: {} });
+    assert.equal(list.isError, true);
+    assert.ok(list._meta['mcp/www_authenticate'][0].includes('scope="teams.list"'));
+    console.log('Original grant retained only its member scope after new consent for the same client');
+  } finally { await client.close(); }
 }
