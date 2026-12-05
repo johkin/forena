@@ -8,6 +8,14 @@ describe("stored team grants", () => {
   it.each([{ teamId }, { teamId, scope: "teams.read" }])("preserves the original member consent", record => {
     expect(grantedScopes(record, resource, "teams.read")).toEqual(["teams.read"]);
     expect(grantedScopes(record, resource, "teams.list")).toEqual([]);
+    expect(grantedScopes(record, resource, "signals.read")).toEqual([]);
+  });
+
+  it("requires a team-bound signal grant at the canonical resource", () => {
+    const record = { teamId, scope: "signals.read", resource };
+    expect(grantedScopes(record, resource, "signals.read")).toEqual(["signals.read"]);
+    expect(grantedScopes({ ...record, teamId: null }, resource, "signals.read")).toEqual([]);
+    expect(grantedScopes({ ...record, scope: "teams.read" }, resource, "signals.read")).toEqual([]);
   });
 
   it("requires fresh consent on the canonical address for the list", () => {

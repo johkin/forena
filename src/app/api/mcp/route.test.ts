@@ -47,7 +47,7 @@ it("advertises the configured issuer and requires authentication", async () => {
   expect(response.headers.get("www-authenticate")).toContain(origin + "/.well-known/oauth-protected-resource/api/mcp");
   for (const metadata of await metadataResponses()) {
     expect(await metadata.json()).toEqual({ resource: origin + "/api/mcp", authorization_servers: [origin],
-      scopes_supported: ["teams.read", "teams.list", "teams.overview"], bearer_methods_supported: ["header"] });
+      scopes_supported: ["teams.read", "teams.list", "teams.overview", "signals.read"], bearer_methods_supported: ["header"] });
   }
 });
 
