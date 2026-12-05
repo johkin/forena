@@ -5,6 +5,7 @@ import { McpServer, WebStandardStreamableHTTPServerTransport } from '@modelconte
 import { z } from 'zod';
 import { readTeamMemberNames } from '../mcp/member-names';
 import { memberCanRead } from './membership.mjs';
+import { registerTeamOverview } from './team-overview.mjs';
 import { registerTeamList } from './team-list.mjs';
 
 export async function serveResource(request, { origin, keys, bindings, userClient }) {
@@ -40,6 +41,7 @@ export async function serveResource(request, { origin, keys, bindings, userClien
     return { isError: true, content: [{ type: 'text', text: 'Godkänn behörigheten i Förena.' }],
       _meta: { 'mcp/www_authenticate': [`Bearer error="insufficient_scope", scope="${required}", resource_metadata="${metadata}"`] } };
   }
+  registerTeamOverview(server, client, binding, missingPermission);
   registerTeamList(server, client, binding, missingPermission);
   server.registerTool('get_team_member_names', {
     description: teamId ? 'Hämta medlemmarnas visningsnamn i det godkända laget ' + teamId : 'Hämta medlemmarnas visningsnamn i ett godkänt lag',

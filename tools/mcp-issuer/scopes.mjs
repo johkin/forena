@@ -1,6 +1,7 @@
 export const scope = 'teams.read';
 export const listScope = 'teams.list';
-export const supportedScopes = [scope, listScope];
+export const overviewScope = 'teams.overview';
+export const supportedScopes = [scope, listScope, overviewScope];
 
 export function parseScopes(value) {
   if (typeof value !== 'string') return [];

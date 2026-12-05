@@ -66,6 +66,14 @@ och `get_team_member_names` för det godkända laget.
 API- och discovery-rutterna svarar med 503 när OAuth-konfigurationen saknas.
 [Drift, verifiering och återställning](mcp-chatgpt.md#den-befintliga-next-installationen-på-vercel).
 
+I Next kan mottagaren begära `teams.overview` separat. `get_team_overview`
+kontrollerar användarsessionen och `team.view` för valt lag vid varje anrop.
+Svaret omfattar lagnamn, synlig klubb och sektion, kategori och starttid för
+högst tre kommande aktiviteter samt separata ja/nej för hantering av aktiviteter,
+kallelser och trupp. Samtycket avser alla lag som användaren får läsa vid hämtningen.
+I en MCP Apps-värd med `serverTools` öppnas översikten från lagkortet genom
+`tools/call`. Verktyget kan även anropas från samtalet och ger samma uppgifter i text.
+
 <details>
 <summary>Arkiv för äldre Next-versioner med Supabase som OAuth-utfärdare</summary>
 

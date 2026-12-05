@@ -18,9 +18,9 @@ assert.deepEqual(protectedMetadata.authorization_servers, [origin]);
 assert.equal(protectedMetadata.resource, resource);
 const discovery = await fetch(origin + '/.well-known/oauth-authorization-server').then(r => r.json());
 const oidcDiscovery = await fetch(origin + '/.well-known/openid-configuration').then(r => r.json());
-assert.deepEqual(protectedMetadata.scopes_supported, integrated ? ['teams.read', 'teams.list'] : ['teams.read']);
+assert.deepEqual(protectedMetadata.scopes_supported, integrated ? ['teams.read', 'teams.list', 'teams.overview'] : ['teams.read']);
 for (const metadata of [discovery, oidcDiscovery]) {
-  assert.deepEqual(metadata.scopes_supported, integrated ? ['teams.read', 'teams.list'] : ['teams.read']);
+  assert.deepEqual(metadata.scopes_supported, integrated ? ['teams.read', 'teams.list', 'teams.overview'] : ['teams.read']);
   assert.equal(metadata.issuer, origin);
   assert.equal(metadata.authorization_response_iss_parameter_supported, true);
   assert.deepEqual(metadata.code_challenge_methods_supported, ['S256']);
@@ -131,8 +131,8 @@ for (const { teamId, requested: requestedScope, approved: approvedScope } of sce
       await client.connect(new StreamableHTTPClientTransport(new URL(resource), { requestInit: { headers: { Authorization: 'Bearer ' + access_token } } }));
       const { tools } = await client.listTools();
       if (integrated) {
-        assert.deepEqual(tools.map(tool => tool.name).sort(), ['get_team_member_names', 'list_my_teams']);
-        for (const [name, permission] of [['list_my_teams', 'teams.list'], ['get_team_member_names', 'teams.read']]) {
+        assert.deepEqual(tools.map(tool => tool.name).sort(), ['get_team_member_names', 'get_team_overview', 'list_my_teams']);
+        for (const [name, permission] of [['list_my_teams', 'teams.list'], ['get_team_member_names', 'teams.read'], ['get_team_overview', 'teams.overview']]) {
           assert.deepEqual(tools.find(tool => tool.name === name)._meta.securitySchemes, [{ type: 'oauth2', scopes: [permission] }]);
           if (!approvedScope.split(' ').includes(permission)) {
             const denied = await client.callTool({ name, arguments: permission === 'teams.list' ? {} : { teamId } });
