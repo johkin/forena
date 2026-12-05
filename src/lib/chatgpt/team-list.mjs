@@ -1,3 +1,4 @@
+import { listScope } from '../../../tools/mcp-issuer/scopes.mjs';
 import { z } from 'zod';
 import { widgetHtml } from './team-list-widget';
 
@@ -25,7 +26,7 @@ export async function visibleTeams(client) {
   return teams.sort((a, b) => a.name.localeCompare(b.name, 'sv'));
 }
 
-export function registerTeamList(server, client, binding) {
+export function registerTeamList(server, client, binding, missingPermission) {
   const ui = { csp: { connectDomains: [], resourceDomains: [] } };
   server.registerResource('Mina lag', widgetUri, { mimeType, _meta: { ui } }, async () => ({
     contents: [{ uri: widgetUri, mimeType, text: widgetHtml, _meta: { ui } }],
@@ -33,8 +34,10 @@ export function registerTeamList(server, client, binding) {
   server.registerTool('list_my_teams', {
     description: 'Visa en översikt över de lag du har läsbehörighet till i Förena.',
     inputSchema: z.strictObject({}), annotations: { readOnlyHint: true, openWorldHint: false },
-    _meta: { ui: { resourceUri: widgetUri } },
+    _meta: { securitySchemes: [{ type: 'oauth2', scopes: [listScope] }], ui: { resourceUri: widgetUri } },
   }, async () => {
+    const challenge = missingPermission(listScope);
+    if (challenge) return challenge;
     try {
       const { data, error } = await client.auth.getUser(binding.accessToken);
       if (error || data.user?.id !== binding.userId) throw new Error('Session unavailable');

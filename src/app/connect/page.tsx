@@ -23,26 +23,20 @@ export default async function ConnectPage() {
         <div className="connection-content">
           <section className="form-section" aria-labelledby="connection-address-heading">
             <h2 id="connection-address-heading">Serveradress</h2>
-            <p>För att dela medlemsnamn väljer du ett lag när du ger samtycke.</p>
+            <p>Du kan dela din laglista utan lagval. För att dela medlemsnamn väljer du ett lag när du ger samtycke.</p>
             {address ? <CopyAddress address={address} /> : <p>Serveradressen är inte tillgänglig.</p>}
           </section>
-          {address && <section className="form-section">
-            <h2>Mina lag</h2>
-            <p>Skapa en separat anslutning för att visa din laglista. Godkänn lagöversikten utan att välja ett lag.</p>
-            <CopyAddress address={address + "/teams"} label="MCP-adress för Mina lag" />
-          </section>}
           <section className="connection-note" aria-labelledby="connection-chatgpt-heading">
             <h2 id="connection-chatgpt-heading">ChatGPT</h2>
             <p>{address ? "Välj OAuth och dynamisk klientregistrering (DCR). Lämna klient-ID och klienthemlighet tomma." : oauthUnavailable}</p>
           </section>
           <section className="form-section" aria-labelledby="connection-steps-heading">
-            <h2 id="connection-steps-heading">Anslut för medlemsnamn</h2>
+            <h2 id="connection-steps-heading">Anslut till Förena</h2>
             <ol className="connection-steps">
               <li>Kopiera MCP-adressen ovan.</li>
               <li>Lägg till en MCP-server i din klient och klistra in adressen. Välj Streamable HTTP om klienten frågar efter anslutningstyp.</li>
-              <li>Logga in i Förena, kontrollera mottagarens returadress och välj laget vars medlemsnamn du vill dela.</li>
+              <li>Logga in i Förena, kontrollera mottagarens returadress och godkänn de behörigheter du vill dela.</li>
             </ol>
-            <p>Klienten kan läsa medlemmarnas visningsnamn i det valda laget.</p>
             <p><a href="https://github.com/johkin/forena/blob/main/docs/mcp.md">Teknisk anslutningsguide och klientexempel</a></p>
           </section>
         </div>

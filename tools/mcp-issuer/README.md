@@ -104,5 +104,7 @@ testledaren. Webbinloggningen får läsa båda lagen. MCP-samtycket gäller ett.
 
 För Next med `FORENA_SMOKE_TARGET=next`, kör även
 `node preview-smoke.mjs --teams` med samma lokala seed. Provet ansluter till
-`/api/mcp/teams`, godkänner laglistan utan lagval och läser med en förnyad token.
+`/api/mcp`, godkänner laglistan utan lagval och läser med en förnyad token.
 Chromium visar resultatet och tomläget i en isolerad MCP Apps-testvärd.
+
+Med `--matrix` används samma dynamiskt registrerade klient för laglista, medlemsnamn och samtliga tre samtyckesval när båda behörigheterna efterfrågas.

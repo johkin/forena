@@ -1,3 +1,5 @@
+import { grantedScopes } from './grant-scopes.mjs';
+import { scope } from '../../../tools/mcp-issuer/scopes.mjs';
 import { errors, jwtVerify } from 'jose';
 import { McpServer, WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/server';
 import { z } from 'zod';
@@ -5,9 +7,9 @@ import { readTeamMemberNames } from '../mcp/member-names';
 import { memberCanRead } from './membership.mjs';
 import { registerTeamList } from './team-list.mjs';
 
-export async function serveResource(request, { origin, keys, bindings, userClient }, listing = false) {
-  const resource = origin + (listing ? '/api/mcp/teams' : '/api/mcp');
-  const scope = listing ? 'teams.list' : 'teams.read';
+export async function serveResource(request, { origin, keys, bindings, userClient }) {
+  const resource = origin + '/api/mcp';
+  const metadata = origin + '/.well-known/oauth-protected-resource/api/mcp';
   const token = /^Bearer ([^\s]+)$/i.exec(request.headers.get('authorization') ?? '')?.[1];
   let binding;
   if (token) {
@@ -16,24 +18,36 @@ export async function serveResource(request, { origin, keys, bindings, userClien
         issuer: origin, audience: resource, algorithms: ['RS256'], typ: 'at+jwt', maxTokenAge: 300,
         requiredClaims: ['exp', 'iat', 'scope', 'sub', 'client_id', 'grant_id'],
       });
-      if (payload.aud === resource && payload.scope === scope && payload.exp - payload.iat <= 300
+      if (payload.aud === resource && payload.exp - payload.iat <= 300
           && typeof payload.grant_id === 'string') {
         const record = await bindings.find(payload.grant_id);
-        if (record && (record.scope ?? 'teams.read') === scope && record.userId === payload.sub && record.clientId === payload.client_id) binding = record;
+        const scopes = grantedScopes(record, resource, payload.scope);
+        if (scopes.length && record.grantId === payload.grant_id &&
+            record.userId === payload.sub && record.clientId === payload.client_id) {
+          binding = { ...record, scopes };
+        }
       }
     } catch (error) {
       if (!(error instanceof errors.JOSEError)) throw error;
     }
   }
-  if (!binding) return new Response(null, { status: 401, headers: { 'Cache-Control': 'no-store', 'WWW-Authenticate': `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource${new URL(resource).pathname}", scope="${scope}"` } });
+  if (!binding) return new Response(null, { status: 401, headers: { 'Cache-Control': 'no-store', 'WWW-Authenticate': `Bearer resource_metadata="${metadata}"` } });
   const teamId = binding.teamId;
   const client = userClient(binding.accessToken);
   const server = new McpServer({ name: 'forena', version: '0.1.0' });
-  if (listing) registerTeamList(server, client, binding);
-  else server.registerTool('get_team_member_names', {
-    description: 'Hämta medlemmarnas visningsnamn i det godkända laget ' + teamId,
+  function missingPermission(required) {
+    if (binding.scopes.includes(required)) return;
+    return { isError: true, content: [{ type: 'text', text: 'Godkänn behörigheten i Förena.' }],
+      _meta: { 'mcp/www_authenticate': [`Bearer error="insufficient_scope", scope="${required}", resource_metadata="${metadata}"`] } };
+  }
+  registerTeamList(server, client, binding, missingPermission);
+  server.registerTool('get_team_member_names', {
+    description: teamId ? 'Hämta medlemmarnas visningsnamn i det godkända laget ' + teamId : 'Hämta medlemmarnas visningsnamn i ett godkänt lag',
+    _meta: { securitySchemes: [{ type: 'oauth2', scopes: [scope] }] },
     inputSchema: z.object({ teamId: z.guid() }), annotations: { readOnlyHint: true, openWorldHint: false },
   }, async ({ teamId: requested }) => {
+    const challenge = missingPermission(scope);
+    if (challenge) return challenge;
     if (requested === teamId) {
       const { data, error } = await client.auth.getUser(binding.accessToken);
       if (!error && data.user?.id === binding.userId && await memberCanRead(client, binding.userId, teamId)) {

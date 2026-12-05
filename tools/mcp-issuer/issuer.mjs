@@ -1,7 +1,7 @@
 import Provider, { errors } from 'oidc-provider';
 
-export const scope = 'teams.read';
-export const listScope = 'teams.list';
+import { parseScopes, scope } from './scopes.mjs';
+export { scope } from './scopes.mjs';
 
 function validRedirect(uri) {
   if (typeof uri !== 'string' || !uri.startsWith('https://') || /[\s\\#*]/.test(uri)) return false;
@@ -9,14 +9,13 @@ function validRedirect(uri) {
   return !!url && !!url.hostname && !url.username && !url.password;
 }
 
-export function createIssuer({ origin, resource, listResource, redirect, jwks, cookieKeys, Adapter, findAccount, extraTokenClaims, loadExistingGrant, routes, interactions }) {
+export function createIssuer({ origin, resource, scopes = [scope], redirect, jwks, cookieKeys, Adapter, findAccount, extraTokenClaims, loadExistingGrant, routes, interactions }) {
   if (!jwks?.keys?.length || !jwks.keys.every(k => k.d && k.kid && k.alg === 'RS256')
       || !cookieKeys?.length || !cookieKeys.every(k => typeof k === 'string' && k.length >= 32)
       || !Adapter || typeof findAccount !== 'function') {
     throw new Error('Persistent keys, adapter and account lookup are required');
   }
   if (new URL(resource).origin + '/api/mcp' !== resource) throw new Error('Invalid MCP resource');
-  const scopes = listResource ? [scope, listScope] : [scope];
   return new Provider(origin, {
     ...(routes && { routes }), ...(interactions && { interactions }),
     ...(extraTokenClaims && { extraTokenClaims }),
@@ -47,8 +46,8 @@ export function createIssuer({ origin, resource, listResource, redirect, jwks, c
       resourceIndicators: {
         enabled: true, defaultResource: () => resource, useGrantedResource: () => true,
         getResourceServerInfo(_ctx, requested) {
-          if (requested !== resource && (!listResource || requested !== listResource)) throw new errors.InvalidTarget();
-          return { scope: requested === listResource ? listScope : scope, audience: requested, accessTokenFormat: 'jwt', accessTokenTTL: 300,
+          if (requested !== resource) throw new errors.InvalidTarget();
+          return { scope: scopes.join(' '), audience: requested, accessTokenFormat: 'jwt', accessTokenTTL: 300,
             jwt: { sign: { alg: 'RS256' } } };
         },
       },
@@ -59,13 +58,20 @@ export function createIssuer({ origin, resource, listResource, redirect, jwks, c
 // Called by the host only after authenticating the session and collecting approval.
 export async function approveConsent(provider, req, res, resource, bindGrant, approvedScope = scope) {
   const { prompt, params, session } = await provider.interactionDetails(req, res);
-  if (prompt.name !== 'consent' || !session?.accountId || params.scope !== approvedScope
+  const requested = parseScopes(params.scope);
+  const approved = parseScopes(approvedScope);
+  if (prompt.name !== 'consent' || !session?.accountId || !approved.length || !approved.every(item => requested.includes(item))
       || (params.resource !== undefined && params.resource !== resource)) {
     throw new Error('Interaction does not match the MCP consent');
   }
   const grant = new provider.Grant({ clientId: params.client_id, accountId: session.accountId });
   grant.addOIDCScope(approvedScope);
   grant.addResourceScope(resource, approvedScope);
+  const declined = requested.filter(item => !approved.includes(item));
+  if (declined.length) {
+    grant.rejectOIDCScope(declined);
+    grant.rejectResourceScope(resource, declined);
+  }
   const grantId = await grant.save();
   if (bindGrant) await bindGrant(grantId);
   await provider.interactionFinished(req, res, { consent: { grantId } });
