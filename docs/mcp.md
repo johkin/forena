@@ -294,3 +294,23 @@ Supabase-isolationstester. Ett end-to-end-test med verklig Auth/PostgREST och en
 extern MCP-klient behövs även i avsedd testmiljö före användning med medlemsdata.
 
 </details>
+
+### Klubbstart för systemadministratörer i Next
+
+På `/api/mcp` ger `clubs.setup.status` tillgång till `get_club_setup_status` för
+en publik klubbslug. Första sektionen är den tidigast skapade kvarvarande sektionen.
+Status visar om en ägare eller administratör finns och om en skickad inbjudan
+fortfarande väntar och är giltig i tid. `clubs.setup.preview` ger tillgång till
+`preview_create_club`, som kontrollerar klubbadress och disciplin och visar
+namn, adress, sektion, disciplin och tidszon. Adressen reserveras inte.
+Båda behörigheterna väljs uttryckligen. Upptäckt och varje verktygsanrop
+kräver aktuell systemadminroll i användarens Supabase-session.
+
+En separat PR för `create_club` behöver en gemensam domäntransaktion som
+kopplar en uttryckligen vald, verifierad första klubbadmin till klubben vid
+skapandet. Systemadminrollen ensam får inte ge medlemskap. Bekräftelsen måste
+binda aktör, vald admin och normaliserat förhandsvisat innehåll. Upprepade och
+samtidiga försök måste återge samma resultat för samma idempotensnyckel och
+avvisa ändrat innehåll. Inför och testa ett serialiserat sista-admin-skydd för
+nedgradering och borttagning innan skrivverktyget registreras. Befintlig
+hanterad klubbstart och det separata inbjudningsflödet ger inte dessa garantier.

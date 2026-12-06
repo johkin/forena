@@ -25,3 +25,29 @@ it('allows requested reads across independently eligible teams and follows curre
   readable.clear();
   expect(await grantableScopes(client, 'user', requested)).toEqual([]);
 });
+
+it('checks club grants independently of team membership', async () => {
+  let isAdmin = true;
+  const client = createClient('https://example.invalid', 'synthetic', { global: { fetch: async (input, init) => {
+    expect(new URL(input).pathname).toBe('/rest/v1/rpc/has_platform_role');
+    expect(JSON.parse(init.body)).toEqual({ allowed_roles: ['system_admin'], target_user_id: 'user' });
+    return Response.json(isAdmin);
+  } } });
+  const requested = ['clubs.setup.status', 'clubs.setup.preview'];
+  expect(await grantableScopes(client, 'user', requested)).toEqual(requested);
+  isAdmin = false;
+  expect(await grantableScopes(client, 'user', requested)).toEqual([]);
+});
+
+it('preserves eligible team scopes when the club role service fails', async () => {
+  const client = createClient('https://example.invalid', 'synthetic', { global: { fetch: async input => {
+    switch (new URL(input).pathname) {
+      case '/rest/v1/rpc/has_platform_role': return new Response(null, { status: 503 });
+      case '/rest/v1/teams': return Response.json([{ id: 'team' }]);
+      case '/rest/v1/rpc/has_team_permission': return Response.json(true);
+      default: throw new Error('Unexpected query');
+    }
+  } } });
+  expect(await grantableScopes(client, 'user', ['clubs.setup.status', 'teams.list', 'clubs.setup.preview']))
+    .toEqual(['teams.list']);
+});

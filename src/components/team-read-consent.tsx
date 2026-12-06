@@ -13,8 +13,10 @@ type Props = {
 
 export function TeamReadConsent({ requestedScopes: requested = ["teams.read"], eligible = requested, teamId, clientId, redirectUri, action }: Props) {
   const multiple = requested.length > 1;
-  const [selected, setSelected] = useState<string[]>(() => eligible.filter(scope => scope !== "rsvp.summary" && scope !== "rsvp.invitees"));
+  const [selected, setSelected] = useState<string[]>(() => eligible.filter(scope => !scope.startsWith("clubs.setup.") && scope !== "rsvp.summary" && scope !== "rsvp.invitees"));
   const descriptions: Record<string, string> = {
+    "clubs.setup.status": "Visa klubb, första sektion och om klubben har administratör eller väntande inbjudan.",
+    "clubs.setup.preview": "Förhandsvisa ett klubbupplägg utan att skapa klubben eller skicka en inbjudan.",
     "teams.overview": "Visa lagnamn, klubb, sektion, kommande aktivitetstyper och tider samt om du får hantera aktiviteter, kallelser och trupp i alla lag du får läsa, även framtida lag (teams.overview).",
     "teams.read": "Visa medlemsnamn i alla lag där du är aktiv ledare eller deltagare och får läsa laget (teams.read).",
     "teams.list": "Visa namn, klubb och sektion för alla lag du får läsa, även framtida lag (teams.list).",
@@ -23,6 +25,8 @@ export function TeamReadConsent({ requestedScopes: requested = ["teams.read"], e
     "signals.read": "Visa aktiva truppsignaler i alla läsbara lag där du får hantera kallelser med aktivitet, målantal, antal ja och varningsnivå (signals.read).",
   };
   const headings: Record<string, string> = {
+    "clubs.setup.status": "Dela klubbens startstatus?",
+    "clubs.setup.preview": "Tillåt förhandsvisning av klubbstart?",
     "teams.overview": "Dela lagöversikter?",
     "teams.read": "Dela lagmedlemmarnas visningsnamn?",
     "teams.list": "Dela din laglista?",
@@ -46,7 +50,7 @@ export function TeamReadConsent({ requestedScopes: requested = ["teams.read"], e
           <input type="checkbox" name="permission" value={permission} disabled={!eligible.includes(permission)} checked={selected.includes(permission)}
             onChange={event => setSelected(event.target.checked
               ? [...selected, permission] : selected.filter(item => item !== permission))} />
-          {descriptions[permission]}{!eligible.includes(permission) && " – ingen aktuell lagbehörighet"}
+          {descriptions[permission]}{!eligible.includes(permission) && " – aktuell behörighet saknas"}
         </label>)}
       </fieldset>}
       <button disabled={selected.length === 0} className="primary" type={buttonType} name="decision" value="approve">Godkänn läsåtkomst</button>

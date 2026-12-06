@@ -18,9 +18,9 @@ assert.deepEqual(protectedMetadata.authorization_servers, [origin]);
 assert.equal(protectedMetadata.resource, resource);
 const discovery = await fetch(origin + '/.well-known/oauth-authorization-server').then(r => r.json());
 const oidcDiscovery = await fetch(origin + '/.well-known/openid-configuration').then(r => r.json());
-assert.deepEqual(protectedMetadata.scopes_supported, integrated ? ['teams.read', 'teams.list', 'teams.overview', 'signals.read', 'rsvp.summary', 'rsvp.invitees'] : ['teams.read']);
+assert.deepEqual(protectedMetadata.scopes_supported, integrated ? ['teams.read', 'teams.list', 'teams.overview', 'signals.read', 'rsvp.summary', 'rsvp.invitees', 'clubs.setup.status', 'clubs.setup.preview'] : ['teams.read']);
 for (const metadata of [discovery, oidcDiscovery]) {
-  assert.deepEqual(metadata.scopes_supported, integrated ? ['teams.read', 'teams.list', 'teams.overview', 'signals.read', 'rsvp.summary', 'rsvp.invitees'] : ['teams.read']);
+  assert.deepEqual(metadata.scopes_supported, integrated ? ['teams.read', 'teams.list', 'teams.overview', 'signals.read', 'rsvp.summary', 'rsvp.invitees', 'clubs.setup.status', 'clubs.setup.preview'] : ['teams.read']);
   assert.equal(metadata.issuer, origin);
   assert.equal(metadata.authorization_response_iss_parameter_supported, true);
   assert.deepEqual(metadata.code_challenge_methods_supported, ['S256']);

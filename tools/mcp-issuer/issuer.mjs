@@ -1,6 +1,6 @@
 import Provider, { errors } from 'oidc-provider';
 
-import { parseScopes, scope } from './scopes.mjs';
+import { parseScopes, scope, clubScopes } from './scopes.mjs';
 export { scope } from './scopes.mjs';
 
 function validRedirect(uri) {
@@ -23,7 +23,7 @@ export function createIssuer({ origin, resource, scopes = [scope], redirect, jwk
     adapter: Adapter, jwks, cookies: { keys: cookieKeys }, findAccount,
     clients: [], scopes, responseTypes: ['code'],
     clientAuthMethods: ['none'], pkce: { required: () => true },
-    clientDefaults: { scope: scopes.join(' '), token_endpoint_auth_method: 'none' },
+    clientDefaults: { scope: scopes.filter(item => !clubScopes.includes(item)).join(' '), token_endpoint_auth_method: 'none' },
     extraClientMetadata: {
       properties: ['scope'],
       validator(_ctx, _key, _value, client) {
