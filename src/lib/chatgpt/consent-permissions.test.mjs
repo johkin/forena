@@ -38,3 +38,16 @@ it('checks club grants independently of team membership', async () => {
   isAdmin = false;
   expect(await grantableScopes(client, 'user', requested)).toEqual([]);
 });
+
+it('preserves eligible team scopes when the club role service fails', async () => {
+  const client = createClient('https://example.invalid', 'synthetic', { global: { fetch: async input => {
+    switch (new URL(input).pathname) {
+      case '/rest/v1/rpc/has_platform_role': return new Response(null, { status: 503 });
+      case '/rest/v1/teams': return Response.json([{ id: 'team' }]);
+      case '/rest/v1/rpc/has_team_permission': return Response.json(true);
+      default: throw new Error('Unexpected query');
+    }
+  } } });
+  expect(await grantableScopes(client, 'user', ['clubs.setup.status', 'teams.list', 'clubs.setup.preview']))
+    .toEqual(['teams.list']);
+});

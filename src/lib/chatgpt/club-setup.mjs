@@ -1,3 +1,4 @@
+import { hasCurrentSystemAdminRole } from './club-permissions.mjs';
 import { z } from 'zod';
 import { clubAddressSchema, clubSetupSchema, clubSlug } from '../club-administration';
 import { clubScopes, previewScope, statusScope } from '../../../tools/mcp-issuer/scopes.mjs';
@@ -21,10 +22,13 @@ function result(value) {
 export async function registerClubSetup(server, client, binding) {
   if (!binding.scopes.some(item => clubScopes.includes(item))) return;
   // Each resource request creates a fresh server, including calls from a cached list.
-  const identity = await client.auth.getUser(binding.accessToken);
-  if (identity.error || identity.data.user?.id !== binding.userId) return;
-  const role = await client.rpc('has_platform_role', { allowed_roles: ['system_admin'], target_user_id: binding.userId });
-  if (role.error || role.data !== true) return;
+  try {
+    const identity = await client.auth.getUser(binding.accessToken);
+    if (identity.error || identity.data.user?.id !== binding.userId) return;
+  } catch {
+    return;
+  }
+  if (!await hasCurrentSystemAdminRole(client, binding.userId)) return;
 
   function register(name, scope, description, inputSchema, handler) {
     if (!binding.scopes.includes(scope)) return;

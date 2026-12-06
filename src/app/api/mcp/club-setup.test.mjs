@@ -22,6 +22,7 @@ beforeAll(async () => {
         const url = new URL(input);
         expect(new Headers(init.headers).get('authorization')).toBe('Bearer session');
         switch (url.pathname) {
+          case '/rest/v1/teams': return Response.json([]);
           case '/auth/v1/user': return Response.json({ id: 'user' });
           case '/rest/v1/rpc/has_platform_role':
             expect(JSON.parse(init.body)).toEqual({ allowed_roles: ['system_admin'], target_user_id: 'user' });
@@ -84,4 +85,24 @@ it('previews the canonical setup using only catalogue and availability reads', a
   });
   scope = 'teams.list';
   expect(await list()).not.toContain('preview_create_club');
+});
+
+it.each(['identity', 'role'])('isolates a rejected club %s lookup on the MCP endpoint', async lookup => {
+  scope = 'teams.list clubs.setup.status clubs.setup.preview';
+  const client = runtime.userClient('session');
+  const factory = vi.spyOn(runtime, 'userClient').mockReturnValue(client);
+  try {
+    const failure = new Error('Synthetic service outage');
+    if (lookup === 'identity') vi.spyOn(client.auth, 'getUser').mockRejectedValueOnce(failure);
+    else vi.spyOn(client, 'rpc').mockRejectedValue(failure);
+    const names = await list();
+    expect(names).toContain('list_my_teams');
+    expect(names).not.toContain('get_club_setup_status');
+    expect(names).not.toContain('preview_create_club');
+    if (lookup === 'role') {
+      expect((await call('list_my_teams', {})).result.structuredContent).toEqual({ teams: [] });
+    }
+  } finally {
+    factory.mockRestore();
+  }
 });

@@ -1,3 +1,4 @@
+import { hasCurrentSystemAdminRole } from './club-permissions.mjs';
 import { clubScopes, scope, listScope, overviewScope, signalScope, summaryScope, inviteesScope } from '../../../tools/mcp-issuer/scopes.mjs';
 import { memberCanRead, canManageInvitations } from './membership.mjs';
 
@@ -9,10 +10,10 @@ export async function grantableScopes(client, userId, requested) {
   const adminScopes = requested.filter(item => clubScopes.includes(item));
   const allowed = new Set();
   if (adminScopes.length) {
-    const role = await client.rpc('has_platform_role', { allowed_roles: ['system_admin'], target_user_id: userId }).throwOnError();
+    const isAdmin = await hasCurrentSystemAdminRole(client, userId);
     for (const item of adminScopes) {
       remaining.delete(item);
-      if (role.data === true) allowed.add(item);
+      if (isAdmin) allowed.add(item);
     }
   }
   let after;
