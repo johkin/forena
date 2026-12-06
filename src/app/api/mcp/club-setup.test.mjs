@@ -1,0 +1,87 @@
+import { beforeAll, expect, it, vi } from 'vitest';
+import { generateKeyPair, SignJWT } from 'jose';
+import { createClient } from '@supabase/supabase-js';
+import { POST } from './route';
+
+const runtime = vi.hoisted(() => ({}));
+vi.mock('@/lib/chatgpt/runtime.mjs', () => ({ getRuntime: () => runtime }));
+const origin = 'https://example.invalid';
+let privateKey;
+let scope;
+let isAdmin;
+const status = { club: { name: 'Testklubb', slug: 'testklubb' }, firstSection: { name: 'Testsektion', slug: 'testsektion' },
+  hasAdmin: false, invitationPending: true };
+beforeAll(async () => {
+  const keys = await generateKeyPair('RS256');
+  privateKey = keys.privateKey;
+  Object.assign(runtime, { origin, keys: keys.publicKey,
+    bindings: { find: async () => ({ grantId: 'grant', resource: origin + '/api/mcp', scope,
+      consentVersion: 2, teamId: null, userId: 'user', clientId: 'client', accessToken: 'session' }) },
+    userClient: session => createClient(origin, 'synthetic', { global: { headers: { Authorization: 'Bearer ' + session },
+      fetch: async (input, init) => {
+        const url = new URL(input);
+        expect(new Headers(init.headers).get('authorization')).toBe('Bearer session');
+        switch (url.pathname) {
+          case '/auth/v1/user': return Response.json({ id: 'user' });
+          case '/rest/v1/rpc/has_platform_role':
+            expect(JSON.parse(init.body)).toEqual({ allowed_roles: ['system_admin'], target_user_id: 'user' });
+            return Response.json(isAdmin);
+          case '/rest/v1/rpc/club_setup_status':
+            expect(JSON.parse(init.body)).toEqual({ requested_slug: 'testklubb' });
+            return Response.json(status);
+          case '/rest/v1/disciplines':
+            expect(init.method).toBe('GET');
+            return Response.json([{ id: '20000000-0000-4000-8000-000000000001', key: 'fotboll', name: 'Fotboll' }]);
+          case '/rest/v1/rpc/club_slug_available':
+            expect(JSON.parse(init.body)).toEqual({ requested_slug: 'testklubb' });
+            return Response.json(true);
+          default: throw new Error('Unexpected request');
+        }
+      } } }),
+  });
+});
+
+async function request(method, params) {
+  const token = await new SignJWT({ scope, grant_id: 'grant', client_id: 'client' }).setSubject('user')
+    .setAudience(origin + '/api/mcp').setIssuer(origin).setIssuedAt().setExpirationTime('5m')
+    .setProtectedHeader({ alg: 'RS256', typ: 'at+jwt' }).sign(privateKey);
+  const response = await POST(new Request(origin + '/api/mcp', { method: 'POST',
+    headers: { host: 'example.invalid', Authorization: 'Bearer ' + token, Accept: 'application/json, text/event-stream',
+      'Content-Type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+  }));
+  expect(response.status).toBe(200);
+  return response.json();
+}
+
+
+const list = async () => (await request('tools/list')).result.tools.map(tool => tool.name);
+const call = (name, args) => request('tools/call', { name, arguments: args });
+
+it('lists only consented administrative tools and rechecks the role on a subsequent call', async () => {
+  scope = 'clubs.setup.status';
+  isAdmin = true;
+  const names = await list();
+  expect(names).toContain('get_club_setup_status');
+  expect(names).not.toContain('preview_create_club');
+  expect(names).not.toContain('create_club');
+  expect((await call('get_club_setup_status', { slug: 'testklubb' })).result.structuredContent).toEqual(status);
+  isAdmin = false;
+  expect(await list()).not.toContain('get_club_setup_status');
+  const denied = await call('get_club_setup_status', { slug: 'testklubb' });
+  expect(denied.error || denied.result?.isError).toBeTruthy();
+});
+
+it('previews the canonical setup using only catalogue and availability reads', async () => {
+  scope = 'clubs.setup.preview';
+  isAdmin = true;
+  expect(await list()).not.toContain('get_club_setup_status');
+  const args = { organizationName: ' Testklubb ', organizationSlug: 'testklubb', sectionName: 'Ås IF',
+    discipline: 'fotboll', timeZone: 'Europe/Stockholm' };
+  expect((await call('preview_create_club', args)).result.structuredContent).toEqual({
+    club: status.club, firstSection: { name: 'Ås IF', slug: 'as-if' },
+    discipline: { key: 'fotboll', name: 'Fotboll' }, timeZone: args.timeZone,
+  });
+  scope = 'teams.list';
+  expect(await list()).not.toContain('preview_create_club');
+});

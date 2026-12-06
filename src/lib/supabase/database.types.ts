@@ -316,6 +316,7 @@ export interface Database {
       club_admin_invite_context: { Args: { invitation_token_hash: string }; Returns: Json };
       accept_club_admin_invite: { Args: { invitation_token_hash: string }; Returns: Json };
       system_clubs: { Args: { search_query?: string; page_number?: number }; Returns: Json };
+      club_setup_status: { Args: { requested_slug: string }; Returns: Json };
       club_structure: { Args: { target: string }; Returns: Json };
       club_slug_available: { Args: { requested_slug: string; target?: string | null }; Returns: boolean };
       save_club_metadata: { Args: { target: string; input: Json }; Returns: undefined };

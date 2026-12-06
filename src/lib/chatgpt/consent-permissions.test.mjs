@@ -25,3 +25,16 @@ it('allows requested reads across independently eligible teams and follows curre
   readable.clear();
   expect(await grantableScopes(client, 'user', requested)).toEqual([]);
 });
+
+it('checks club grants independently of team membership', async () => {
+  let isAdmin = true;
+  const client = createClient('https://example.invalid', 'synthetic', { global: { fetch: async (input, init) => {
+    expect(new URL(input).pathname).toBe('/rest/v1/rpc/has_platform_role');
+    expect(JSON.parse(init.body)).toEqual({ allowed_roles: ['system_admin'], target_user_id: 'user' });
+    return Response.json(isAdmin);
+  } } });
+  const requested = ['clubs.setup.status', 'clubs.setup.preview'];
+  expect(await grantableScopes(client, 'user', requested)).toEqual(requested);
+  isAdmin = false;
+  expect(await grantableScopes(client, 'user', requested)).toEqual([]);
+});

@@ -319,7 +319,7 @@ Klienten skickar den publicerade resursadressen i kod- och tokenanropen.
 [OpenAI:s autentiseringsguide](https://developers.openai.com/plugins/build/auth)
 och [MCP:s auktoriseringsspecifikation](https://modelcontextprotocol.io/specification/latest/basic/authorization).
 
-Efter leverans ska resursmetadata visa exakt MCP-adress och scopen `teams.read`, `teams.list`, `teams.overview` och `signals.read`.
+Efter leverans ska resursmetadata visa exakt MCP-adress och de läsbehörigheter som installationen stöder.
 Verifiera webbinloggning, lagval, samtycke, verktygslista och visningsnamn
 från den faktiska ChatGPT-konfigurationen. JWT gäller i fem minuter.
 Refresh roteras och kräver fortsatt giltig samtyckesbindning. Bindningen lagrar
@@ -404,3 +404,13 @@ med `offset` från `nextOffset` tills värdet är null. Båda RSVP-valen börjar
 lag där användaren har aktuell `team.view` och `invitation.manage`. Lag och
 aktivitet anges vid varje anrop. Äldre lagbundna samtycken behåller sin gräns. Varje sida visar aktuellt
 svarsläge. Noll kallade och en nekad läsning ger olika resultat.
+
+### Klubbstart i Next-anslutningen
+
+Som systemadministratör kan du i OAuth godkänna `clubs.setup.status` och
+`clubs.setup.preview` var för sig. Båda är från början avmarkerade.
+Be till exempel om startstatus för en publik klubbslug, eller om en
+förhandsvisning med klubbnamn, slug, sektionsnamn, disciplinnyckel och tidszon.
+Förhandsvisningen sparar ingenting och skickar ingen inbjudan.
+Om du redan har anslutit Förena kan du behöva godkänna nya behörigheter och
+uppdatera verktygslistan i klienten. Förena prövar din aktuella roll vid anropet.

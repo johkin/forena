@@ -85,7 +85,7 @@ export function createRuntime() {
     let body = '';
     for await (const chunk of req) {
       body += chunk;
-      if (body.length > 256) return res.writeHead(413).end();
+      if (body.length > 512) return res.writeHead(413).end();
     }
     const form = new URLSearchParams(body);
     if (form.get('decision') !== 'approve') return provider.interactionFinished(req, res, { error: 'access_denied' });

@@ -1,4 +1,4 @@
-import { scope, listScope, overviewScope, signalScope, summaryScope, inviteesScope } from '../../../tools/mcp-issuer/scopes.mjs';
+import { clubScopes, scope, listScope, overviewScope, signalScope, summaryScope, inviteesScope } from '../../../tools/mcp-issuer/scopes.mjs';
 import { memberCanRead, canManageInvitations } from './membership.mjs';
 
 const invitationScopes = [signalScope, summaryScope, inviteesScope];
@@ -6,6 +6,15 @@ const invitationScopes = [signalScope, summaryScope, inviteesScope];
 // Query with the user's RLS session. Different teams may qualify for different scopes.
 export async function grantableScopes(client, userId, requested) {
   const remaining = new Set(requested);
+  const adminScopes = requested.filter(item => clubScopes.includes(item));
+  const allowed = new Set();
+  if (adminScopes.length) {
+    const role = await client.rpc('has_platform_role', { allowed_roles: ['system_admin'], target_user_id: userId }).throwOnError();
+    for (const item of adminScopes) {
+      remaining.delete(item);
+      if (role.data === true) allowed.add(item);
+    }
+  }
   let after;
   while (remaining.size) {
     let query = client.from('teams').select('id').order('id').limit(25);
@@ -27,5 +36,5 @@ export async function grantableScopes(client, userId, requested) {
     if (data.length < 25) break;
     after = data.at(-1).id;
   }
-  return requested.filter(item => !remaining.has(item));
+  return requested.filter(item => clubScopes.includes(item) ? allowed.has(item) : !remaining.has(item));
 }

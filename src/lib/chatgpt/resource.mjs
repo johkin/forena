@@ -8,6 +8,7 @@ import { memberCanRead } from './membership.mjs';
 import { registerCapabilitySignals } from './capability-signals.mjs';
 import { registerActivityRsvp } from './activity-rsvp.mjs';
 import { registerTeamOverview } from './team-overview.mjs';
+import { registerClubSetup } from './club-setup.mjs';
 import { registerTeamList } from './team-list.mjs';
 
 export async function serveResource(request, { origin, keys, bindings, userClient }) {
@@ -43,6 +44,7 @@ export async function serveResource(request, { origin, keys, bindings, userClien
     return { isError: true, content: [{ type: 'text', text: 'Godkänn behörigheten i Förena.' }],
       _meta: { 'mcp/www_authenticate': [`Bearer error="insufficient_scope", scope="${required}", resource_metadata="${metadata}"`] } };
   }
+  await registerClubSetup(server, client, binding);
   registerCapabilitySignals(server, client, binding, missingPermission);
   registerActivityRsvp(server, client, binding, missingPermission);
   registerTeamOverview(server, client, binding, missingPermission);

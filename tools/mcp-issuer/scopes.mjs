@@ -4,7 +4,10 @@ export const overviewScope = 'teams.overview';
 export const signalScope = 'signals.read';
 export const summaryScope = 'rsvp.summary';
 export const inviteesScope = 'rsvp.invitees';
-export const supportedScopes = [scope, listScope, overviewScope, signalScope, summaryScope, inviteesScope];
+export const statusScope = 'clubs.setup.status';
+export const previewScope = 'clubs.setup.preview';
+export const clubScopes = [statusScope, previewScope];
+export const supportedScopes = [scope, listScope, overviewScope, signalScope, summaryScope, inviteesScope, ...clubScopes];
 
 export function parseScopes(value) {
   if (typeof value !== 'string') return [];
