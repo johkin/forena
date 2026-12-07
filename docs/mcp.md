@@ -74,6 +74,56 @@ kallelser och trupp. Samtycket avser alla lag som användaren får läsa vid hä
 I en MCP Apps-värd med `serverTools` öppnas översikten från lagkortet genom
 `tools/call`. Verktyget kan även anropas från samtalet och ger samma uppgifter i text.
 
+### Operationskatalog för Förena 2
+
+På samma Next-endpoint registreras även tre fasta MCP-verktyg. När klienten
+har hämtat deras definitioner kan den upptäcka nya katalogposter på servern
+genom ett nytt sökanrop.
+
+| Verktyg | Argument | Resultat |
+| --- | --- | --- |
+| `search_tools` | Frivilligt `query` (del av namn eller beskrivning) och `teamId` | `tools` med namn, anropsverktyg (`callable_via`), beskrivning och strikt inmatningsschema |
+| `call_tool` | `name` och objektet `arguments` enligt söksvaret | Samma minimerade resultat som vid direktanrop |
+| `stage_tool` | `name` och objektet `arguments` enligt söksvaret | Förhandsvisat innehåll för granskning |
+
+Katalogens läsoperationer är `get_team_overview` (`teams.overview` och
+`team.view`) och `get_capability_signals` (`signals.read`, `team.view` och
+`invitation.manage`). Utan lagval visas läsoperationer som kan användas för
+minst ett behörigt lag. Med `teamId` gäller sökningen det lagets rättigheter.
+Ett äldre lagbundet samtycke söks och används bara inom det godkända laget.
+Läsanrop kräver alltid ett explicit lag-id. Varje begäran verifierar token och
+den lagrade samtyckesbindningen. Upptäckt och läsning använder den inloggades
+Supabase-session och aktuella behörigheter. Ett sparat söksvar ger ingen åtkomst.
+
+`stage_tool` erbjuder `preview_create_club` efter uttryckligt samtycke till
+`clubs.setup.preview` och aktuell systemadminroll. Verktyget validerar samma
+indata, läser disciplinen och kontrollerar adressen på samma sätt som
+direktverktyget. Svaret gäller vid lästillfället. Ingen reservation, köpost,
+inbjudan eller notis skapas.
+
+Anropsvägen bestäms per operation. Vanlig intern närvaro för en uttryckligen
+vald aktivitet kan i en framtida version sparas direkt på användarens
+uttryckliga begäran, med aktuell närvarobehörighet och dubblettskydd.
+Bulkändringar och extern inlämning till RF eller kommun är separata
+operationer. Närvaroskrivning ingår inte i katalogen ovan.
+
+#### Gräns för ett framtida godkännande av klubbstart
+
+Den här katalogen exponerar varken commit eller approve. Ett separat framtida
+godkännandesteg behöver visa den normaliserade förhandsvisningen för en
+behörig person och kräva ett uttryckligt beslut. Servern behöver binda ett
+ogenomskinligt engångs-id till aktör, OAuth-klient och grant, operation,
+målresurs, normaliserat innehåll (inklusive vald första administratör),
+innehållsversion och sista giltighetstid. Ett ja i samtalet räcker inte.
+Vid godkännande måste servern verifiera samma aktör, aktivt samtycke,
+aktuell ändringsbehörighet, oförändrat underlag och giltighetstid.
+Ändrade uppgifter kräver ny förhandsvisning och nytt beslut. Spara beslut,
+domänändring och idempotenskvitto atomärt under samma nyckel. Upprepade
+eller samtidiga godkännanden för samma beslut och innehåll ska returnera
+samma sparade resultat, med endast en domänändring. En återanvänd
+nyckel med annat innehåll ska avvisas. Kraven för första och sista
+klubbadministratör beskrivs även under klubbstart nedan.
+
 <details>
 <summary>Arkiv för äldre Next-versioner med Supabase som OAuth-utfärdare</summary>
 

@@ -394,6 +394,27 @@ med aktivitets-ID, önskat antal, antal ja och nivå. Tidigare samtycken behåll
 sina ursprungliga behörigheter även när klienten förnyar sin token.
 Det lokala webbläsarprovet för verktyget körs med `FORENA_SMOKE_TARGET=next node tools/mcp-issuer/preview-smoke.mjs --signals`.
 
+### Verifiera katalogen i befintliga Förena 2 efter driftsättning
+
+1. Öppna den befintliga anslutningen **Förena 2** och uppdatera dess
+   verktygsdefinitioner en gång. Kontrollera att `search_tools`, `call_tool`
+   och `stage_tool` visas tillsammans med de tidigare direktverktygen.
+2. Använd ett syntetiskt lag och ett konto med `teams.overview`. Be Förena 2
+   söka efter `get_team_overview` med `search_tools` för lagets id. Be den sedan
+   följa träffens `callable_via` (`call_tool`) med samma namn och lag-id.
+   Jämför svaret med direktverktyget. Ett konto med endast äldre medlemssamtycke
+   får en tom sökträff. Godkänn önskat lässcope i det befintliga OAuth-flödet
+   för att använda motsvarande operation.
+3. Sök efter `preview_create_club` med ett vanligt testkonto. Sökningen ska vara
+   tom. Med en testsystemadministratör som uttryckligen godkänt
+   `clubs.setup.preview`, be om samma sökning och använd `stage_tool` med
+   syntetiskt klubbnamn, ledig slug, sektionsnamn, giltig disciplin och tidszon.
+   Kontrollera de normaliserade uppgifterna. Flödet slutar med förhandsvisningen.
+
+Vid senare serverändringar inom dessa tre verktygs kontrakt hämtas den aktuella
+operationskatalogen genom `search_tools`. Ändrade OAuth-behörigheter kräver
+fortfarande samtycke.
+
 ### Kallelsestatus i Next-installationen
 
 På `/api/mcp` ger `get_team_overview` ett `activityId` för varje visad aktivitet.

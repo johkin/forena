@@ -5,7 +5,7 @@ import { memberCanRead, canManageInvitations } from './membership.mjs';
 const invitationScopes = [signalScope, summaryScope, inviteesScope];
 
 // Query with the user's RLS session. Different teams may qualify for different scopes.
-export async function grantableScopes(client, userId, requested) {
+export async function grantableScopes(client, userId, requested, teamId) {
   const remaining = new Set(requested);
   const adminScopes = requested.filter(item => clubScopes.includes(item));
   const allowed = new Set();
@@ -19,6 +19,7 @@ export async function grantableScopes(client, userId, requested) {
   let after;
   while (remaining.size) {
     let query = client.from('teams').select('id').order('id').limit(25);
+    if (teamId) query = query.eq('id', teamId);
     if (after) query = query.gt('id', after);
     const { data } = await query.throwOnError();
     for (const { id } of data) {

@@ -8,6 +8,7 @@ import { memberCanRead } from './membership.mjs';
 import { registerCapabilitySignals } from './capability-signals.mjs';
 import { registerActivityRsvp } from './activity-rsvp.mjs';
 import { registerTeamOverview } from './team-overview.mjs';
+import { registerOperationCatalog } from './operation-catalog.mjs';
 import { registerClubSetup } from './club-setup.mjs';
 import { registerTeamList } from './team-list.mjs';
 
@@ -44,10 +45,16 @@ export async function serveResource(request, { origin, keys, bindings, userClien
     return { isError: true, content: [{ type: 'text', text: 'Godkänn behörigheten i Förena.' }],
       _meta: { 'mcp/www_authenticate': [`Bearer error="insufficient_scope", scope="${required}", resource_metadata="${metadata}"`] } };
   }
-  await registerClubSetup(server, client, binding);
-  registerCapabilitySignals(server, client, binding, missingPermission);
+  const preview = await registerClubSetup(server, client, binding);
+  const signals = registerCapabilitySignals(server, client, binding, missingPermission);
   registerActivityRsvp(server, client, binding, missingPermission);
-  registerTeamOverview(server, client, binding, missingPermission);
+  const overview = registerTeamOverview(server, client, binding, missingPermission);
+  const catalog = [
+    { ...overview, callable_via: 'call_tool' },
+    { ...signals, callable_via: 'call_tool' },
+  ];
+  if (preview) catalog.push({ ...preview, callable_via: 'stage_tool' });
+  registerOperationCatalog(server, client, binding, catalog);
   registerTeamList(server, client, binding, missingPermission);
   server.registerTool('get_team_member_names', {
     description: teamId ? 'Hämta medlemmarnas visningsnamn i det godkända laget ' + teamId : 'Hämta medlemmarnas visningsnamn i ett godkänt lag',
