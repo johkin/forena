@@ -35,16 +35,18 @@ async function fixture(scope, teamId = null) {
             return Response.json(allowed.has(target_team_id));
           }
           case '/rest/v1/teams':
+            reads.push(url.pathname);
             if (url.searchParams.get('select') === 'id') {
               return Response.json([...view].filter(item => !id || item === id).map(item => ({ id: item })));
             }
-            reads.push(id);
             if (url.searchParams.get('select').startsWith('sections!inner')) {
               return Response.json([{ sections: { disciplines: { key: 'test' } } }]);
             }
             return Response.json({ name: id === first ? 'Lag A' : 'Lag B', organizations: null, sections: null });
           case '/rest/v1/activities':
-          case '/rest/v1/capability_signals': return Response.json([]);
+          case '/rest/v1/capability_signals':
+            reads.push(url.pathname);
+            return Response.json([]);
           default: throw new Error('Unexpected request');
         }
       } } }),
@@ -80,18 +82,20 @@ it('discovers and calls only current team operations on the canonical MCP endpoi
   expect(await search({ teamId: second })).toEqual([overview]);
   expect(await read(overview, second)).toEqual(await call(overview, { teamId: second }));
   expect((await read(signals, first)).structuredContent).toEqual({ teamId: first, signals: [] });
-  const count = reads.length;
+  reads.length = 0;
   expect((await read(signals, second)).isError).toBe(true);
+  expect(reads).toEqual([]);
   manage.clear();
   view.delete(second);
   expect(await search({})).toEqual([overview]);
   expect(await search({ teamId: second })).toEqual([]);
+  reads.length = 0;
   expect((await read(signals, first)).isError).toBe(true);
   expect((await read(overview, second)).isError).toBe(true);
   state.userId = 'other';
   expect((await call('search_tools', {})).isError).toBe(true);
   expect((await read(overview, first)).isError).toBe(true);
-  expect(reads).toHaveLength(count);
+  expect(reads).toEqual([]);
   state.binding.scope = 'teams.overview';
   expect(await read(overview, first)).toBe(401);
   state.binding = undefined;

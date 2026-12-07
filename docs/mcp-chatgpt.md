@@ -399,7 +399,8 @@ Det lokala webbläsarprovet för verktyget körs med `FORENA_SMOKE_TARGET=next n
 1. Öppna den befintliga anslutningen **Förena 2** och uppdatera dess
    verktygsdefinitioner en gång. Kontrollera att `search_tools`, `call_tool`
    och `stage_tool` visas tillsammans med de tidigare direktverktygen.
-2. Använd ett syntetiskt lag och ett konto med `teams.overview`. Be Förena 2
+2. Använd ett syntetiskt lag där testkontot har `team.view` och har godkänt
+   `teams.overview` i anslutningen. Be Förena 2
    söka efter `get_team_overview` med `search_tools` för lagets id. Be den sedan
    följa träffens `callable_via` (`call_tool`) med samma namn och lag-id.
    Jämför svaret med direktverktyget. Ett konto med endast äldre medlemssamtycke

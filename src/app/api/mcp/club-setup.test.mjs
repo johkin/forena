@@ -117,12 +117,15 @@ it('stages only the consented preview and hides its name and schema after loss o
   scope = 'clubs.setup.preview';
   isAdmin = true;
   const search = () => call('search_tools', {});
-  const [target] = (await search()).result.structuredContent.tools;
-  expect(target).toMatchObject({ name, callable_via: 'stage_tool', inputSchema: { required: expect.arrayContaining(Object.keys(args)), additionalProperties: false } });
+  const targets = (await search()).result.structuredContent.tools;
+  expect(targets).toEqual([expect.objectContaining({ name, callable_via: 'stage_tool',
+    inputSchema: expect.objectContaining({ required: expect.arrayContaining(Object.keys(args)), additionalProperties: false }) })]);
   requests.length = 0;
   expect((await call('call_tool', { name, arguments: args })).result.isError).toBe(true);
   expect(requests).toEqual([['GET', '/auth/v1/user'], ['POST', '/rest/v1/rpc/has_platform_role']]);
   const direct = (await call(name, args)).result;
+  expect(direct.structuredContent).toEqual({ club: status.club, firstSection: status.firstSection,
+    discipline: { key: 'fotboll', name: 'Fotboll' }, timeZone: args.timeZone });
   requests.length = 0;
   for (let attempt = 0; attempt < 2; attempt++) expect((await stage()).result).toEqual(direct);
   const previewReads = [['GET', '/auth/v1/user'], ['POST', '/rest/v1/rpc/has_platform_role'],
