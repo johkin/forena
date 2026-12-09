@@ -78,8 +78,8 @@ it('discovers and calls only current team operations on the canonical MCP endpoi
   const found = (await call('search_tools', { query: 'TRUPP', teamId: first })).structuredContent.tools;
   expect(found).toEqual([{ name: signals, callable_via: 'call_tool', description: expect.any(String),
     inputSchema: expect.objectContaining({ required: ['teamId'], additionalProperties: false }) }]);
-  expect(await search({})).toEqual([overview, signals]);
-  expect(await search({ teamId: second })).toEqual([overview]);
+  expect(await search({})).toEqual([overview, signals, 'get_workflow_skill']);
+  expect(await search({ teamId: second })).toEqual([overview, 'get_workflow_skill']);
   expect(await read(overview, second)).toEqual(await call(overview, { teamId: second }));
   expect((await read(signals, first)).structuredContent).toEqual({ teamId: first, signals: [] });
   reads.length = 0;
@@ -87,8 +87,8 @@ it('discovers and calls only current team operations on the canonical MCP endpoi
   expect(reads).toEqual([]);
   manage.clear();
   view.delete(second);
-  expect(await search({})).toEqual([overview]);
-  expect(await search({ teamId: second })).toEqual([]);
+  expect(await search({})).toEqual([overview, 'get_workflow_skill']);
+  expect(await search({ teamId: second })).toEqual(['get_workflow_skill']);
   reads.length = 0;
   expect((await read(signals, first)).isError).toBe(true);
   expect((await read(overview, second)).isError).toBe(true);
@@ -105,7 +105,7 @@ it('discovers and calls only current team operations on the canonical MCP endpoi
 it('pins legacy discovery and reads even when both teams currently qualify', async () => {
   const { search, read, manage } = await fixture('teams.overview signals.read', first);
   manage.add(second);
-  expect(await search({})).toEqual([overview, signals]);
+  expect(await search({})).toEqual([overview, signals, 'get_workflow_skill']);
   expect(await search({ teamId: second })).toEqual([]);
   for (const target of [overview, signals]) {
     expect((await read(target, first)).structuredContent).toBeDefined();
@@ -115,7 +115,7 @@ it('pins legacy discovery and reads even when both teams currently qualify', asy
 
 it('preserves member-only grants and rejects unlisted targets and malformed arguments', async () => {
   const member = await fixture('teams.read', first);
-  expect(await member.search({})).toEqual([]);
+  expect(await member.search({})).toEqual(['get_workflow_skill']);
   expect((await member.read(overview, first)).isError).toBe(true);
   const { call, reads } = await fixture('teams.overview');
   for (const [wrapper, args] of [

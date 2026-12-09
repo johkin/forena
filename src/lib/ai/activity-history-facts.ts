@@ -38,6 +38,6 @@ export function verifiedHistoryAnswer(history: ActivityHistoryResult, question: 
     if (!uniquePeople) answer += " Ingen registrerad närvaro hittades; det bevisar inte att ingen var där.";
     if (history.truncated || !history.records) answer += " Begränsa perioden för en fullständig namnlista.";
   }
-  if (history.unreportedActivityCount) answer += ` ${history.unreportedActivityCount} aktiviteter saknar närvarorapport.`;
+  if (history.unreportedActivityCount) answer += ` ${history.unreportedActivityCount} aktiviteter saknar en fullständig närvarorapport.`;
   return answer;
 }

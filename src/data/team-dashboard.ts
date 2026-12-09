@@ -313,7 +313,7 @@ export async function getTeamDashboard(
     : { data: [] };
   const startedIds = (startedActivityRows.data ?? []).map((item) => item.id);
   const { data: attendanceReportRows } = startedIds.length
-    ? await supabase.from("activity_attendance_reports").select("activity_id").in("activity_id", startedIds)
+    ? await supabase.from("activity_attendance_reports").select("activity_id").eq("needs_review", false).in("activity_id", startedIds)
     : { data: [] };
   const reportedActivityIds = new Set((attendanceReportRows ?? []).map((item) => item.activity_id));
   const missingAttendanceActivities: Activity[] = (startedActivityRows.data ?? []).filter((item) => !reportedActivityIds.has(item.id)).map((item) => ({
