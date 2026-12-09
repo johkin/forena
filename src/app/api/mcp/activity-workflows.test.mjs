@@ -278,9 +278,12 @@ it('reads activities and series, and previews occurrence and following edits/rem
 
 it('uses the packaged attendance call, leaves RSVP private, enforces current scope and team', async () => {
   const { state, call } = await fixture();
-  const roster = (
+  const attendance = (
     await call('call_tool', { name: 'get_activity_attendance', arguments: { teamId, activityId } })
-  ).structuredContent.roster;
+  ).structuredContent;
+  expect(attendance.requestId).toMatch(/^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
+  const selected = { ...save, arguments: { ...save.arguments, requestId: attendance.requestId } };
+  const roster = attendance.roster;
   expect(roster[0].attendance).toBe('unknown');
   expect(roster[0]).not.toHaveProperty('rsvp');
   expect((await call('stage_tool', save)).isError).toBe(true);
@@ -288,7 +291,7 @@ it('uses the packaged attendance call, leaves RSVP private, enforces current sco
     (await call('call_tool', { ...save, arguments: { ...save.arguments, teamId: seriesId } })).isError,
   ).toBe(true);
   expect(state.writes).toHaveLength(0);
-  expect((await call('call_tool', save)).structuredContent.count).toBe(1);
+  expect((await call('call_tool', selected)).structuredContent.count).toBe(1);
   expect(state.writes[0].changes).toEqual(save.arguments.changes);
   state.permitted = false;
   expect((await call('call_tool', save)).isError).toBe(true);

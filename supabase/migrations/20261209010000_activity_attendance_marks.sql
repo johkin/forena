@@ -19,7 +19,7 @@ create policy "read own or delegated attendance" on public.activity_attendance_e
   or exists (select from public.person_guardians g where g.person_id=activity_attendance_exceptions.person_id and g.guardian_user_id=auth.uid())
 );
 
-create function private.activity_attendance_roster(a public.activities)
+create function private.activity_attendance_roster(a public.activities, include_all_invited boolean default false)
 returns table(person_id uuid, display_name text, role text, response text, attendance text)
 language sql stable set search_path='' as $$
   with day as (select (a.starts_at at time zone o.time_zone)::date as date from public.organizations o where o.id=a.organization_id),
@@ -27,7 +27,11 @@ language sql stable set search_path='' as $$
     select m.person_id, min(m.role) as role from public.memberships m, day
     where m.team_id=a.team_id and m.role in ('leader','participant')
       and m.starts_on<=day.date and (m.ends_on is null or m.ends_on>=day.date) group by m.person_id
-  ), invited as (select i.person_id,i.activity_role,i.response from public.invitations i where i.activity_id=a.id),
+  ), invited as (select i.person_id,i.activity_role,i.response from public.invitations i where i.activity_id=a.id and (
+    include_all_invited or public.has_team_permission(a.team_id,'invitation.manage')
+    or exists(select from public.people own where own.id=i.person_id and own.user_id=auth.uid())
+    or exists(select from public.person_guardians g where g.person_id=i.person_id and g.guardian_user_id=auth.uid())
+  )),
   report as (select r.id,r.partial from public.activity_attendance_reports r where r.activity_id=a.id)
   select p.id,p.display_name,coalesce(i.activity_role,m.role,'participant'),i.response,
     case when present.person_id is not null then 'present'
@@ -39,7 +43,7 @@ language sql stable set search_path='' as $$
   left join public.activity_attendance_records present on present.report_id=r.id and present.person_id=p.id
   left join public.activity_attendance_exceptions mark on mark.report_id=r.id and mark.person_id=p.id;
 $$;
-revoke all on function private.activity_attendance_roster(public.activities) from public,anon,authenticated;
+revoke all on function private.activity_attendance_roster(public.activities,boolean) from public,anon,authenticated;
 
 create function private.activity_attendance_roster_version(a public.activities)
 returns text language sql stable set search_path='' as $$
@@ -73,14 +77,18 @@ create table private.attendance_save_receipts (
   actor uuid not null references auth.users(id) on delete cascade,
   request_id uuid not null,
   changes jsonb not null,
+  expires_at timestamptz not null,
   primary key (activity_id, actor, request_id)
 );
+create index attendance_receipt_expiry on private.attendance_save_receipts(expires_at);
 revoke all on private.attendance_save_receipts from public,anon,authenticated;
+select cron.schedule('forena-attendance-receipt-expiry','*/10 * * * *',
+  $cron$delete from private.attendance_save_receipts where expires_at<=now()$cron$);
 
 create function public.save_activity_attendance_marks(target_team_id uuid,target_activity_id uuid,
   request_id uuid, changes jsonb)
 returns jsonb language plpgsql security definer set search_path='' as $$
-declare a public.activities; report public.activity_attendance_reports; previous jsonb; current_actor uuid:=auth.uid(); item jsonb;
+declare a public.activities; report public.activity_attendance_reports; previous jsonb; current_actor uuid:=auth.uid(); item jsonb; issued_at timestamptz;
 begin
   if current_actor is null or not coalesce(public.has_team_permission(target_team_id,'attendance.manage'),false)
     then raise exception 'Åtkomst saknas' using errcode='42501'; end if;
@@ -90,12 +98,18 @@ begin
   if a.starts_at>now() or a.status='cancelled' then raise exception 'Aktiviteten är inte öppen för närvaro'; end if;
   if request_id is null or changes is null or jsonb_typeof(changes)<>'array' or jsonb_array_length(changes) not between 1 and 25
     then raise exception 'Ogiltigt personurval'; end if;
+  issued_at:=to_timestamp((('x'||left(replace(request_id::text,'-',''),12))::bit(48)::bigint)/1000.0);
+  if substr(request_id::text,15,1)<>'7' or issued_at<=clock_timestamp()-interval '24 hours' or issued_at>clock_timestamp()+interval '5 minutes'
+    then raise exception 'Läs om närvarolistan för ett nytt begärans-ID' using errcode='22023'; end if;
+  delete from private.attendance_save_receipts where activity_id=a.id and actor=current_actor and expires_at<=clock_timestamp();
   select r.changes into previous from private.attendance_save_receipts r where r.activity_id=a.id and r.actor=current_actor
     and r.request_id=save_activity_attendance_marks.request_id;
   if found then
     if previous<>changes then raise exception 'Begäran har ändrats'; end if;
     return jsonb_build_object('activityId',a.id,'count',jsonb_array_length(changes),'alreadySaved',true);
   end if;
+  if (select count(*) from private.attendance_save_receipts r where r.activity_id=a.id and r.actor=current_actor)>=256
+    then raise exception 'För många närvarosparningar för denna aktivitet' using errcode='54000'; end if;
   if (select count(distinct (c->>'personId')::uuid) from jsonb_array_elements(changes) c)<>jsonb_array_length(changes)
     or exists(select from jsonb_array_elements(changes) c
       left join private.activity_attendance_roster(a) roster on roster.person_id=(c->>'personId')::uuid
@@ -126,7 +140,7 @@ begin
   update public.activity_attendance_reports
     set needs_review=report.partial or exists(select from private.activity_attendance_roster(a) where attendance='unknown')
     where id=report.id;
-  insert into private.attendance_save_receipts values(a.id,current_actor,request_id,changes);
+  insert into private.attendance_save_receipts values(a.id,current_actor,request_id,changes,issued_at+interval '24 hours');
   return jsonb_build_object('activityId',a.id,'count',jsonb_array_length(changes),'alreadySaved',false);
 end $$;
 revoke all on function public.save_activity_attendance_marks(uuid,uuid,uuid,jsonb) from public,anon;
@@ -148,6 +162,10 @@ begin
   select * into r from public.activity_attendance_reports where activity_id=a.id;
   if (check_version or r.needs_review) and expected_reported_at is distinct from r.reported_at
     then raise exception 'Rapporten har ändrats' using errcode='40001'; end if;
+  -- A whole-report save must not assess an invitation-only guest hidden from the leader.
+  if exists (select person_id from private.activity_attendance_roster(a,true)
+             except select person_id from private.activity_attendance_roster(a))
+    then raise exception 'Hela deltagarlistan är inte tillgänglig' using errcode='42501'; end if;
   if expected_roster_version is not null and expected_roster_version <> private.activity_attendance_roster_version(a)
     then raise exception 'Deltagarlistan har ändrats' using errcode='40001'; end if;
   if person_ids is null or exists (select unnest(person_ids) except select person_id from private.activity_attendance_roster(a))

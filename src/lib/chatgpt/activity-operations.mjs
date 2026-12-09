@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { loadActivityConfiguration } from '../activity-configuration';
 import { previewSingleActivity, previewWeeklySeries } from '../activity-series';
@@ -25,6 +26,12 @@ const schedule = {
 const extent = z
   .enum(['occurrence', 'following'])
   .describe('Ett tillfälle eller detta och följande redigerbara tillfällen i serien.');
+// UUIDv7 stores Unix milliseconds in the first 48 bits. An expired receipt
+// cannot become a new write, even after the database prunes its row.
+function attendanceRequestId() {
+  const timestamp = Date.now().toString(16).padStart(12, '0');
+  return timestamp.slice(0, 8) + '-' + timestamp.slice(8) + '-7' + randomUUID().slice(15);
+}
 const attendance = z.enum(['unknown', 'present', 'absent']);
 const schemas = {
   list_activities: z.strictObject({
@@ -66,7 +73,7 @@ const schemas = {
   get_activity_attendance: z.strictObject({ ...activity, offset: z.int().min(0).max(1000000).default(0) }),
   save_activity_attendance: z.strictObject({
     ...activity,
-    requestId: z.guid(),
+    requestId: z.uuidv7().describe('Använd requestId från den aktuella närvarolistan.'),
     changes: z
       .array(
         z.strictObject({
@@ -346,6 +353,7 @@ const operations = [
       // Named RSVP information has its own OAuth grant. The existing RSVP tool serves it.
       return {
         ...data,
+        requestId: attendanceRequestId(),
         roster: data.roster.map(({ personId, displayName, role, attendance }) => ({
           personId,
           displayName,

@@ -20,6 +20,10 @@ insert into public.memberships(organization_id,person_id,team_id,role,starts_on,
  (pg_temp.id(3),pg_temp.id(11),pg_temp.id(5),'leader',current_date-20,null),
  (pg_temp.id(3),pg_temp.id(13),pg_temp.id(5),'participant',current_date,null);
 insert into public.invitations(organization_id,activity_id,person_id,response,responded_at) values(pg_temp.id(3),pg_temp.id(8),pg_temp.id(12),'accepted',now());
+create function pg_temp.request_id(n integer) returns uuid language sql stable as $$
+ select (left(stamp,8)||'-'||right(stamp,4)||'-7000-8000-'||lpad(n::text,12,'0'))::uuid
+ from (select lpad(to_hex(floor(extract(epoch from now())*1000)::bigint),12,'0') stamp) t
+$$;
 create function pg_temp.claim(n integer) returns text language sql as $$
   select set_config('request.jwt.claims',jsonb_build_object('sub',pg_temp.id(n),'role','authenticated')::text,true)
 $$;
@@ -36,28 +40,42 @@ $$;
 set local role authenticated;
 select pg_temp.claim(2);
 select throws_ok($$select pg_temp.roster()$$,'42501',null,'Unrelated actor cannot read attendance');
+reset role;
+insert into public.organization_members(organization_id,user_id,role) values(pg_temp.id(3),pg_temp.id(2),'member');
+insert into public.team_access_assignments(organization_id,team_id,person_id,access_profile_id)
+ select pg_temp.id(3),pg_temp.id(5),p.id,profile.id from public.people p join public.team_access_profiles profile
+ on profile.organization_id=p.organization_id and profile.key='attendance_manager'
+ where p.organization_id=pg_temp.id(3) and p.user_id=pg_temp.id(2);
+insert into public.invitations(organization_id,activity_id,person_id,response,responded_at)
+ values(pg_temp.id(3),pg_temp.id(8),pg_temp.id(10),'accepted',now());
+set local role authenticated;
+select pg_temp.claim(2);
+select is(jsonb_array_length(pg_temp.roster()),2,'Attendance manager can see members without revealing other invitation-only guests');
+select is(pg_temp.roster()->0->>'rsvp',null::text,'Attendance-only manager cannot see another member’s RSVP');
+select throws_ok($$select public.replace_activity_attendance(pg_temp.id(5),pg_temp.id(8),'{}')$$,'42501',null,'A whole-report save cannot overwrite hidden guests');
 select pg_temp.claim(1);
+select throws_ok($$select public.save_activity_attendance_marks(pg_temp.id(5),pg_temp.id(8),'01111111-0000-7000-8000-000000000098',pg_temp.ch(10,'unknown','present'))$$,'22023',null,'Expired requests cannot be replayed after receipt deletion');
 select throws_ok($$select public.read_activity_attendance(pg_temp.id(6),pg_temp.id(8))$$,'42501',null,'Foreign activity rejected even if both teams are eligible');
 select is(jsonb_array_length(pg_temp.roster()),3,'Historical memberships and invited guests, excluding a later joiner');
 select is(pg_temp.roster()->2->>'attendance','unknown','Accepted RSVP starts with unknown presence');
-select lives_ok($$select public.save_activity_attendance_marks(pg_temp.id(5),pg_temp.id(8),pg_temp.id(30),pg_temp.ch(12,'unknown','absent'))$$,'Record actual absence separately');
+select lives_ok($$select public.save_activity_attendance_marks(pg_temp.id(5),pg_temp.id(8),pg_temp.request_id(30),pg_temp.ch(12,'unknown','absent'))$$,'Record actual absence separately');
 select is(public.read_activity_history(pg_temp.id(5),current_date-3,current_date,'session')->>'unreportedActivityCount','1','History flags a partial report');
 select is(public.read_activity_history(pg_temp.id(5),current_date-3,current_date,'session')->'activities'->0->>'attendanceReported','false','History preserves the incomplete-data warning');
 select throws_ok($$select public.replace_activity_attendance(pg_temp.id(5),pg_temp.id(8),'{}',(public.read_activity_attendance(pg_temp.id(5),pg_temp.id(8))->>'reportedAt')::timestamptz,true,'outdated')$$,'40001',null,'Changed roster blocks the web save');
 select is(pg_temp.roster()->2->>'rsvp','accepted','RSVP remains unchanged');
 select is(pg_temp.roster()->0->>'attendance','unknown','Omitted person remains unknown');
 select is(pg_temp.roster()->2->>'attendance','absent','Explicit absence reported');
-select lives_ok($$select public.save_activity_attendance_marks(pg_temp.id(5),pg_temp.id(8),pg_temp.id(31),pg_temp.ch(12,'absent','present'))$$,'Correct the report');
-select is(public.save_activity_attendance_marks(pg_temp.id(5),pg_temp.id(8),pg_temp.id(30),pg_temp.ch(12,'unknown','absent'))->>'alreadySaved','true','Retry returns receipt after a later correction');
+select lives_ok($$select public.save_activity_attendance_marks(pg_temp.id(5),pg_temp.id(8),pg_temp.request_id(31),pg_temp.ch(12,'absent','present'))$$,'Correct the report');
+select is(public.save_activity_attendance_marks(pg_temp.id(5),pg_temp.id(8),pg_temp.request_id(30),pg_temp.ch(12,'unknown','absent'))->>'alreadySaved','true','Retry returns receipt after a later correction');
 select is(pg_temp.roster()->2->>'attendance','present','Retry preserves the later correction');
-select throws_ok($$select public.save_activity_attendance_marks(pg_temp.id(5),pg_temp.id(8),pg_temp.id(32),
+select throws_ok($$select public.save_activity_attendance_marks(pg_temp.id(5),pg_temp.id(8),pg_temp.request_id(32),
  pg_temp.ch(10,'unknown','present')||pg_temp.ch(13,'unknown','present'))$$,'40001',null,'Ineligible person rejects the whole save');
 select is(pg_temp.roster()->0->>'attendance','unknown','No partial changes on error');
 select throws_ok($$select public.replace_activity_attendance(pg_temp.id(5),pg_temp.id(8),'{}',null,true)$$,'40001',null,'Stale whole-report web save rejected');
 select lives_ok($$select public.replace_activity_attendance(pg_temp.id(5),pg_temp.id(8),array[pg_temp.id(10)],
  (public.read_activity_attendance(pg_temp.id(5),pg_temp.id(8))->>'reportedAt')::timestamptz,true)$$,'Full web report after re-reading');
 select is(pg_temp.roster()->2->>'attendance','absent','Legacy complete-report semantics retained');
-select lives_ok($$select public.save_activity_attendance_marks(pg_temp.id(5),pg_temp.id(8),pg_temp.id(33),pg_temp.ch(12,'absent','unknown'))$$,'Explicitly withdraw an assessment');
+select lives_ok($$select public.save_activity_attendance_marks(pg_temp.id(5),pg_temp.id(8),pg_temp.request_id(33),pg_temp.ch(12,'absent','unknown'))$$,'Explicitly withdraw an assessment');
 select is(pg_temp.roster()->2->>'attendance','unknown','Reversal keeps a genuinely unknown status');
 select is((select item->>'attendance' from jsonb_array_elements(public.read_activity_history(pg_temp.id(5),current_date-3,current_date,'session')->'records') item
  where item->>'personId'=pg_temp.id(12)::text),'unreported','Historical RSVP does not turn an unknown mark into absence');
@@ -132,5 +150,12 @@ select pg_temp.approve(42,current_setting('test.plan')::jsonb);
 select public.mcp_oauth_store(repeat('a',64),'destroy','Grant','test-grant');
 set local role authenticated;
 select throws_ok($$select public.apply_activity_review(repeat('a',64),pg_temp.id(42))$$,'42501',null,'Revocation stops a pending approved request');
+reset role;
+insert into private.attendance_save_receipts(activity_id,actor,request_id,changes,expires_at)
+ select pg_temp.id(8),pg_temp.id(1),pg_temp.request_id(n),'[]'::jsonb,now()+interval '24 hours' from generate_series(1000,1255) n;
+set local role authenticated;
+select throws_ok($$select public.save_activity_attendance_marks(pg_temp.id(5),pg_temp.id(8),pg_temp.request_id(34),pg_temp.ch(12,'unknown','present'))$$,
+ '54000',null,'Ordinary writes respect the bounded per-actor/activity receipt budget');
+select is(public.save_activity_attendance_marks(pg_temp.id(5),pg_temp.id(8),pg_temp.request_id(30),pg_temp.ch(12,'unknown','absent'))->>'alreadySaved','true','An existing receipt remains usable at the budget');
 select * from finish();
 rollback;
