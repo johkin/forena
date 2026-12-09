@@ -8,6 +8,7 @@ import type { components } from "../../backend/contract/generated";
 
 export type AttendanceRow = components["schemas"]["AttendancePerson"];
 export type AttendanceSnapshot = components["schemas"]["AttendanceSnapshot"];
+type EditorSnapshot = AttendanceSnapshot & { partial?: boolean; rosterVersion?: string };
 type Row = AttendanceRow;
 export type AttendanceDraft = { revision: number; personIds: string[]; rosterIds: string[]; confirmEmpty: boolean };
 type Props = { activityId: string; onClose: () => void; onSaved?: () => void;
@@ -30,10 +31,10 @@ export function AttendanceModal({ activityId, onClose, onSaved, request = defaul
 
   const [quickGroups, setQuickGroups] = useState<{id:string;label:string;personIds:string[]}[]>([]);
 
-  const [snapshot, setSnapshot] = useState<(AttendanceSnapshot & { partial?: boolean }) | null>(null);
+  const [snapshot, setSnapshot] = useState<EditorSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [conflict, setConflict] = useState(false);
-  const [latest, setLatest] = useState<AttendanceSnapshot | null>(null);
+  const [latest, setLatest] = useState<EditorSnapshot | null>(null);
   const [confirmEmpty, setConfirmEmpty] = useState(false);
   const [candidateSearch, setCandidateSearch] = useState("");
   const [retry, setRetry] = useState(0);
@@ -81,7 +82,7 @@ export function AttendanceModal({ activityId, onClose, onSaved, request = defaul
       const body = await response.json();
       if (!response.ok) throw new Error(body.error || "Närvaron kunde inte hämtas");
       return body;
-    }).then((body: AttendanceSnapshot & { groupsError?: string; partial?: boolean }) => {
+    }).then((body: EditorSnapshot & { groupsError?: string }) => {
       if (controller.signal.aborted) return;
       setRows(body.roster ?? []);
       setQuickGroups(body.groups ?? []);
@@ -112,11 +113,20 @@ export function AttendanceModal({ activityId, onClose, onSaved, request = defaul
   function reconcile() {
     if (!latest) return;
     // Keep the local draft, including explicit additions, while showing the latest server selection.
-    const merged = new Map(rows.map(row => [row.personId, row]));
+    const merged = new Map((versioned ? rows : []).map(row => [row.personId, row]));
     latest.roster.forEach(row => merged.set(row.personId, row));
     setRows([...merged.values()]);
     setSnapshot(latest);
-    setSelected(current => new Set([...current].filter(id => merged.has(id))));
+    setSelected(current => {
+      if (versioned) return new Set([...current].filter(id => merged.has(id)));
+      const selections = new Set(latest.roster.filter(row => row.present).map(row => row.personId));
+      for (const row of rows) {
+        if (!merged.has(row.personId) || current.has(row.personId) === Boolean(row.present)) continue;
+        if (current.has(row.personId)) selections.add(row.personId);
+        else selections.delete(row.personId);
+      }
+      return selections;
+    });
     setQuickGroups(latest.groups);
     setReportedAt(latest.reportedAt);
     setConflict(false);
@@ -137,7 +147,8 @@ export function AttendanceModal({ activityId, onClose, onSaved, request = defaul
   const visibleRows = (filter === "present" ? present : filter === "absent" ? absent : rows)
     .filter(row => row.displayName.toLocaleLowerCase("sv-SE").includes(search.trim().toLocaleLowerCase("sv-SE")))
     .map(row => ({ id: row.personId, name: row.displayName, role: row.role,
-      detail: row.response === "accepted" ? "Anmäld" : row.response === "declined" ? "Tackat nej" : row.response === "pending" ? "Ej svarat" : "Ej kallad" }));
+      detail: [snapshot?.partial ? (row.present === null ? "Okänd närvaro" : row.present ? "Närvarande" : "Frånvarande") : null,
+        row.response === "accepted" ? "Anmäld" : row.response === "declined" ? "Tackat nej" : row.response === "pending" ? "Ej svarat" : "Ej kallad"].filter(Boolean).join(" · ") }));
 
   /** Persist the full selection, including people hidden by active filters. */
   async function save(emptyConfirmed = false) {
@@ -150,10 +161,10 @@ export function AttendanceModal({ activityId, onClose, onSaved, request = defaul
     setSaving(true); setError("");
     try {
       const response = await request(`/api/activities/${activityId}/attendance`, {
-        method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ personIds: [...selected], ...(versioned ? { revision: snapshot?.revision, rosterIds: rows.map(row => row.personId), confirmEmpty: emptyConfirmed } : { reportedAt }) }),
+        method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ personIds: [...selected], ...(versioned ? { revision: snapshot?.revision, rosterIds: rows.map(row => row.personId), confirmEmpty: emptyConfirmed } : { reportedAt, rosterVersion: snapshot?.rosterVersion }) }),
       });
       if (!response.ok) {
-        if (versioned && response.status === 409) setConflict(true);
+        if (response.status === 409) setConflict(true);
         const body = await response.json();
         throw new Error(body.error || "Närvaron kunde inte sparas");
       }

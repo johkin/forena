@@ -24,6 +24,8 @@ def main():
     if options.app_id and not re.fullmatch(r"plugin_asdk_app_[0-9a-f]+", options.app_id):
         parser.error("Expected the registered plugin_asdk_app_ technical ID")
     options.output.mkdir(parents=True, exist_ok=True)
+    if not options.app_id and (options.output / "forena.zip").exists():
+        parser.error("This directory contains an app-bound bundle. Choose another output directory for standalone skills.")
     combined = {}
     for source in sorted((ROOT / "skills").glob("*/SKILL.md")):
         name = source.parent.name

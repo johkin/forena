@@ -294,7 +294,7 @@ export interface Database {
       edit_team_activity: { Args: { target_team_id: string; target_activity_id: string; changes: Json }; Returns: Json };
       create_team_activities: { Args: { target_team_id: string; activity_type: string; fields: Json; occurrences: Json; recurrence?: Json }; Returns: Json };
       read_activity_attendance: { Args: { target_team_id: string; target_activity_id: string; page_offset?: number }; Returns: Json };
-      replace_activity_attendance: { Args: { target_team_id: string; target_activity_id: string; person_ids: string[]; expected_reported_at?: string; check_version?: boolean }; Returns: Json };
+      replace_activity_attendance: { Args: { target_team_id: string; target_activity_id: string; person_ids: string[]; expected_reported_at?: string; check_version?: boolean; expected_roster_version?: string }; Returns: Json };
       save_activity_attendance_marks: { Args: { target_team_id: string; target_activity_id: string; request_id: string; changes: Json }; Returns: Json };
       apply_activity_review: { Args: { namespace: string; review_id: string }; Returns: Json };
       activity_review_receipt: { Args: { namespace: string; review_id: string }; Returns: Json };

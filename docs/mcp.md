@@ -141,7 +141,7 @@ faktiskt kallade, inklusive gäster. Utelämnade personer behåller sin status.
 via RSVP-verktyget med separat samtycke. MCP sparar 1–25 uttryckligt angivna
 markeringar för en startad, ej inställd aktivitet med kontroll av föregående
 status och återförsök med samma `requestId`. Webbens genomgång av hela listan
-använder ett separat atomärt helrapportssparande. Extern inlämning till RF
+kontrollerar både rapportens tidpunkt och aktuell deltagarlista före atomärt helrapportssparande. Kalender och historik visar att en delrapport återstår att granska. Extern inlämning till RF
 eller kommun ingår inte.
 
 Se [paketering och verifiering i ChatGPT](mcp-chatgpt.md#aktiviteter-närvaro-och-skills).

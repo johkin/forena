@@ -456,7 +456,7 @@ för båda distributionssätten. Bygg från reporoten med Python 3.9 eller senar
   Förena via OAuth. [OpenAI om uppladdning och delning](https://help.openai.com/en/articles/20001066-skills-in-chatgpt)
 - **Skills tillsammans med befintlig app.** Hämta det tekniska ID:t för rätt
   registrerade Förena-anslutning från pluginens detaljsida. Kör
-  `python3 tools/forena-skills/package.py /tmp/forena-skills --app-id "$FORENA_PLUGIN_ID"`.
+  `python3 tools/forena-skills/package.py /tmp/forena-app-skillpaket --app-id "$FORENA_PLUGIN_ID"`.
   Öppna `forena.zip` och kontrollera att `.app.json` pekar på den registrerade
   appen och att båda skillfilerna finns under `skills/`. Använd paketet som
   uppdatering för den befintliga pluginens distribution. I en lokal testkälla

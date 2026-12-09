@@ -41,6 +41,9 @@ select throws_ok($$select public.read_activity_attendance(pg_temp.id(6),pg_temp.
 select is(jsonb_array_length(pg_temp.roster()),3,'Historical memberships and invited guests, excluding a later joiner');
 select is(pg_temp.roster()->2->>'attendance','unknown','Accepted RSVP starts with unknown presence');
 select lives_ok($$select public.save_activity_attendance_marks(pg_temp.id(5),pg_temp.id(8),pg_temp.id(30),pg_temp.ch(12,'unknown','absent'))$$,'Record actual absence separately');
+select is(public.read_activity_history(pg_temp.id(5),current_date-3,current_date,'session')->>'unreportedActivityCount','1','History flags a partial report');
+select is(public.read_activity_history(pg_temp.id(5),current_date-3,current_date,'session')->'activities'->0->>'attendanceReported','false','History preserves the incomplete-data warning');
+select throws_ok($$select public.replace_activity_attendance(pg_temp.id(5),pg_temp.id(8),'{}',(public.read_activity_attendance(pg_temp.id(5),pg_temp.id(8))->>'reportedAt')::timestamptz,true,'outdated')$$,'40001',null,'Changed roster blocks the web save');
 select is(pg_temp.roster()->2->>'rsvp','accepted','RSVP remains unchanged');
 select is(pg_temp.roster()->0->>'attendance','unknown','Omitted person remains unknown');
 select is(pg_temp.roster()->2->>'attendance','absent','Explicit absence reported');
@@ -56,6 +59,8 @@ select lives_ok($$select public.replace_activity_attendance(pg_temp.id(5),pg_tem
 select is(pg_temp.roster()->2->>'attendance','absent','Legacy complete-report semantics retained');
 select lives_ok($$select public.save_activity_attendance_marks(pg_temp.id(5),pg_temp.id(8),pg_temp.id(33),pg_temp.ch(12,'absent','unknown'))$$,'Explicitly withdraw an assessment');
 select is(pg_temp.roster()->2->>'attendance','unknown','Reversal keeps a genuinely unknown status');
+select is((select item->>'attendance' from jsonb_array_elements(public.read_activity_history(pg_temp.id(5),current_date-3,current_date,'session')->'records') item
+ where item->>'personId'=pg_temp.id(12)::text),'unreported','Historical RSVP does not turn an unknown mark into absence');
 select is(public.read_activity_attendance(pg_temp.id(5),pg_temp.id(8))->>'partial','true','Withdrawing an assessment reopens a full report');
 select lives_ok($$select public.create_team_activities(pg_temp.id(5),pg_temp.id(7),'{"title":"Webbaktivitet"}',
  '[{"startsAt":"2030-03-10T17:00Z","endsAt":"2030-03-10T18:00Z"}]')$$,'Ordinary editor creates a single uninvited activity with its own role');

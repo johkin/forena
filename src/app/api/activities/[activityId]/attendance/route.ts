@@ -24,7 +24,7 @@ export async function GET(_request: Request, { params }: Props) {
   const { supabase, activity } = context;
 
   const pageSchema = z.object({
-    partial: z.boolean(), reportedAt: z.string().nullable(), nextOffset: z.number().nullable(),
+    partial: z.boolean(), rosterVersion: z.string(), reportedAt: z.string().nullable(), nextOffset: z.number().nullable(),
     roster: z.array(z.object({ personId: z.string(), displayName: z.string(), role: z.string(),
       rsvp: z.string().nullable(), attendance: z.enum(["present", "absent", "unknown"]) })),
   });
@@ -32,14 +32,16 @@ export async function GET(_request: Request, { params }: Props) {
   let offset: number | null = 0;
   let reportedAt: string | null = null;
   let partial = false;
+  let rosterVersion: string | undefined;
   do {
     const result = await supabase.rpc("read_activity_attendance", {
       target_team_id: activity.team_id, target_activity_id: activity.id, page_offset: offset,
     });
     const page = pageSchema.safeParse(result.data);
-    if (result.error || !page.success || (offset > 0 && reportedAt !== page.data.reportedAt)) {
+    if (result.error || !page.success || (offset > 0 && (reportedAt !== page.data.reportedAt || rosterVersion !== page.data.rosterVersion))) {
       return NextResponse.json({ error: "Närvarolistan kunde inte läsas. Försök igen." }, { status: 409 });
     }
+    rosterVersion = page.data.rosterVersion;
     reportedAt = page.data.reportedAt;
     partial = page.data.partial;
     roster.push(...page.data.roster.map(row => ({ personId: row.personId, displayName: row.displayName,
@@ -52,7 +54,7 @@ export async function GET(_request: Request, { params }: Props) {
   return NextResponse.json({
     groupsError: groupResult.error ? "Undergrupperna kunde inte hämtas. Du kan fortfarande välja personer och roller." : null,
     groups: groupResult.groups.map(group => ({ id: group.id, label: group.name, personIds: group.personIds.filter(id => personIds.has(id)) })),
-    started: new Date(activity.starts_at).getTime() <= Date.now(), reportedAt, partial,
+    started: new Date(activity.starts_at).getTime() <= Date.now(), reportedAt, partial, rosterVersion,
     roster: roster.sort((a, b) => a.displayName.localeCompare(b.displayName, "sv")),
   });
 }
@@ -61,11 +63,12 @@ export async function PUT(request: Request, { params }: Props) {
   const { activityId } = await params;
   const context = await managedActivity(activityId);
   if ("error" in context) return context.error;
-  const body = z.object({ personIds: z.array(z.guid()), reportedAt: z.iso.datetime({ offset: true }).nullable().optional() })
+  const body = z.object({ personIds: z.array(z.guid()), rosterVersion: z.string().regex(/^[a-f0-9]{32}$/).optional(), reportedAt: z.iso.datetime({ offset: true }).nullable().optional() })
     .safeParse(await request.json().catch(() => null));
   if (!body.success) return NextResponse.json({ error: "Ogiltigt personurval" }, { status: 400 });
   const { data, error } = await context.supabase.rpc("replace_activity_attendance", {
     target_team_id: context.activity.team_id, target_activity_id: activityId, person_ids: [...new Set(body.data.personIds)],
+    expected_roster_version: body.data.rosterVersion,
     expected_reported_at: body.data.reportedAt ?? undefined, check_version: body.data.reportedAt !== undefined,
   });
   if (error) return NextResponse.json({ error: "Närvaron kunde inte sparas. Läs in listan igen." },
