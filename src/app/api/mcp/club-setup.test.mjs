@@ -9,6 +9,7 @@ const origin = 'https://example.invalid';
 let privateKey;
 let scope;
 let isAdmin;
+const requests = [];
 const status = { club: { name: 'Testklubb', slug: 'testklubb' }, firstSection: { name: 'Testsektion', slug: 'testsektion' },
   hasAdmin: false, invitationPending: true };
 beforeAll(async () => {
@@ -21,6 +22,7 @@ beforeAll(async () => {
       fetch: async (input, init) => {
         const url = new URL(input);
         expect(new Headers(init.headers).get('authorization')).toBe('Bearer session');
+        requests.push([init.method, url.pathname]);
         switch (url.pathname) {
           case '/rest/v1/teams': return Response.json([]);
           case '/auth/v1/user': return Response.json({ id: 'user' });
@@ -104,5 +106,40 @@ it.each(['identity', 'role'])('isolates a rejected club %s lookup on the MCP end
     }
   } finally {
     factory.mockRestore();
+  }
+});
+
+it('stages only the consented preview and hides its name and schema after loss of access', async () => {
+  const name = 'preview_create_club';
+  const args = { organizationName: ' Testklubb ', organizationSlug: 'testklubb', sectionName: 'Testsektion',
+    discipline: 'fotboll', timeZone: 'Europe/Stockholm' };
+  const stage = () => call('stage_tool', { name, arguments: args });
+  scope = 'clubs.setup.preview';
+  isAdmin = true;
+  const search = () => call('search_tools', {});
+  const targets = (await search()).result.structuredContent.tools;
+  expect(targets).toEqual([expect.objectContaining({ name, callable_via: 'stage_tool',
+    inputSchema: expect.objectContaining({ required: expect.arrayContaining(Object.keys(args)), additionalProperties: false }) })]);
+  requests.length = 0;
+  expect((await call('call_tool', { name, arguments: args })).result.isError).toBe(true);
+  expect(requests).toEqual([['GET', '/auth/v1/user'], ['POST', '/rest/v1/rpc/has_platform_role']]);
+  const direct = (await call(name, args)).result;
+  expect(direct.structuredContent).toEqual({ club: status.club, firstSection: status.firstSection,
+    discipline: { key: 'fotboll', name: 'Fotboll' }, timeZone: args.timeZone });
+  requests.length = 0;
+  for (let attempt = 0; attempt < 2; attempt++) expect((await stage()).result).toEqual(direct);
+  const previewReads = [['GET', '/auth/v1/user'], ['POST', '/rest/v1/rpc/has_platform_role'],
+    ['GET', '/rest/v1/disciplines'], ['POST', '/rest/v1/rpc/club_slug_available']];
+  expect(requests).toEqual([...previewReads, ...previewReads]);
+  for (const [admin, grant] of [[false, 'clubs.setup.preview'], [true, 'clubs.setup.status']]) {
+    isAdmin = admin;
+    scope = grant;
+    const found = await search();
+    expect(found.result.structuredContent.tools).toEqual([]);
+    expect(JSON.stringify(await request('tools/list'))).not.toContain(name);
+    expect(JSON.stringify(found)).not.toContain('organizationSlug');
+    const denied = await stage();
+    expect(denied.result.isError).toBe(true);
+    expect(denied).toEqual(await call('stage_tool', { name: 'unknown', arguments: args }));
   }
 });

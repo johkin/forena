@@ -144,7 +144,17 @@ for (const [index, scenario] of scenarios.entries()) {
       await client.connect(new StreamableHTTPClientTransport(new URL(resource), { requestInit: { headers: { Authorization: 'Bearer ' + access_token } } }));
       const { tools } = await client.listTools();
       if (integrated) {
-        assert.deepEqual(tools.map(tool => tool.name).sort(), ['get_activity_rsvp_summary', 'get_capability_signals', 'get_team_member_names', 'get_team_overview', 'list_my_teams']);
+        assert.deepEqual(tools.map(tool => tool.name).sort(), ['call_tool', 'get_activity_rsvp_summary', 'get_capability_signals', 'get_team_member_names', 'get_team_overview', 'list_my_teams', 'search_tools', 'stage_tool']);
+        const catalog = await client.callTool({ name: 'search_tools', arguments: { teamId } });
+        const targets = catalog.structuredContent.tools;
+        assert.deepEqual(targets.map(target => target.name).sort(), [
+          ...(signals ? ['get_capability_signals'] : []), ...(overview ? ['get_team_overview'] : []),
+        ]);
+        for (const target of targets) {
+          assert.equal(target.callable_via, 'call_tool');
+          const read = await client.callTool({ name: target.callable_via, arguments: { name: target.name, arguments: { teamId } } });
+          assert.ok(read.structuredContent);
+        }
         for (const [name, permission] of [['get_team_overview', 'teams.overview'], ['get_capability_signals', 'signals.read'], ['list_my_teams', 'teams.list'], ['get_team_member_names', 'teams.read']]) {
           assert.deepEqual(tools.find(tool => tool.name === name)._meta.securitySchemes, [{ type: 'oauth2', scopes: [permission] }]);
           if (!approvedScope.split(' ').includes(permission)) {

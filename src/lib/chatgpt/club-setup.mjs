@@ -1,3 +1,4 @@
+import { registerCatalogTarget } from './operation-catalog.mjs';
 import { hasCurrentSystemAdminRole } from './club-permissions.mjs';
 import { z } from 'zod';
 import { clubAddressSchema, clubSetupSchema, clubSlug } from '../club-administration';
@@ -30,32 +31,33 @@ export async function registerClubSetup(server, client, binding) {
   }
   if (!await hasCurrentSystemAdminRole(client, binding.userId)) return;
 
-  function register(name, scope, description, inputSchema, handler) {
-    if (!binding.scopes.includes(scope)) return;
-    server.registerTool(name, { description, inputSchema,
-      annotations: { readOnlyHint: true, openWorldHint: false },
-      _meta: { securitySchemes: [{ type: 'oauth2', scopes: [scope] }] },
-    }, handler);
-  }
-
-  register('get_club_setup_status', statusScope, 'Visa klubbens startstatus via dess publika slug.',
-    z.strictObject({ slug: clubAddressSchema }), async ({ slug }) => {
+  const annotations = { readOnlyHint: true, openWorldHint: false };
+  if (binding.scopes.includes(statusScope)) {
+    server.registerTool('get_club_setup_status', {
+      description: 'Visa klubbens startstatus via dess publika slug.',
+      inputSchema: z.strictObject({ slug: clubAddressSchema }), annotations,
+      _meta: { securitySchemes: [{ type: 'oauth2', scopes: [statusScope] }] },
+    }, async ({ slug }) => {
       const { data, error } = await client.rpc('club_setup_status', { requested_slug: slug });
       const status = statusSchema.safeParse(data);
       if (error || !status.success) return failure('Klubbstatus kunde inte hämtas.');
       return result(status.data);
     });
+  }
 
-  register('preview_create_club', previewScope, 'Förhandsvisa klubbstart med disciplinens publika nyckel. Inget sparas eller skickas.',
-    previewInput, async (input) => {
-      const discipline = await client.from('disciplines').select('id,key,name').eq('key', input.discipline).maybeSingle();
-      if (discipline.error || !discipline.data) return failure('Disciplinen kunde inte hämtas.');
-      const parsed = clubSetupSchema.safeParse({ ...input, sectionSlug: clubSlug(input.sectionName), disciplineId: discipline.data.id });
-      if (!parsed.success) return failure('Kontrollera uppgifterna för klubb och sektion.');
-      const { organizationName, organizationSlug, sectionName, sectionSlug, timeZone } = parsed.data;
-      const available = await client.rpc('club_slug_available', { requested_slug: organizationSlug });
-      if (available.error || available.data !== true) return failure('Klubbadressen kunde inte bekräftas som ledig.');
-      return result({ club: { name: organizationName, slug: organizationSlug }, firstSection: { name: sectionName, slug: sectionSlug },
-        discipline: { key: discipline.data.key, name: discipline.data.name }, timeZone });
-    });
+  if (!binding.scopes.includes(previewScope)) return;
+  return registerCatalogTarget(server, 'preview_create_club', previewScope, {
+    description: 'Förhandsvisa klubbstart med disciplinens publika nyckel. Inget sparas eller skickas.',
+    inputSchema: previewInput, annotations,
+  }, async input => {
+    const discipline = await client.from('disciplines').select('id,key,name').eq('key', input.discipline).maybeSingle();
+    if (discipline.error || !discipline.data) return failure('Disciplinen kunde inte hämtas.');
+    const parsed = clubSetupSchema.safeParse({ ...input, sectionSlug: clubSlug(input.sectionName), disciplineId: discipline.data.id });
+    if (!parsed.success) return failure('Kontrollera uppgifterna för klubb och sektion.');
+    const { organizationName, organizationSlug, sectionName, sectionSlug, timeZone } = parsed.data;
+    const available = await client.rpc('club_slug_available', { requested_slug: organizationSlug });
+    if (available.error || available.data !== true) return failure('Klubbadressen kunde inte bekräftas som ledig.');
+    return result({ club: { name: organizationName, slug: organizationSlug }, firstSection: { name: sectionName, slug: sectionSlug },
+      discipline: { key: discipline.data.key, name: discipline.data.name }, timeZone });
+  });
 }

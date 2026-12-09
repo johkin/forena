@@ -1,3 +1,4 @@
+import { registerCatalogTarget } from './operation-catalog.mjs';
 import { z } from 'zod';
 import { overviewScope } from '../../../tools/mcp-issuer/scopes.mjs';
 
@@ -5,11 +6,11 @@ const management = ['activity.manage', 'invitation.manage', 'roster.manage'];
 const labels = { session: 'Träning', competition: 'Tävling/match', work: 'Arbetspass', meeting: 'Möte', education: 'Utbildning' };
 
 export function registerTeamOverview(server, client, binding, missingPermission) {
-  server.registerTool('get_team_overview', {
+  return registerCatalogTarget(server, 'get_team_overview', overviewScope, {
     description: 'Visa valt lags översikt, tre kommande aktiviteter och dina aktuella hanteringsrättigheter.',
     inputSchema: z.strictObject({ teamId: z.guid() }),
     annotations: { readOnlyHint: true, openWorldHint: false },
-    _meta: { securitySchemes: [{ type: 'oauth2', scopes: [overviewScope] }], ui: { visibility: ['model', 'app'] } },
+    _meta: { ui: { visibility: ['model', 'app'] } },
   }, async ({ teamId }) => {
     const challenge = missingPermission(overviewScope);
     if (challenge) return challenge;
