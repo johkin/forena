@@ -1,27 +1,28 @@
 # MCP-koppling
 
 - Status: Redo
-- Senast uppdaterad: 2026-11-16
+- Senast uppdaterad: 2026-12-09
 - Berörda dokument: [MCP](../mcp.md), [arkitektur](../architecture.md),
   [säkerhetsarkitektur](../security-architecture.md),
   [autentisering](../migration/authentication.md),
   [AI-assistenten](ai-assistent.md), [Mitt konto](mitt-konto.md),
   [Discipliner](discipliner.md)
-- Implementation och verifiering: Kravintervju genomförd och specen godkänd. Ingen implementation
-  beställd i denna intervju. Nuläget nedan är läst i kod och dokumentation,
-  inte verifierat genom körning.
+- Den godkända kravintervjun skedde i november. Decemberbeställningen för
+  [Next-katalogen](#next-katalogens-utökade-beställning-2026-12-09) utökade
+  lagkalendern med bland annat seriehantering och intern närvaro.
 
 ## Problem och mål
 
 Medlemmar och föräldrar ska kunna använda ChatGPT för att få hjälp med egen
 och familjens planering. Ledare ska kunna läsa lagets aktiviteter och
-kallelseläge. Kopplingen ska ge läsåtkomst och en avgränsad skrivpilot för
-att skapa en aktivitet. Bekräftelse ska i första hand ske direkt i MCP-klienten,
-med bekräftelse i Förena som reserv när klientstödet saknas.
+kallelseläge. Novemberpiloten avsåg läsåtkomst och skapande av en enstaka
+aktivitet, med direkt bekräftelse i klienten om stödet kunde verifieras.
+Next-katalogen använder granskning och uttryckligt godkännande i Förena
+för att skapa, redigera och ta bort aktiviteter.
 
 ## Omfattning
 
-### Ingår
+### Ingår i novemberpiloten
 
 - Kravintervju och löpande dokumentation av beslut om MCP-kopplingen.
 - ChatGPT som första stödda klient.
@@ -34,12 +35,21 @@ med bekräftelse i Förena som reserv när klientstödet saknas.
 - Deklarativa åtkomstkrav på verktygsmetoder, användarberoende verktygslistning
   och verktygsbidrag från discipliner och capabilities enligt K-017–K-024.
 
-### Ingår inte
+### Utanför novemberpiloten
 
-- Implementation ingår inte i den aktuella beställningen.
+- Novemberintervjun avsåg kravarbete.
 - Skapa aktivitetsserier, redigera eller ta bort aktiviteter genom MCP-piloten.
 - Historik, kontaktuppgifter, privata svarskommentarer och assistentminnen.
 - Stöd för andra externa AI-klienter än ChatGPT som leveranskrav.
+
+### Next-katalogens omfattning från december
+
+Lagkalendern omfattar enskilda aktiviteter och begränsade veckoserier.
+Vid redigering och borttagning väljer användaren ett tillfälle eller det valda
+tillfället och resten av serien. Ett uttryckligt startdatum i lagkalendern kan
+användas för att hitta ett tidigare tillfälle, exempelvis för närvarorättning.
+Familjens planering enligt K-001 gäller fortsatt kommande aktiviteter och
+egna eller barns kallelsesvar.
 
 ## Användare, roller och flöden
 
@@ -49,7 +59,7 @@ Varje läsning och skrivning ska följa aktuell verksamhetsbehörighet. Den befi
 webbassistenten från extern MCP och anger att
 verksamhetslogik ska kunna återanvändas av andra kanaler.
 
-### Befintligt underlag
+### Underlag vid novemberintervjun
 
 - Kotlin har `/api/mcp` med `list_my_activities`: högst 50 kommande
   aktiviteter från den personliga översikten. Svaret innehåller aktivitetens
@@ -94,7 +104,7 @@ Källor: [MCP-konfiguration](../../backend/src/main/kotlin/se/forena/api/mcp/Mcp
 - K-007: Servern ska kontrollera aktuell behörighet igen vid genomförandet.
   Nekad eller avbruten bekräftelse och timeout ska inte skapa någon aktivitet.
 - K-008: Bekräftelsen ska avse exakt granskat förslag och rätt användare.
-  Samma bekräftade förslag får skapa högst en aktivitet även vid återförsök.
+  Ett bekräftat förslag får genomföras högst en gång även vid återförsök.
 - K-009: Anslutning ska ske genom OAuth-inloggning och samtycke i Förena,
   utan att användaren manuellt kopierar token. Mitt konto ska visa användarens
   anslutningar och erbjuda återkallning. Återkallning ska stoppa nya anrop
@@ -105,22 +115,25 @@ Källor: [MCP-konfiguration](../../backend/src/main/kotlin/se/forena/api/mcp/Mcp
 - K-011: Skrivpiloten ska hantera lag, aktivitetstyp, titel, datum, start/slut,
   plats och valfri beskrivning. Befintliga aktivitetsregler och föreningens
   tidszon ska återanvändas. Oklara uppgifter ska klarläggas före bekräftelsen.
-  Samtliga uppgifter som ska sparas ska framgå av granskningen. Serier,
-  redigering och borttagning ingår inte i skrivpiloten.
+  Samtliga uppgifter som ska sparas ska framgå av granskningen. I Next omfattar
+  granskningen även berörda datum vid serieskapande, redigering och borttagning.
 
 
 - K-012: Utan angivet datumintervall ska läsning omfatta pågående och kommande
   aktiviteter under 30 lokala kalenderdagar, från början av dagens datum till
   början av datumet 30 dagar senare i respektive förenings tidszon. Avslutade
-  aktiviteter ska inte ingå. Annat framtida datumintervall ska kunna anges.
+  aktiviteter ska inte ingå i förvalet. Annat framtida datumintervall ska kunna
+  anges. I Next får `list_activities` även söka bakåt i ett angivet lag med
+  uttryckligt `from`, OAuth-scope `activities.read` och aktuell `team.view`.
   Resultat ska pagineras med högst 50 aktiviteter per sida och tydlig
   fortsättningsmarkör; inga ytterligare träffar får döljas som ett komplett svar.
 - K-013: Ett obekräftat aktivitetsförslag ska gälla i 30 minuter från skapandet.
   Vid utgången giltighet får det inte genomföras. Ändrade uppgifter ska ge ett
   nytt förslag som måste granskas och bekräftas på nytt; tidigare bekräftelse
   får inte användas för de ändrade uppgifterna.
-- K-014: Historik, kontaktuppgifter, privata svarskommentarer och assistentminnen
-  ska inte exponeras genom MCP-kopplingen. Namn på dem som tackat ja får endast
+- K-014: Familjens läsåtkomst omfattar inte historik. Tidigare tillfällen i
+  Next-lagkalendern följer K-012. Kontaktuppgifter, privata svarskommentarer och
+  assistentminnen ska inte exponeras. Namn på dem som tackat ja får endast
   lämnas till behörig ledare enligt K-002, inte genom familjens läsåtkomst.
 - K-015: Ett lyckat uppslag utan träffar ska skiljas från ett tekniskt fel.
   Partiella resultat ska markeras som ofullständiga. Efter ett osäkert
@@ -252,7 +265,7 @@ allt via MCP; K-014 och den uttryckliga exponeringen enligt K-017 gäller som m�
   bekräftelsen löper ut, ska ingen aktivitet skapas. Detsamma gäller om
   användaren förlorat sin behörighet innan genomförandet.
 - AK-007 (K-008): Givet ett bekräftat förslag, när genomförandet upprepas
-  eller görs parallellt, ska högst en aktivitet skapas. En annan användare
+  eller görs parallellt, ska ändringen genomföras högst en gång. En annan användare
   ska inte kunna använda bekräftelsen för att genomföra förslaget.
 
 - AK-008 (K-009): När användaren ansluter ChatGPT ska inloggning och samtycke
@@ -267,12 +280,15 @@ allt via MCP; K-014 och den uttryckliga exponeringen enligt K-017 gäller som m�
 - AK-011 (K-011): Givet oklart lag, aktivitetstyp eller tidsangivelse, när
   ett förslag förbereds, ska oklarheten klarläggas före bekräftelsen.
   Förslaget ska visa aktivitetens uppgifter och föreningens tidszon.
-- AK-012 (K-011): När klienten försöker skapa en serie, redigera eller ta
-  bort en aktivitet genom piloten, ska ingen sådan ändring genomföras.
+- AK-012 (K-011): Novemberpiloten avsåg endast skapande av en enstaka aktivitet.
+  I Next ska en behörig användare kunna granska och godkänna en avgränsad
+  veckoserie, redigering eller borttagning. Förhandsvisningen ska visa vilka
+  tillfällen som berörs och lämna kalendern oförändrad fram till godkännandet.
 
 - AK-013 (K-012): Utan datumintervall ska svaret följa det definierade
   30-dagarsintervallet i föreningens tidszon och inte innehålla avslutade
-  aktiviteter. Ett uttryckligt annat framtida intervall ska användas i stället.
+  aktiviteter. Ett angivet framtida intervall ska användas. Ett uttryckligt
+  tidigare `from` i Next-lagkalendern ska kunna ge avslutade tillfällen enligt K-012.
 - AK-014 (K-012): Vid 51 tillgängliga aktiviteter ska första sidan innehålla
   högst 50 och en fortsättningsmarkör; nästa sida ska ge den återstående
   aktiviteten utan bortfall i en oförändrad datamängd.
@@ -280,8 +296,8 @@ allt via MCP; K-014 och den uttryckliga exponeringen enligt K-017 gäller som m�
   genomfört förslag vara utgånget. Ändras exempelvis tid eller lag ska gamla
   förslaget inte kunna användas för att genomföra det nya innehållet.
 - AK-016 (K-014): Vid läsning ska inga kontaktuppgifter, privata kommentarer
-  eller minnen returneras. Historiska aktiviteter ska inte returneras genom
-  ett historiskt intervall. Familjeåtkomst ska inte ge andra deltagares namn
+  eller minnen returneras. Ett tidigare datumintervall ska inte ge familjen
+  tillgång till aktivitetshistorik. Familjeåtkomst ska inte ge andra deltagares namn
   eller svar; behörig ledaråtkomst får ge uppgifterna enligt K-002.
 - AK-017 (K-015): Ett datakällefel ska ge fel, inte ett tomt lyckat resultat.
   Om bara en del av uppgifterna kan hämtas ska ofullständigheten framgå.
@@ -429,7 +445,7 @@ godkänns separat enligt K-021.
 
 Användaren beställde full aktivitets-CRUD, inklusive begränsade veckoserier,
 intern närvaroläsning och rättning samt skills tillgängliga via samma MCP-server i en gemensam PR.
-Det utökar enkelaktivitetsavgränsningen i K-011 och AK-011 för Next. Lagets
+Det utökar skrivpiloten enligt K-011 och AK-012 för Next. Lagets
 kalender kan sökas bakåt med uttryckligt datum för efterregistrering. För
 närvaro får bara uttryckligt bedömda personer ändras. Äldre hela rapporter
 behåller sin betydelse.
