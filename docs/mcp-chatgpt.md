@@ -445,29 +445,28 @@ och godkänn dem i Förena. Om den tidigare DCR-registreringen saknar dem behöv
 klienten registrera de önskade scopen och begära nytt samtycke. En förnyad
 token behåller sitt tidigare val.
 
-Instruktionerna för [aktiviteter](../tools/forena-skills/skills/forena-aktiviteter/SKILL.md)
-och [närvaro](../tools/forena-skills/skills/forena-narvaro/SKILL.md) är källan
-för båda distributionssätten. Bygg från reporoten med Python 3.9 eller senare.
+Förena serverar två arbetsinstruktioner genom den anslutna MCP-servern.
+Du kan till exempel be ChatGPT att hämta Förenas skill för närvaro.
+Via `search_tools` med `{"query":"skill"}` hittar klienten
+`get_workflow_skill`. Anropa den via `call_tool`:
 
-- **Fristående skills.** Kör `python3 tools/forena-skills/package.py /tmp/forena-skills`.
-  Varje skill får en egen ZIP. I ChatGPT väljer en behörig person **Plugins →
-  Skills → Add → Upload from your computer**, granskar den importerade skillen
-  och väljer **Share** med avsedd arbetsyta. Användaren behöver även ansluta
-  Förena via OAuth. [OpenAI om uppladdning och delning](https://help.openai.com/en/articles/20001066-skills-in-chatgpt)
-- **Skills tillsammans med befintlig app.** Hämta det tekniska ID:t för rätt
-  registrerade Förena-anslutning från pluginens detaljsida. Kör
-  `python3 tools/forena-skills/package.py /tmp/forena-app-skillpaket --app-id "$FORENA_PLUGIN_ID"`.
-  Öppna `forena.zip` och kontrollera att `.app.json` pekar på den registrerade
-  appen och att båda skillfilerna finns under `skills/`. Använd paketet som
-  uppdatering för den befintliga pluginens distribution. I en lokal testkälla
-  packas ZIP-filen upp under en pluginmapp och registreras i testkatalogens
-  marketplace. Den installerade testpluginen använder samma anslutning.
-  Arbetsytans ägare hanterar distribution och åtkomst.
-  [OpenAI om paketering, registrerade appar och test](https://developers.openai.com/plugins/build/plugins)
-- **Verifiera i målmiljön.** I en ny chatt med syntetiska lag, prova en vecka
-  på vardera sidan av ett sommartidsbyte, öppna förhandsvisningen, avbryt och
-  jämför kalendern. Godkänn ett nytt förslag i Förena, öppna länken igen och
-  kontrollera samma kvitto och antal aktiviteter. Rapportera en enda deltagares
-  närvaro och rätta den. Kontrollera att en annan deltagares status och båda
-  kallelsesvaren består. Återkalla grant och prova en väntande länk.
-  Lokal paketering eller en godkänd PR publicerar inget i ChatGPT.
+```json
+{"name":"get_workflow_skill","arguments":{"skill":"forena-narvaro"}}
+```
+
+Använd `forena-aktiviteter` för kalendern. Båda anropen hämtar läsbar Markdown.
+Aktivitets- och närvarooperationerna kontrollerar sina egna samtycken och roller.
+
+Efter OAuth kan en klient med MCP-revision 2026-07-28 upptäcka
+`io.modelcontextprotocol/skills` i `server/discover`, lista med `skills/list`,
+hämta manifest med `skills/get` och läsa den returnerade URI:n med
+`resources/read`. `resources/list` och `resources/read` fungerar även för den
+äldre transporten. Varje manifest anger byteantal och SHA-256 för den
+versionshanterade `SKILL.md` som Förena skickar. Källorna följer med i
+Next-bygget av `/api/mcp`.
+
+MCP:s klientmatris anger partiellt stöd i ChatGPT. Värdklienten bestämmer hur
+en läst skill får aktiveras. Protokolltesterna verifierar hämtning från Förena.
+Aktivering i den avsedda ChatGPT-arbetsytan återstår att verifiera efter driftsättning.
+[Officiell MCP Skills-specifikation](https://modelcontextprotocol.io/extensions/skills/overview)
+och [klientmatris](https://modelcontextprotocol.io/extensions/client-matrix)

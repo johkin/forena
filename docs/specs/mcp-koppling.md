@@ -428,7 +428,7 @@ godkänns separat enligt K-021.
 ### Next-katalogens utökade beställning 2026-12-09
 
 Användaren beställde full aktivitets-CRUD, inklusive begränsade veckoserier,
-intern närvaroläsning och rättning samt publicerbara skills i en gemensam PR.
+intern närvaroläsning och rättning samt skills tillgängliga via samma MCP-server i en gemensam PR.
 Det utökar enkelaktivitetsavgränsningen i K-011 och AK-011 för Next. Lagets
 kalender kan sökas bakåt med uttryckligt datum för efterregistrering. För
 närvaro får bara uttryckligt bedömda personer ändras. Äldre hela rapporter
@@ -437,5 +437,5 @@ behåller sin betydelse.
 K-004–K-008, K-011, K-013 och återförsök i K-015 täcks av katalogens förslag,
 granskning i Förena och databaskvitto. Se [HTTP-tester](../../src/app/api/mcp/activity-workflows.test.mjs)
 och [databastester](../../supabase/tests/activity_mcp_test.sql). K-012 har
-paginerad lagkalender. K-016, offentlig klientverifiering och installation av
-skills i avsedd arbetsyta återstår tills en separat testinstallation godkänts.
+paginerad lagkalender. K-016, offentlig klientverifiering och verifiering av värdklientens
+aktivering av skills i avsedd arbetsyta återstår tills en separat testinstallation godkänts.

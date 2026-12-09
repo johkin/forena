@@ -53,7 +53,7 @@ revoke all on function private.activity_attendance_roster_version(public.activit
 
 create function public.read_activity_attendance(target_team_id uuid,target_activity_id uuid,page_offset integer default 0)
 returns jsonb language plpgsql stable security definer set search_path='' as $$
-declare a public.activities; rows jsonb;
+declare a public.activities; rows jsonb; report public.activity_attendance_reports;
 begin
   select * into a from public.activities where id=target_activity_id and team_id=target_team_id;
   if a.id is null or auth.uid() is null or not coalesce(public.has_team_permission(a.team_id,'attendance.manage'),false)
@@ -63,10 +63,11 @@ begin
     select person_id as "personId",display_name as "displayName",role,attendance,response as rsvp
     from private.activity_attendance_roster(a) order by person_id offset page_offset limit 51
   ) page;
+  select * into report from public.activity_attendance_reports where activity_id=a.id;
   return jsonb_build_object('activityId',a.id,'teamId',a.team_id,'started',a.starts_at<=now(),
     'cancelled',a.status='cancelled','rosterVersion',private.activity_attendance_roster_version(a),
-    'reportedAt',(select reported_at from public.activity_attendance_reports where activity_id=a.id),
-    'partial',coalesce((select needs_review from public.activity_attendance_reports where activity_id=a.id),false),'roster',rows - 50,
+    'reportedAt',report.reported_at,'partial',coalesce(report.partial,false),
+    'needsReview',coalesce(report.needs_review,false),'roster',rows - 50,
     'nextOffset',case when jsonb_array_length(rows)>50 then page_offset+50 end);
 end $$;
 revoke all on function public.read_activity_attendance(uuid,uuid,integer) from public,anon;
@@ -138,7 +139,7 @@ begin
   end loop;
   -- A withdrawn assessment also reopens a previously completed report.
   update public.activity_attendance_reports
-    set needs_review=report.partial or exists(select from private.activity_attendance_roster(a) where attendance='unknown')
+    set needs_review=report.partial or exists(select from private.activity_attendance_roster(a,true) where attendance='unknown')
     where id=report.id;
   insert into private.attendance_save_receipts values(a.id,current_actor,request_id,changes,issued_at+interval '24 hours');
   return jsonb_build_object('activityId',a.id,'count',jsonb_array_length(changes),'alreadySaved',false);

@@ -8,7 +8,7 @@ import type { components } from "../../backend/contract/generated";
 
 export type AttendanceRow = components["schemas"]["AttendancePerson"];
 export type AttendanceSnapshot = components["schemas"]["AttendanceSnapshot"];
-type EditorSnapshot = AttendanceSnapshot & { partial?: boolean; rosterVersion?: string };
+type EditorSnapshot = AttendanceSnapshot & { partial?: boolean; needsReview?: boolean; rosterVersion?: string };
 type Row = AttendanceRow;
 export type AttendanceDraft = { revision: number; personIds: string[]; rosterIds: string[]; confirmEmpty: boolean };
 type Props = { activityId: string; onClose: () => void; onSaved?: () => void;
@@ -97,6 +97,7 @@ export function AttendanceModal({ activityId, onClose, onSaved, request = defaul
   }, [activityId, request, retry]);
 
   const readOnly = versioned && snapshot !== null && !snapshot.writable;
+  const requiresReview = snapshot?.partial || snapshot?.needsReview;
   const disabled = saving || loading || readOnly;
 
   async function loadLatest() {
@@ -147,7 +148,7 @@ export function AttendanceModal({ activityId, onClose, onSaved, request = defaul
   const visibleRows = (filter === "present" ? present : filter === "absent" ? absent : rows)
     .filter(row => row.displayName.toLocaleLowerCase("sv-SE").includes(search.trim().toLocaleLowerCase("sv-SE")))
     .map(row => ({ id: row.personId, name: row.displayName, role: row.role,
-      detail: [snapshot?.partial ? (row.present === null ? "Okänd närvaro" : row.present ? "Närvarande" : "Frånvarande") : null,
+      detail: [requiresReview ? (row.present === null ? "Okänd närvaro" : row.present ? "Närvarande" : "Frånvarande") : null,
         row.response === "accepted" ? "Anmäld" : row.response === "declined" ? "Tackat nej" : row.response === "pending" ? "Ej svarat" : "Ej kallad"].filter(Boolean).join(" · ") }));
 
   /** Persist the full selection, including people hidden by active filters. */
@@ -183,7 +184,7 @@ export function AttendanceModal({ activityId, onClose, onSaved, request = defaul
       {versioned && readOnly && snapshot?.status !== "cancelled" ? <p role="status">Närvaro kan rapporteras från aktivitetens starttid.</p> : null}
       {loading ? <p role="status">Laddar närvaron…</p> : null}
       {onPrepared ? <p>Närvaroutkastet sparas tillsammans med matchuppföljningen i nästa steg.</p> : null}
-      <p className="overview-empty">{snapshot?.partial ? "Närvaron är delvis registrerad. Gå igenom hela listan innan du sparar. Då blir alla omarkerade frånvarande." : reportedAt ? (readOnly ? "Närvaron är rapporterad och visas i läsläge." : "Närvaron är redan rapporterad. Du kan justera den nedan.") : "Närvaron är okänd tills rapporten sparas. Markera närvarande personer. Spara bekräftar att hela listan är genomgången; övriga registreras som frånvarande."}</p>
+      <p className="overview-empty">{requiresReview ? <>{snapshot?.partial ? "Närvaron är delvis registrerad." : "Den tidigare helrapporten behöver granskas igen."} Gå igenom hela listan innan du sparar. Då blir alla omarkerade frånvarande.</> : reportedAt ? (readOnly ? "Närvaron är rapporterad och visas i läsläge." : "Närvaron är redan rapporterad. Du kan justera den nedan.") : "Närvaron är okänd tills rapporten sparas. Markera närvarande personer. Spara bekräftar att hela listan är genomgången; övriga registreras som frånvarande."}</p>
       {error ? <div className="auth-error" role="alert">{error}</div> : null}
       {!loading && !snapshot ? <button type="button" className="secondary" onClick={() => { setLoading(true); setRetry(value => value + 1); }}>Försök igen</button> : null}
       {conflict ? <div role="alert"><p>Rapporten kunde inte sparas. Dina val finns kvar.</p><button type="button" className="secondary" disabled={disabled} onClick={loadLatest}>Läs in senaste rapporten för avstämning</button></div> : null}
@@ -192,7 +193,7 @@ export function AttendanceModal({ activityId, onClose, onSaved, request = defaul
         <ul>{latest.roster.map(row => <li key={row.personId}>{row.displayName}: {row.present === null ? "Okänd" : row.present ? "Närvarande" : "Frånvarande"}</li>)}</ul>
         <button type="button" className="secondary" onClick={reconcile}>Använd senaste versionen och behåll mina val</button>
       </section> : null}
-      <div className="attendance-summary" aria-label="Närvarosammanfattning"><div><strong>{present.length}</strong><span>Närvarande</span></div><div><strong>{absent.length}</strong><span>{snapshot?.partial ? "Ej markerade" : reportedAt ? "Ej närvarande" : "Ej markerade · okänd närvaro"}</span></div><div><strong>{present.filter(row => row.role === "leader").length}</strong><span>Ledare på plats</span></div></div>
+      <div className="attendance-summary" aria-label="Närvarosammanfattning"><div><strong>{present.length}</strong><span>Närvarande</span></div><div><strong>{absent.length}</strong><span>{requiresReview ? "Ej markerade" : reportedAt ? "Ej närvarande" : "Ej markerade · okänd närvaro"}</span></div><div><strong>{present.filter(row => row.role === "leader").length}</strong><span>Ledare på plats</span></div></div>
       <div className="attendance-actions"><button className="secondary" type="button" onClick={addAccepted} disabled={disabled}>Lägg till alla anmälda ({accepted.length})</button></div>
       <label className="attendance-search">Sök deltagare<input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Sök på namn" /></label>
       <div className="attendance-list-filter segmented-control" role="group" aria-label="Filtrera närvaro">{([{ value: "all", label: "Alla", count: rows.length }, { value: "present", label: "Närvarande", count: present.length }, { value: "absent", label: "Ej närvarande", count: absent.length }] as const).map(item => <button key={item.value} type="button" className={filter === item.value ? "selected" : ""} aria-pressed={filter === item.value} onClick={() => setFilter(item.value)}>{item.label} ({item.count})</button>)}</div>

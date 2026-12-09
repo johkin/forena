@@ -148,12 +148,14 @@ for (const [index, scenario] of scenarios.entries()) {
         const catalog = await client.callTool({ name: 'search_tools', arguments: { teamId } });
         const targets = catalog.structuredContent.tools;
         assert.deepEqual(targets.map(target => target.name).sort(), [
-          ...(signals ? ['get_capability_signals'] : []), ...(overview ? ['get_team_overview'] : []),
+          ...(signals ? ['get_capability_signals'] : []), ...(overview ? ['get_team_overview'] : []), 'get_workflow_skill',
         ]);
         for (const target of targets) {
           assert.equal(target.callable_via, 'call_tool');
-          const read = await client.callTool({ name: target.callable_via, arguments: { name: target.name, arguments: { teamId } } });
-          assert.ok(read.structuredContent);
+          const args = target.name === 'get_workflow_skill' ? { skill: 'forena-aktiviteter' } : { teamId };
+          const read = await client.callTool({ name: target.callable_via, arguments: { name: target.name, arguments: args } });
+          if (target.name === 'get_workflow_skill') assert.match(read.content[0].text, /name: forena-aktiviteter/);
+          else assert.ok(read.structuredContent);
         }
         for (const [name, permission] of [['get_team_overview', 'teams.overview'], ['get_capability_signals', 'signals.read'], ['list_my_teams', 'teams.list'], ['get_team_member_names', 'teams.read']]) {
           assert.deepEqual(tools.find(tool => tool.name === name)._meta.securitySchemes, [{ type: 'oauth2', scopes: [permission] }]);

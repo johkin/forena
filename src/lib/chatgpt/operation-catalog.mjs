@@ -23,10 +23,10 @@ function describe({ name, callable_via, description, inputSchema }) {
   return { name, callable_via, description, inputSchema: z.toJSONSchema(inputSchema, { io: 'input' }) };
 }
 
-export function registerOperationCatalog(server, client, binding, targets) {
-  const allowed = targets.filter(target => binding.scopes.includes(target.scope));
+export function registerOperationCatalog(server, client, binding, targets, guide) {
+  const allowed = [...targets.filter(target => binding.scopes.includes(target.scope)), guide];
   server.registerTool('search_tools', {
-    description: 'Sök tillgängliga operationer med namn eller sökord. Ange teamId för att söka för ett visst lag.',
+    description: 'Sök tillgängliga operationer med namn eller sökord. Ange teamId för ett visst lag. Sök på skill för arbetsinstruktioner.',
     inputSchema: z.strictObject({ query: z.string().trim().max(100).optional(), teamId: z.guid().optional() }),
     annotations, outputSchema: searchOutput,
   }, async ({ query = '', teamId }) => {
@@ -37,8 +37,8 @@ export function registerOperationCatalog(server, client, binding, targets) {
       try {
         const identity = await client.auth.getUser(binding.accessToken);
         if (identity.error || identity.data.user?.id !== binding.userId) return unavailable();
-        const scopes = await grantableScopes(client, binding.userId, matches.map(target => target.scope), teamId ?? binding.teamId);
-        tools = matches.filter(target => scopes.includes(target.scope)).map(describe);
+        const scopes = await grantableScopes(client, binding.userId, matches.filter(target => target !== guide).map(target => target.scope), teamId ?? binding.teamId);
+        tools = matches.filter(target => target === guide || scopes.includes(target.scope)).map(describe);
       } catch {
         return unavailable();
       }
@@ -54,7 +54,10 @@ export function registerOperationCatalog(server, client, binding, targets) {
       if (!target) return unavailable();
       const args = target.inputSchema.safeParse(input.arguments);
       if (!args.success) return unavailable();
-      if (binding.teamId && args.data.teamId !== binding.teamId) return unavailable();
+      if (target === guide) {
+        const identity = await client.auth.getUser(binding.accessToken);
+        if (identity.error || identity.data.user?.id !== binding.userId) return unavailable();
+      } else if (binding.teamId && args.data.teamId !== binding.teamId) return unavailable();
       return target.handler(args.data);
     });
   }

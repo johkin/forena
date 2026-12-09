@@ -79,7 +79,12 @@ select lives_ok($$select public.save_activity_attendance_marks(pg_temp.id(5),pg_
 select is(pg_temp.roster()->2->>'attendance','unknown','Reversal keeps a genuinely unknown status');
 select is((select item->>'attendance' from jsonb_array_elements(public.read_activity_history(pg_temp.id(5),current_date-3,current_date,'session')->'records') item
  where item->>'personId'=pg_temp.id(12)::text),'unreported','Historical RSVP does not turn an unknown mark into absence');
-select is(public.read_activity_attendance(pg_temp.id(5),pg_temp.id(8))->>'partial','true','Withdrawing an assessment reopens a full report');
+select is(public.read_activity_attendance(pg_temp.id(5),pg_temp.id(8))->>'partial','false','Reopened reports retain full-report defaults');
+select pg_temp.claim(2);
+select lives_ok($$select public.save_activity_attendance_marks(pg_temp.id(5),pg_temp.id(8),pg_temp.request_id(35),pg_temp.ch(11,'absent','present'))$$,'Attendance manager corrects a visible person');
+select is(public.read_activity_attendance(pg_temp.id(5),pg_temp.id(8))->>'needsReview','true','An unknown guest still needs review after a permitted correction');
+select pg_temp.claim(1);
+select is(public.read_activity_history(pg_temp.id(5),current_date-3,current_date,'session')->>'unreportedActivityCount','1','Reopened report is still incomplete in history');
 select lives_ok($$select public.create_team_activities(pg_temp.id(5),pg_temp.id(7),'{"title":"Webbaktivitet"}',
  '[{"startsAt":"2030-03-10T17:00Z","endsAt":"2030-03-10T18:00Z"}]')$$,'Ordinary editor creates a single uninvited activity with its own role');
 select ok(not has_function_privilege('authenticated','public.authorize_activity_review(text,uuid,jsonb,timestamptz)','EXECUTE'),'Browser and MCP session cannot mint an approval');

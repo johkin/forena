@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { beforeAll, expect, it, vi } from 'vitest';
 import { createClient } from '@supabase/supabase-js';
@@ -180,7 +181,7 @@ async function fixture() {
     .setExpirationTime('5m')
     .setProtectedHeader({ alg: 'RS256', typ: 'at+jwt' })
     .sign(keys.privateKey);
-  async function call(name, args) {
+  async function rpc(method, params, headers = {}) {
     const response = await POST(
       new Request(resource, {
         method: 'POST',
@@ -189,22 +190,24 @@ async function fixture() {
           Authorization: 'Bearer ' + token,
           Accept: 'application/json, text/event-stream',
           'Content-Type': 'application/json',
+          ...headers,
         },
         body: JSON.stringify({
           jsonrpc: '2.0',
           id: 1,
-          method: 'tools/call',
-          params: { name, arguments: args },
+          method, params,
         }),
       }),
     );
     if (response.status !== 200) return { status: response.status };
-    return (await response.json()).result;
+    const message = await response.json();
+    return message.result ?? message.error;
   }
-  return { state, browser, reviews, call };
+  const call = (name, args) => rpc('tools/call', { name, arguments: args });
+  return { state, browser, reviews, call, rpc };
 }
 
-it('discovers the current schemas and stages the packaged single/series workflow without writing', async () => {
+it('discovers the current schemas and stages the documented single/series workflow without writing', async () => {
   const { state, call, browser, reviews } = await fixture();
   const catalog = (await call('search_tools', { teamId })).structuredContent.tools;
   for (const name of ['create_activity', 'update_activity', 'delete_activity']) {
@@ -276,7 +279,7 @@ it('reads activities and series, and previews occurrence and following edits/rem
   expect(state.writes).toHaveLength(0);
 });
 
-it('uses the packaged attendance call, leaves RSVP private, enforces current scope and team', async () => {
+it('uses the documented attendance call, leaves RSVP private, enforces current scope and team', async () => {
   const { state, call } = await fixture();
   const attendance = (
     await call('call_tool', { name: 'get_activity_attendance', arguments: { teamId, activityId } })
@@ -297,4 +300,42 @@ it('uses the packaged attendance call, leaves RSVP private, enforces current sco
   expect((await call('call_tool', save)).isError).toBe(true);
   state.binding.activityPermissions = undefined;
   expect(await call('call_tool', save)).toEqual({ status: 401 });
+});
+
+it('serves canonical skills through negotiated MCP, resources and catalog reads', async () => {
+  const { rpc, call, state } = await fixture();
+  const version = '2026-07-28';
+  const meta = {
+    'io.modelcontextprotocol/protocolVersion': version,
+    'io.modelcontextprotocol/clientInfo': { name: 'fixture', version: '1' },
+    'io.modelcontextprotocol/clientCapabilities': { extensions: { 'io.modelcontextprotocol/skills': {} } },
+  };
+  const modern = (method, params = {}) => rpc(method, { ...params, _meta: meta },
+    { 'MCP-Protocol-Version': version, 'Mcp-Method': method, ...(params.uri ? { 'Mcp-Name': params.uri } : {}) });
+  const discovery = await modern('server/discover');
+  expect(discovery.capabilities?.extensions?.['io.modelcontextprotocol/skills'], JSON.stringify(discovery)).toBeDefined();
+  const manifest = await modern('skills/list');
+  expect(manifest.skills.map(entry => entry.frontmatter.name)).toEqual(['forena-aktiviteter', 'forena-narvaro']);
+  const resources = await rpc('resources/list', {});
+  const catalog = await call('search_tools', { query: 'skill' });
+  expect(catalog.structuredContent.tools).toContainEqual(expect.objectContaining({ name: 'get_workflow_skill', callable_via: 'call_tool' }));
+  for (const entry of manifest.skills) {
+    const skill = entry.frontmatter.name;
+    const uri = entry.uri;
+    const source = readFileSync(new URL('../../../../tools/forena-skills/skills/' + skill + '/SKILL.md', import.meta.url));
+    expect(entry.resources).toContainEqual({ uri, size: source.length, digest: 'sha256:' + createHash('sha256').update(source).digest('hex') });
+    expect((await modern('skills/get', { uri })).skill).toEqual(entry);
+    expect(resources.resources.map(item => item.uri)).toContain(uri);
+    expect((await modern('resources/read', { uri })).contents[0].text).toBe(source.toString('utf8'));
+    expect((await rpc('resources/read', { uri })).contents[0].text).toBe(source.toString('utf8'));
+    expect((await call('call_tool', { name: 'get_workflow_skill', arguments: { skill } })).content[0].text).toBe(source.toString('utf8'));
+  }
+  expect((await call('stage_tool', { name: 'get_workflow_skill', arguments: { skill: 'forena-narvaro' } })).isError).toBe(true);
+  expect((await call('call_tool', { name: 'get_workflow_skill', arguments: { skill: 'unknown' } })).isError).toBe(true);
+  state.binding = undefined;
+  expect(await rpc('resources/read', { uri: manifest.skills[0].uri })).toEqual({ status: 401 });
+  expect(await modern('skills/list')).toEqual({ status: 401 });
+  expect(await call('call_tool', { name: 'get_workflow_skill', arguments: { skill: 'forena-narvaro' } })).toEqual({ status: 401 });
+  expect(state.writes).toEqual([]);
+  expect(state.approvals).toEqual([]);
 });

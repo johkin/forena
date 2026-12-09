@@ -116,7 +116,7 @@ it('stages only the consented preview and hides its name and schema after loss o
   const stage = () => call('stage_tool', { name, arguments: args });
   scope = 'clubs.setup.preview';
   isAdmin = true;
-  const search = () => call('search_tools', {});
+  const search = () => call('search_tools', { query: name });
   const targets = (await search()).result.structuredContent.tools;
   expect(targets).toEqual([expect.objectContaining({ name, callable_via: 'stage_tool',
     inputSchema: expect.objectContaining({ required: expect.arrayContaining(Object.keys(args)), additionalProperties: false }) })]);
