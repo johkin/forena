@@ -83,7 +83,7 @@ genom ett nytt sökanrop.
 | Verktyg | Argument | Resultat |
 | --- | --- | --- |
 | `search_tools` | Frivilligt `query` (del av namn eller beskrivning) och `teamId` | `tools` med namn, anropsverktyg (`callable_via`), beskrivning och strikt inmatningsschema |
-| `call_tool` | `name` och objektet `arguments` enligt söksvaret | Samma minimerade resultat som vid direktanrop |
+| `call_tool` | `name` och objektet `arguments` enligt söksvaret | Läsresultat eller kvitto för en uttrycklig intern närvarosparning |
 | `stage_tool` | `name` och objektet `arguments` enligt söksvaret | Förhandsvisat innehåll för granskning |
 
 Katalogens läsoperationer är `get_team_overview` (`teams.overview` och
@@ -101,11 +101,50 @@ indata, läser disciplinen och kontrollerar adressen på samma sätt som
 direktverktyget. Svaret gäller vid lästillfället. Ingen reservation, köpost,
 inbjudan eller notis skapas.
 
-Anropsvägen bestäms per operation. Vanlig intern närvaro för en uttryckligen
-vald aktivitet kan i en framtida version sparas direkt på användarens
-uttryckliga begäran, med aktuell närvarobehörighet och dubblettskydd.
-Bulkändringar och extern inlämning till RF eller kommun är separata
-operationer. Närvaroskrivning ingår inte i katalogen ovan.
+#### Aktiviteter och intern närvaro
+
+Alla operationer nedan använder samma `/api/mcp`. Sök med ett verifierat `teamId`
+och följ katalogpostens schema. De fyra nya behörigheterna väljs aktivt i
+OAuth-dialogen och lagras med exakt val för den aktuella klienten och granten.
+Registreringens förval och tidigare samtycken ger ingen av dem. Även
+`team.view` prövas vid varje anrop.
+
+| Operation | Anropsväg | OAuth och verksamhetsbehörighet |
+| --- | --- | --- |
+| `list_activities`, `get_activity`, `get_activity_series` | `call_tool` | `activities.read`, lagåtkomst |
+| `list_activity_types` | `call_tool` | `activities.manage`, `activity.manage` |
+| `create_activity`, `update_activity`, `delete_activity` | `stage_tool` → användarens godkännande i Förena | `activities.manage`, `activity.manage` |
+| `get_activity_attendance` | `call_tool` | `attendance.read`, `attendance.manage` |
+| `save_activity_attendance` | `call_tool`, endast på uttrycklig begäran | `attendance.write`, `attendance.manage` |
+
+Aktivitetslistan visar 50 tillfällen per sida. Standardintervallet täcker 30
+lokala kalenderdagar inklusive pågående aktiviteter. Ett uttryckligt intervall
+kan även hitta ett avslutat tillfälle inför närvarorättning. Serier beräknas
+med den befintliga veckoregeln, högst 100 tillfällen. `following` använder
+Förenas serieåtgärd från det valda tillfället framåt. Granskningen visar
+berörda datum, överhoppade undantag och borttagning eller inställning per datum.
+Skyddade importer ändras i källsystemet. En ändring som skulle påverka bemanning
+eller radera närvaro eller kallelser hänvisas till Förena.
+
+Förhandsvisning och öppning av granskningslänken lämnar databasen oförändrad.
+Det krypterade förslaget gäller i 30 minuter och binder innehåll, aktör,
+klient, grant och mål. Webbens serveråtgärd läser om underlaget när personen
+trycker **Godkänn och genomför**. Databasen verifierar grant, lagbehörighet och
+revision och sparar domänändringen med kvittot i en transaktion. Upprepning av
+samma godkännande returnerar kvittot. Samma länk visar sparstatus under sin
+giltighetstid. Skapande använder webbkalenderns transaktion utan kallelser
+och bevarar databasens ordinarie domänhändelser.
+
+Närvarolistan omfattar medlemskap som gäller på aktivitetsdatumet och de
+faktiskt kallade, inklusive gäster. Utelämnade personer behåller sin status.
+`present`, `absent` och `unknown` avser faktisk närvaro. Kallelsesvar läses
+via RSVP-verktyget med separat samtycke. MCP sparar 1–25 uttryckligt angivna
+markeringar för en startad, ej inställd aktivitet med kontroll av föregående
+status och återförsök med samma `requestId`. Webbens genomgång av hela listan
+använder ett separat atomärt helrapportssparande. Extern inlämning till RF
+eller kommun ingår inte.
+
+Se [paketering och verifiering i ChatGPT](mcp-chatgpt.md#aktiviteter-närvaro-och-skills).
 
 #### Gräns för ett framtida godkännande av klubbstart
 

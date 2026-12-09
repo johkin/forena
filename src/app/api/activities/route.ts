@@ -1,3 +1,4 @@
+import { createTeamActivities } from "@/lib/create-team-activities";
 import { requireActivityType } from "@/lib/activity-configuration";
 import { buildInvitationSchedule, prepareInvitationSchedule } from "@/lib/activity-schedule";
 import { scheduleActivityTimes } from "@/lib/activity-time-rules";
@@ -97,6 +98,13 @@ export async function POST(request: Request) {
       const times = scheduleActivityTimes(startsAt.toISOString(), timeZone, body.timingRules);
       if (times.endsAt !== endsAt.toISOString() || times.gatheringAt !== (gatheringAt?.toISOString() ?? null)) throw new Error("Tiderna stämmer inte med tidsreglerna.");
     } catch (error) { return NextResponse.json({ error: (error as Error).message }, { status: 400 }); }
+  }
+  if (invitationMode === "none") {
+    const created = await createTeamActivities(supabase, team.id, activityType.id, { title, description, location }, [
+      { startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString(), gatheringAt: gatheringAt?.toISOString() ?? null },
+    ]);
+    return created ? NextResponse.json({ activity: created.activities[0] }, { status: 201 })
+      : NextResponse.json({ error: "Aktiviteten kunde inte sparas" }, { status: 500 });
   }
   const { data: activity, error: activityError } = await supabase.from("activities").insert({
     organization_id: team.organization_id,

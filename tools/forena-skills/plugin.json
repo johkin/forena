@@ -1,0 +1,9 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "forena",
+  "version": "1.0.0",
+  "description": "Aktiviteter och intern närvaro med den befintliga Förena-anslutningen.",
+  "extensions": {
+    "com.openai": { "apps": "./.app.json", "interface": { "displayName": "Förena" } }
+  }
+}

@@ -1,3 +1,4 @@
+import { activityCatalog } from './activity-operations.mjs';
 import { permitsTeam, grantedScopes } from './grant-scopes.mjs';
 import { scope } from '../../../tools/mcp-issuer/scopes.mjs';
 import { errors, jwtVerify } from 'jose';
@@ -12,7 +13,7 @@ import { registerOperationCatalog } from './operation-catalog.mjs';
 import { registerClubSetup } from './club-setup.mjs';
 import { registerTeamList } from './team-list.mjs';
 
-export async function serveResource(request, { origin, keys, bindings, userClient }) {
+export async function serveResource(request, { origin, keys, bindings, userClient, reviews }) {
   const resource = origin + '/api/mcp';
   const metadata = origin + '/.well-known/oauth-protected-resource/api/mcp';
   const token = /^Bearer ([^\s]+)$/i.exec(request.headers.get('authorization') ?? '')?.[1];
@@ -50,6 +51,7 @@ export async function serveResource(request, { origin, keys, bindings, userClien
   registerActivityRsvp(server, client, binding, missingPermission);
   const overview = registerTeamOverview(server, client, binding, missingPermission);
   const catalog = [
+    ...activityCatalog(client, binding, reviews),
     { ...overview, callable_via: 'call_tool' },
     { ...signals, callable_via: 'call_tool' },
   ];

@@ -47,7 +47,9 @@ export function registerOperationCatalog(server, client, binding, targets) {
   });
 
   function registerInvocation(name, description) {
-    server.registerTool(name, { description, inputSchema: invokeInput, annotations }, async input => {
+    server.registerTool(name, { description, inputSchema: invokeInput, annotations: {
+      ...annotations, readOnlyHint: name === 'stage_tool',
+    } }, async input => {
       const target = allowed.find(item => item.name === input.name && item.callable_via === name);
       if (!target) return unavailable();
       const args = target.inputSchema.safeParse(input.arguments);
@@ -57,6 +59,6 @@ export function registerOperationCatalog(server, client, binding, targets) {
     });
   }
 
-  registerInvocation('call_tool', 'Kör en läsoperation som search_tools visar för call_tool.');
+  registerInvocation('call_tool', 'Kör vald katalogoperation. Spara närvaro endast på uttrycklig begäran.');
   registerInvocation('stage_tool', 'Förhandsvisa en operation som search_tools visar för stage_tool. Inget sparas eller skickas.');
 }

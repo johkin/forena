@@ -161,13 +161,16 @@ export async function getPersonalDashboard(month?: string): Promise<PersonalDash
   };
   if (month && activities.length) {
     const ids = [...new Set(activities.map(item => item.activity.id))];
-    const reports = await readIds(ids, ids => readPersonalPages((from, to) => supabase.from("activity_attendance_reports").select("id, activity_id", { count: "exact" }).in("activity_id", ids).order("id").range(from, to)));
+    const reports = await readIds(ids, ids => readPersonalPages((from, to) => supabase.from("activity_attendance_reports").select("id, activity_id, partial", { count: "exact" }).in("activity_id", ids).order("id").range(from, to)));
     const records = await readIds(reports.map(report => report.id), ids => readPersonalPages((from, to) => supabase.from("activity_attendance_records").select("report_id, person_id", { count: "exact" }).in("report_id", ids).in("person_id", personIds).order("report_id").order("person_id").range(from, to)));
-    const reportByActivity = new Map(reports.map(report => [report.activity_id, report.id]));
+    const exceptions = await readIds(reports.map(report => report.id), ids => readPersonalPages((from, to) => supabase.from("activity_attendance_exceptions").select("report_id, person_id, attendance", { count: "exact" }).in("report_id", ids).in("person_id", personIds).order("report_id").order("person_id").range(from, to)));
+    const marked = new Map(exceptions.map(record => [`${record.report_id}:${record.person_id}`, record.attendance]));
+    const reportByActivity = new Map(reports.map(report => [report.activity_id, report]));
     const present = new Set(records.map(record => `${record.report_id}:${record.person_id}`));
     for (const item of activities) {
       const report = reportByActivity.get(item.activity.id);
-      item.attendance = !report ? "unknown" : present.has(`${report}:${item.member.id}`) ? "present" : "absent";
+      const key = `${report?.id}:${item.member.id}`;
+      item.attendance = !report ? "unknown" : present.has(key) ? "present" : marked.get(key) ?? (report.partial ? "unknown" : "absent");
     }
   }
   return { accountId: userId, calendarScope, accountEmail: auth.user.email, activities, teams, organizations: personalOrganizations.sort((a, b) => a.name.localeCompare(b.name, "sv")), referenceTime };

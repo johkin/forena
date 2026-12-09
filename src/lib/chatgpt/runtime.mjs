@@ -1,3 +1,4 @@
+import { createActivityReviews } from './activity-review.mjs';
 import { createHash, createHmac, createPublicKey } from 'node:crypto';
 import { isIP } from 'node:net';
 import ipaddr from 'ipaddr.js';
@@ -6,7 +7,7 @@ import { createLocalJWKSet } from 'jose';
 import { createClient } from '@supabase/supabase-js';
 import { createServerClient, parseCookieHeader, serializeCookieHeader } from '@supabase/ssr';
 import { createIssuer, approveConsent } from '../../../tools/mcp-issuer/issuer.mjs';
-import { supportedScopes, parseScopes } from '../../../tools/mcp-issuer/scopes.mjs';
+import { activityScopes, supportedScopes, parseScopes } from '../../../tools/mcp-issuer/scopes.mjs';
 import { grantedScopes } from './grant-scopes.mjs';
 import { openStore } from './store.mjs';
 import { grantableScopes } from './consent-permissions.mjs';
@@ -99,7 +100,7 @@ export function createRuntime() {
     await approveConsent(provider, req, res, resource, grantId => {
       const ttl = Math.min(86400, browser.session.expires_at - Math.ceil(Date.now() / 1000));
       if (!(ttl > 0)) throw new Error('Session expired');
-      return bindings.upsert(grantId, { grantId, clientId: params.client_id, scope: approved.join(' '), resource, consentVersion: 2, teamId: null, userId, accessToken }, ttl);
+      return bindings.upsert(grantId, { grantId, clientId: params.client_id, scope: approved.join(' '), activityPermissions:approved.filter(item => activityScopes.includes(item)), resource, consentVersion: 2, teamId: null, userId, accessToken }, ttl);
     }, approved.join(' '));
   }
 
@@ -123,7 +124,9 @@ export function createRuntime() {
       .update(Buffer.from(network)).digest('hex');
     return Adapter.admit(bucket, caller);
   }
-  return { admit, consentDetails, origin, keys, bindings, userClient, interaction, oauth };
+  const reviews = createActivityReviews({ secret: cookieKeys[0], origin, namespace: environment, bindings,
+    userClient, authorize: Adapter.authorizeActivity });
+  return { reviews, admit, consentDetails, origin, keys, bindings, userClient, interaction, oauth };
 }
 
 let runtime;

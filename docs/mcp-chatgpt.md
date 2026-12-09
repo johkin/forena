@@ -436,3 +436,38 @@ förhandsvisning med klubbnamn, slug, sektionsnamn, disciplinnyckel och tidszon.
 Förhandsvisningen sparar ingenting och skickar ingen inbjudan.
 Om du redan har anslutit Förena kan du behöva godkänna nya behörigheter och
 uppdatera verktygslistan i klienten. Förena prövar din aktuella roll vid anropet.
+
+### Aktiviteter, närvaro och skills
+
+Peka den befintliga Förena-anslutningen på samma Next-adress. Begär endast de
+nya scopes som behövs i [operationskatalogen](mcp.md#aktiviteter-och-intern-närvaro)
+och godkänn dem i Förena. Om den tidigare DCR-registreringen saknar dem behöver
+klienten registrera de önskade scopen och begära nytt samtycke. En förnyad
+token behåller sitt tidigare val.
+
+Instruktionerna för [aktiviteter](../tools/forena-skills/skills/forena-aktiviteter/SKILL.md)
+och [närvaro](../tools/forena-skills/skills/forena-narvaro/SKILL.md) är källan
+för båda distributionssätten. Bygg från reporoten med Python 3.9 eller senare.
+
+- **Fristående skills.** Kör `python3 tools/forena-skills/package.py /tmp/forena-skills`.
+  Varje skill får en egen ZIP. I ChatGPT väljer en behörig person **Plugins →
+  Skills → Add → Upload from your computer**, granskar den importerade skillen
+  och väljer **Share** med avsedd arbetsyta. Användaren behöver även ansluta
+  Förena via OAuth. [OpenAI om uppladdning och delning](https://help.openai.com/en/articles/20001066-skills-in-chatgpt)
+- **Skills tillsammans med befintlig app.** Hämta det tekniska ID:t för rätt
+  registrerade Förena-anslutning från pluginens detaljsida. Kör
+  `python3 tools/forena-skills/package.py /tmp/forena-skills --app-id "$FORENA_PLUGIN_ID"`.
+  Öppna `forena.zip` och kontrollera att `.app.json` pekar på den registrerade
+  appen och att båda skillfilerna finns under `skills/`. Använd paketet som
+  uppdatering för den befintliga pluginens distribution. I en lokal testkälla
+  packas ZIP-filen upp under en pluginmapp och registreras i testkatalogens
+  marketplace. Den installerade testpluginen använder samma anslutning.
+  Arbetsytans ägare hanterar distribution och åtkomst.
+  [OpenAI om paketering, registrerade appar och test](https://developers.openai.com/plugins/build/plugins)
+- **Verifiera i målmiljön.** I en ny chatt med syntetiska lag, prova en vecka
+  på vardera sidan av ett sommartidsbyte, öppna förhandsvisningen, avbryt och
+  jämför kalendern. Godkänn ett nytt förslag i Förena, öppna länken igen och
+  kontrollera samma kvitto och antal aktiviteter. Rapportera en enda deltagares
+  närvaro och rätta den. Kontrollera att en annan deltagares status och båda
+  kallelsesvaren består. Återkalla grant och prova en väntande länk.
+  Lokal paketering eller en godkänd PR publicerar inget i ChatGPT.
