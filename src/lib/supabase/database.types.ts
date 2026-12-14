@@ -199,9 +199,10 @@ export interface Database {
         OrganizationScoped & { id?: string; activity_id: string; send_at: string; materialized_at?: string | null; created_by?: string | null; created_at?: string }
       >;
       activity_attendance_reports: Table<
-        Timestamped & OrganizationScoped & { id: string; activity_id: string; reported_by: string; reported_at: string; updated_at: string },
-        OrganizationScoped & { id?: string; activity_id: string; reported_by: string; reported_at?: string; updated_at?: string; created_at?: string }
+        Timestamped & OrganizationScoped & { id: string; activity_id: string; partial: boolean; needs_review: boolean; reported_by: string; reported_at: string; updated_at: string },
+        OrganizationScoped & { id?: string; activity_id: string; partial?: boolean; needs_review?: boolean; reported_by: string; reported_at?: string; updated_at?: string; created_at?: string }
       >;
+      activity_attendance_exceptions: Table<OrganizationScoped & { report_id: string; person_id: string; attendance: "absent" | "unknown" }>;
       activity_attendance_records: Table<
         Timestamped & OrganizationScoped & { report_id: string; person_id: string },
         OrganizationScoped & { report_id: string; person_id: string; created_at?: string }
@@ -290,6 +291,14 @@ export interface Database {
     };
     Views: Record<never, never>;
     Functions: {
+      edit_team_activity: { Args: { target_team_id: string; target_activity_id: string; changes: Json }; Returns: Json };
+      create_team_activities: { Args: { target_team_id: string; activity_type: string; fields: Json; occurrences: Json; recurrence?: Json }; Returns: Json };
+      read_activity_attendance: { Args: { target_team_id: string; target_activity_id: string; page_offset?: number }; Returns: Json };
+      replace_activity_attendance: { Args: { target_team_id: string; target_activity_id: string; person_ids: string[]; expected_reported_at?: string; check_version?: boolean; expected_roster_version?: string }; Returns: Json };
+      save_activity_attendance_marks: { Args: { target_team_id: string; target_activity_id: string; request_id: string; changes: Json }; Returns: Json };
+      apply_activity_review: { Args: { namespace: string; review_id: string }; Returns: Json };
+      activity_review_receipt: { Args: { namespace: string; review_id: string }; Returns: Json };
+      activity_review_effects: { Args: { target_team_id: string; activity_ids: string[] }; Returns: Json };
       claim_telegram_assistant: {
         Args: { sender: string; event_at: string; message_id: string }
         Returns: Json

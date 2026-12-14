@@ -20,6 +20,10 @@ export function openStore(url, environment) {
     return data;
   }
   return class Adapter {
+    static async authorizeActivity(args) {
+      const { error } = await storage.rpc('authorize_activity_review', args);
+      if (error) throw new Error('Godkännandet kunde inte sparas.');
+    }
     static async admit(bucket, caller) { return await rpc('admit', bucket, caller) === true; }
     constructor(model) { this.model = model; }
     async find(id) { return await rpc('find', this.model, id) ?? undefined; }

@@ -1,3 +1,4 @@
+import { createTeamActivities } from "@/lib/create-team-activities";
 import { requireActivityType } from "@/lib/activity-configuration";
 import { buildInvitationSchedule, prepareInvitationSchedule } from "@/lib/activity-schedule";
 import { normalizeActivityTimingRules } from "@/lib/activity-time-rules";
@@ -111,6 +112,13 @@ export async function POST(request: Request) {
     invitationSelection: selection ?? null,
   };
 
+  if (!invitationAudience) {
+    const created = await createTeamActivities(supabase, team.id, activityType.id,
+      { title, description: body.description?.trim() ?? "", location: body.location?.trim() ?? "" }, occurrences,
+      { startsOn: body.startsOn, endsOn: body.endsOn, rule: recurrenceRule });
+    return created ? NextResponse.json(created, { status: 201 })
+      : NextResponse.json({ error: "Aktivitetsserien kunde inte sparas" }, { status: 500 });
+  }
   const { data: series, error: seriesError } = await supabase.from("activity_series").insert({
     organization_id: team.organization_id,
     team_id: team.id,

@@ -87,3 +87,27 @@ it("keeps the entire draft on save errors and supports retry", async () => {
   expect(onClose).toHaveBeenCalledTimes(1);
   expect(fetch).toHaveBeenCalledTimes(2);
 });
+
+it("reconciles a timestamp conflict with the current roster and retains the leader's changed marks", async () => {
+  const latest = { reportedAt: "2030-01-01T10:00:00Z", rosterVersion: "b".repeat(32), groups: [],
+    roster: [{ ...rows[0], present: false }, { ...rows[1], present: false }] };
+  // The leader added player two. Another leader removed player one's previous
+  // mark, and the coach is no longer in this activity's eligible roster.
+  hooks.values[1] = new Set(["one", "two", "coach"]);
+  const transport = vi.spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(Response.json({ error: "Konflikt" }, { status: 409 }))
+    .mockResolvedValueOnce(Response.json(latest))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }));
+  async function click(label: string) {
+    const button = render().find(e => e.type === "button" && e.props.children === label);
+    expect(button).toBeDefined();
+    await (button?.props.onClick as () => Promise<void>)();
+  }
+  await click("Spara närvaro");
+  await click("Läs in senaste rapporten för avstämning");
+  await click("Använd senaste versionen och behåll mina val");
+  await click("Spara närvaro");
+  expect(JSON.parse(String(transport.mock.calls[2][1]?.body))).toEqual({
+    personIds: ["two"], reportedAt: latest.reportedAt, rosterVersion: latest.rosterVersion,
+  });
+});

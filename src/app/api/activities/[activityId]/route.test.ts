@@ -15,7 +15,7 @@ beforeEach(()=>{
  const activities={select:vi.fn(),eq:vi.fn(),maybeSingle:vi.fn(async()=>({data:current,error:null})),update:mocks.update,single:vi.fn(async()=>({data:{id:"activity"},error:null}))};
  activities.select.mockReturnValue(activities);activities.eq.mockReturnValue(activities);mocks.update.mockReturnValue(activities);
  const org={select:vi.fn(),eq:vi.fn(),single:vi.fn(async()=>({data:{time_zone:"Europe/Stockholm"},error:null}))};org.select.mockReturnValue(org);org.eq.mockReturnValue(org);
- client={auth:{getUser:vi.fn(async()=>({data:{user:{id:"leader"}}}))},rpc:vi.fn(async()=>({data:true,error:null})),from:vi.fn(table=>table==="organizations"?org:activities)};mocks.client.mockResolvedValue(client);
+ client={auth:{getUser:vi.fn(async()=>({data:{user:{id:"leader"}}}))},rpc:vi.fn(async(name,args)=>{if(name==="edit_team_activity"){mocks.update(args.changes);return {data:{id:"activity"},error:null};}return {data:true,error:null};}),from:vi.fn(table=>table==="organizations"?org:activities)};mocks.client.mockResolvedValue(client);
 });
 async function put(changes:Record<string,unknown>={}) { return PUT(new Request("https://example.test/api/activities/activity",{method:"PUT",body:JSON.stringify({title:"Updated",startsAt:start,endsAt:times.endsAt,gatheringAt:times.gatheringAt,timingRules:rules,...changes})}),{params:Promise.resolve({activityId:"activity"})}); }
 describe("concrete activity times",()=>{
@@ -24,7 +24,7 @@ describe("concrete activity times",()=>{
   const response=await put({startsAt:"2030-10-21T16:00:00Z",endsAt:"2030-10-21T18:00:00Z",gatheringAt:"2030-10-21T15:45:00Z"});
   expect(response.status).toBe(200);
   const patch=mocks.update.mock.calls[0][0];
-  expect(patch).toMatchObject({starts_at:"2030-10-21T16:00:00.000Z",ends_at:"2030-10-21T18:00:00.000Z",gathering_at:"2030-10-21T15:45:00.000Z"});
+  expect(patch).toMatchObject({startsAt:"2030-10-21T16:00:00.000Z",endsAt:"2030-10-21T18:00:00.000Z",gatheringAt:"2030-10-21T15:45:00.000Z"});
   for(const key of ["timing_rules","timing_rule_version","invitation_send_at","response_due_at","reminder_send_at","reminder_send_ats","invitation_materialized_at"])expect(patch).not.toHaveProperty(key);
  });
  it("ignores obsolete rule metadata from an older client",async()=>{expect((await put({timingRules:{invalid:true}})).status).toBe(200);expect(mocks.update.mock.calls[0][0]).not.toHaveProperty("timing_rules");});

@@ -5,6 +5,7 @@ import {DisciplineAdministrationExamples} from "./discipline-administration-exam
 import { InformationExamples } from "./information-examples";
 import type { NavigationLink } from "./navigation-link";
 import { useCallback, useRef, useState } from "react";
+import { ActivityReview } from "./activity-review";
 import { TeamReadConsent } from "./team-read-consent";
 import { TeamListExample } from "./team-list-example";
 import { PasswordLoginForm } from "./password-login-form";
@@ -113,6 +114,8 @@ export function BrowserFrontendExamples({ linkComponent }: { linkComponent?: Nav
     <section><h2>Val av behörigheter</h2><TeamReadConsent requestedScopes={["teams.read", "teams.list", "teams.overview", "signals.read"]} clientId="exempelklient" redirectUri="https://example.invalid/callback" /></section>
     <section><h2>Samtycke för lagöversikter</h2><TeamReadConsent requestedScopes={["teams.overview"]} clientId="exempelklient" redirectUri="https://example.invalid/callback" /></section>
     <section><h2>Samtycke för truppsignaler</h2><TeamReadConsent requestedScopes={["signals.read"]} clientId="exempelklient" redirectUri="https://example.invalid/callback" /></section>
+    <section><h2>Aktiviteter och närvaro</h2><TeamReadConsent requestedScopes={["activities.read", "activities.manage", "attendance.read", "attendance.write"]} clientId="exempelklient" redirectUri="https://example.invalid/callback" /></section>
+    <ActivityReview linkComponent={linkComponent} title="Skapa aktivitet" lines={["Exempelklubben · Lag A · Europe/Stockholm", "Träning · 2027-04-01 18:00 – 19:00", "Ett tillfälle utan kallelser."]} />
     <section><h2>Samtycke för klubbstart</h2><TeamReadConsent requestedScopes={["clubs.setup.status", "clubs.setup.preview"]} clientId="exempelklient" redirectUri="https://example.invalid/callback" /></section>
     <section><h2>Samtycke för kallelsestatus</h2><TeamReadConsent requestedScopes={["rsvp.summary", "rsvp.invitees"]} clientId="exempelklient" redirectUri="https://example.invalid/callback" /></section>
     <section><h2>Samtycke för laglistan</h2><TeamReadConsent requestedScopes={["teams.list"]} clientId="exempelklient" redirectUri="https://example.invalid/callback" /></section>

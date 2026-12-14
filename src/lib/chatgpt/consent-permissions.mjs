@@ -2,6 +2,13 @@ import { hasCurrentSystemAdminRole } from './club-permissions.mjs';
 import { clubScopes, scope, listScope, overviewScope, signalScope, summaryScope, inviteesScope } from '../../../tools/mcp-issuer/scopes.mjs';
 import { memberCanRead, canManageInvitations } from './membership.mjs';
 
+export const activityPermissions = {
+  'activities.read': 'team.view',
+  'activities.manage': 'activity.manage',
+  'attendance.read': 'attendance.manage',
+  'attendance.write': 'attendance.manage',
+};
+
 const invitationScopes = [signalScope, summaryScope, inviteesScope];
 
 // Query with the user's RLS session. Different teams may qualify for different scopes.
@@ -27,6 +34,13 @@ export async function grantableScopes(client, userId, requested, teamId) {
         target_team_id: id, target_permission: 'team.view',
       }).throwOnError();
       if (view.data !== true) continue;
+      for (const permission of new Set([...remaining].map(item => activityPermissions[item]).filter(Boolean))) {
+        if (permission === 'team.view' || (await client.rpc('has_team_permission', {
+          target_team_id: id, target_permission: permission,
+        }).throwOnError()).data === true) {
+          for (const item of remaining) if (activityPermissions[item] === permission) remaining.delete(item);
+        }
+      }
       remaining.delete(listScope);
       remaining.delete(overviewScope);
       if (remaining.has(scope) && await memberCanRead(client, userId, id)) remaining.delete(scope);

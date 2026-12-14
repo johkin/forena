@@ -1,7 +1,9 @@
+import { workflowSkills } from './workflow-skills.mjs';
+import { activityCatalog } from './activity-operations.mjs';
 import { permitsTeam, grantedScopes } from './grant-scopes.mjs';
 import { scope } from '../../../tools/mcp-issuer/scopes.mjs';
 import { errors, jwtVerify } from 'jose';
-import { McpServer, WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/server';
+import { createMcpHandler, isLegacyRequest, McpServer, WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { readTeamMemberNames } from '../mcp/member-names';
 import { memberCanRead } from './membership.mjs';
@@ -12,7 +14,7 @@ import { registerOperationCatalog } from './operation-catalog.mjs';
 import { registerClubSetup } from './club-setup.mjs';
 import { registerTeamList } from './team-list.mjs';
 
-export async function serveResource(request, { origin, keys, bindings, userClient }) {
+export async function serveResource(request, { origin, keys, bindings, userClient, reviews }) {
   const resource = origin + '/api/mcp';
   const metadata = origin + '/.well-known/oauth-protected-resource/api/mcp';
   const token = /^Bearer ([^\s]+)$/i.exec(request.headers.get('authorization') ?? '')?.[1];
@@ -49,12 +51,15 @@ export async function serveResource(request, { origin, keys, bindings, userClien
   const signals = registerCapabilitySignals(server, client, binding, missingPermission);
   registerActivityRsvp(server, client, binding, missingPermission);
   const overview = registerTeamOverview(server, client, binding, missingPermission);
+  const { extension, guide } = await workflowSkills();
+  extension.attach(server);
   const catalog = [
+    ...activityCatalog(client, binding, reviews),
     { ...overview, callable_via: 'call_tool' },
     { ...signals, callable_via: 'call_tool' },
   ];
   if (preview) catalog.push({ ...preview, callable_via: 'stage_tool' });
-  registerOperationCatalog(server, client, binding, catalog);
+  registerOperationCatalog(server, client, binding, catalog, guide);
   registerTeamList(server, client, binding, missingPermission);
   server.registerTool('get_team_member_names', {
     description: teamId ? 'Hämta medlemmarnas visningsnamn i det godkända laget ' + teamId : 'Hämta medlemmarnas visningsnamn i ett godkänt lag',
@@ -72,7 +77,17 @@ export async function serveResource(request, { origin, keys, bindings, userClien
     }
     return { isError: true, content: [{ type: 'text', text: 'Åtkomst saknas.' }] };
   });
-  const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true, maxRequestBodySize: 65536 });
+  // Keep legacy JSON responses and let the SDK negotiate the 2026 request envelope.
+  const maxRequestBodySize = 65536;
+  if (!await isLegacyRequest(request, undefined, { maxRequestBodySize })) {
+    const handler = createMcpHandler(() => server, { legacy: 'reject', responseMode: 'auto', maxSubscriptions: 0, maxRequestBodySize });
+    try {
+      const response = await handler.fetch(request);
+      response.headers.set('Cache-Control', 'no-store');
+      return response;
+    } finally { await handler.close(); }
+  }
+  const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true, maxRequestBodySize });
   try {
     await server.connect(transport);
     const response = await transport.handleRequest(request);

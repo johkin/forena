@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { loadTeamSelectionGroups } from "@/lib/team-selection-groups";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
@@ -19,70 +20,69 @@ async function managedActivity(activityId: string) {
 export async function GET(_request: Request, { params }: Props) {
   const { activityId } = await params;
   const context = await managedActivity(activityId);
-  if ("error" in context) return context.error;
+  if (context.error) return context.error;
   const { supabase, activity } = context;
 
-  const [{ data: membershipRows }, { data: invitationRows }, { data: report }, groupResult] = await Promise.all([
-    supabase.from("memberships").select("person_id, role").eq("team_id", activity.team_id).in("role", ["participant", "leader"]).is("ends_on", null),
-    supabase.from("invitations").select("person_id, response, activity_role").eq("activity_id", activityId),
-    supabase.from("activity_attendance_reports").select("id, reported_at").eq("activity_id", activityId).maybeSingle(),
-    loadTeamSelectionGroups(supabase, activity.team_id).then(groups => ({ groups, error: false })).catch(() => ({ groups: [], error: true })),
-  ]);
-  const personIds = [...new Set([...(membershipRows ?? []).map((item) => item.person_id), ...(invitationRows ?? []).map((item) => item.person_id)])];
-  const [{ data: peopleRows }, { data: attendanceRows }] = await Promise.all([
-    personIds.length ? supabase.from("people").select("id, display_name").in("id", personIds) : Promise.resolve({ data: [] }),
-    report ? supabase.from("activity_attendance_records").select("person_id").eq("report_id", report.id) : Promise.resolve({ data: [] }),
-  ]);
-  const invitationByPerson = new Map((invitationRows ?? []).map((item) => [item.person_id, item.response]));
-  const present = new Set((attendanceRows ?? []).map((item) => item.person_id));
-  const roleByPerson = new Map((membershipRows ?? []).map((item) => [item.person_id, item.role]));
+  const pageSchema = z.object({
+    partial: z.boolean(), needsReview: z.boolean(), rosterVersion: z.string(), reportedAt: z.string().nullable(), nextOffset: z.number().nullable(),
+    roster: z.array(z.object({ personId: z.string(), displayName: z.string(), role: z.string(),
+      rsvp: z.string().nullable(), attendance: z.enum(["present", "absent", "unknown"]) })),
+  });
+  const roster: Array<{ personId: string; displayName: string; role: string; response: string | null; present: boolean | null }> = [];
+  let offset: number | null = 0;
+  let reportedAt: string | null = null;
+  let partial = false;
+  let needsReview = false;
+  let rosterVersion: string | undefined;
+  do {
+    const result = await supabase.rpc("read_activity_attendance", {
+      target_team_id: activity.team_id, target_activity_id: activity.id, page_offset: offset,
+    });
+    const page = pageSchema.safeParse(result.data);
+    if (result.error?.code === "42501") return NextResponse.json({ error: "Du saknar åtkomst till närvarolistan." }, { status: 403 });
+    if (result.error || !page.success) return NextResponse.json({ error: "Närvarolistan kunde inte läsas." }, { status: 500 });
+    if (offset > 0 && (reportedAt !== page.data.reportedAt || rosterVersion !== page.data.rosterVersion)) {
+      return NextResponse.json({ error: "Närvarolistan har ändrats. Läs in listan igen." }, { status: 409 });
+    }
+    rosterVersion = page.data.rosterVersion;
+    reportedAt = page.data.reportedAt;
+    partial = page.data.partial;
+    needsReview = page.data.needsReview;
+    roster.push(...page.data.roster.map(row => ({ personId: row.personId, displayName: row.displayName,
+      role: row.role, response: row.rsvp, present: row.attendance === "unknown" ? null : row.attendance === "present" })));
+    offset = page.data.nextOffset;
+  } while (offset !== null);
+  const groupResult = await loadTeamSelectionGroups(supabase, activity.team_id)
+    .then(groups => ({ groups, error: false })).catch(() => ({ groups: [], error: true }));
+  const personIds = new Set(roster.map(row => row.personId));
   return NextResponse.json({
     groupsError: groupResult.error ? "Undergrupperna kunde inte hämtas. Du kan fortfarande välja personer och roller." : null,
-    groups: groupResult.groups.map(group => ({ id: group.id, label: group.name, personIds: group.personIds.filter(id => personIds.includes(id)) })),
-    started: new Date(activity.starts_at).getTime() <= Date.now(),
-    reportedAt: report?.reported_at ?? null,
-    roster: (peopleRows ?? []).map((person) => ({
-      personId: person.id,
-      displayName: person.display_name,
-      role: (invitationRows ?? []).find(item => item.person_id === person.id)?.activity_role ?? roleByPerson.get(person.id) ?? "participant",
-      response: invitationByPerson.get(person.id) ?? null,
-      present: present.has(person.id),
-    })).sort((a,b) => a.displayName.localeCompare(b.displayName, "sv")),
+    groups: groupResult.groups.map(group => ({ id: group.id, label: group.name, personIds: group.personIds.filter(id => personIds.has(id)) })),
+    started: new Date(activity.starts_at).getTime() <= Date.now(), reportedAt, partial, needsReview, rosterVersion,
+    roster: roster.sort((a, b) => a.displayName.localeCompare(b.displayName, "sv")),
   });
 }
 
 export async function PUT(request: Request, { params }: Props) {
   const { activityId } = await params;
   const context = await managedActivity(activityId);
-  if ("error" in context) return context.error;
-  const { supabase, authData, activity } = context;
-  if (new Date(activity.starts_at).getTime() > Date.now()) return NextResponse.json({ error: "Närvaro kan rapporteras först när aktiviteten har startat" }, { status: 409 });
-
-  const body = await request.json().catch(() => null) as { personIds?: string[] } | null;
-  const requested = [...new Set((body?.personIds ?? []).filter((id) => typeof id === "string"))];
-  const { data: membershipRows } = await supabase.from("memberships").select("person_id").eq("team_id", activity.team_id).in("role", ["participant", "leader"]).is("ends_on", null);
-  const { data: invitationRows, error: invitationsError } = await supabase.from("invitations").select("person_id").eq("activity_id", activity.id);
-  if (invitationsError) return NextResponse.json({ error: "Deltagarna kunde inte hämtas" }, { status: 500 });
-  const allowedPeople = new Set([...(membershipRows ?? []).map((item) => item.person_id), ...(invitationRows ?? []).map((item) => item.person_id)]);
-  if (requested.some((id) => !allowedPeople.has(id))) return NextResponse.json({ error: "Närvaro innehåller en person som inte tillhör laget" }, { status: 400 });
-
-  const { data: report, error: reportError } = await supabase.from("activity_attendance_reports").upsert({
-    organization_id: activity.organization_id,
-    activity_id: activity.id,
-    reported_by: authData.user.id,
-    reported_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-  }, { onConflict: "activity_id" }).select("id, reported_at").single();
-  if (reportError || !report) return NextResponse.json({ error: "Närvarorapporten kunde inte sparas" }, { status: 500 });
-
-  const { error: deleteError } = await supabase.from("activity_attendance_records").delete().eq("report_id", report.id);
-  if (deleteError) return NextResponse.json({ error: "Närvaron kunde inte uppdateras" }, { status: 500 });
-  if (requested.length) {
-    const { error: insertError } = await supabase.from("activity_attendance_records").insert(requested.map((personId) => ({
-      organization_id: activity.organization_id, report_id: report.id, person_id: personId,
-    })));
-    if (insertError) return NextResponse.json({ error: "Närvaron kunde inte sparas" }, { status: 500 });
+  if (context.error) return context.error;
+  const body = z.object({ personIds: z.array(z.guid()), rosterVersion: z.string().regex(/^[a-f0-9]{32}$/).optional(), reportedAt: z.iso.datetime({ offset: true }).nullable().optional() })
+    .safeParse(await request.json().catch(() => null));
+  if (!body.success) return NextResponse.json({ error: "Ogiltigt personurval" }, { status: 400 });
+  const { data, error } = await context.supabase.rpc("replace_activity_attendance", {
+    target_team_id: context.activity.team_id, target_activity_id: activityId, person_ids: [...new Set(body.data.personIds)],
+    expected_roster_version: body.data.rosterVersion,
+    expected_reported_at: body.data.reportedAt ?? undefined, check_version: body.data.reportedAt !== undefined,
+  });
+  if (error) {
+    switch (error.code) {
+      case "40001": return NextResponse.json({ error: "Rapporten eller deltagarlistan har ändrats. Läs in listan igen." }, { status: 409 });
+      case "42501": return NextResponse.json({ error: "Du saknar behörighet att spara hela närvarolistan." }, { status: 403 });
+      case "23514": return NextResponse.json({ error: "Ogiltigt personurval." }, { status: 400 });
+      case "55000": return NextResponse.json({ error: "Närvaron är låst för den här aktiviteten." }, { status: 422 });
+      default: return NextResponse.json({ error: "Närvaron kunde inte sparas. Försök igen senare." }, { status: 500 });
+    }
   }
-  return NextResponse.json({ reportedAt: report.reported_at, count: requested.length });
+  return NextResponse.json(data);
 }
-

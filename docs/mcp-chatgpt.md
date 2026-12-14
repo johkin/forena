@@ -436,3 +436,37 @@ förhandsvisning med klubbnamn, slug, sektionsnamn, disciplinnyckel och tidszon.
 Förhandsvisningen sparar ingenting och skickar ingen inbjudan.
 Om du redan har anslutit Förena kan du behöva godkänna nya behörigheter och
 uppdatera verktygslistan i klienten. Förena prövar din aktuella roll vid anropet.
+
+### Aktiviteter, närvaro och skills
+
+Peka den befintliga Förena-anslutningen på samma Next-adress. Begär endast de
+nya scopes som behövs i [operationskatalogen](mcp.md#aktiviteter-och-intern-närvaro)
+och godkänn dem i Förena. Om den tidigare DCR-registreringen saknar dem behöver
+klienten registrera de önskade scopen och begära nytt samtycke. En förnyad
+token behåller sitt tidigare val.
+
+Förena serverar två arbetsinstruktioner genom den anslutna MCP-servern.
+Du kan till exempel be ChatGPT att hämta Förenas skill för närvaro.
+Via `search_tools` med `{"query":"skill"}` hittar klienten
+`get_workflow_skill`. Anropa den via `call_tool`:
+
+```json
+{"name":"get_workflow_skill","arguments":{"skill":"forena-narvaro"}}
+```
+
+Använd `forena-aktiviteter` för kalendern. Båda anropen hämtar läsbar Markdown.
+Aktivitets- och närvarooperationerna kontrollerar sina egna samtycken och roller.
+
+Efter OAuth kan en klient med MCP-revision 2026-07-28 upptäcka
+`io.modelcontextprotocol/skills` i `server/discover`, lista med `skills/list`,
+hämta manifest med `skills/get` och läsa den returnerade URI:n med
+`resources/read`. `resources/list` och `resources/read` fungerar även för den
+äldre transporten. Varje manifest anger byteantal och SHA-256 för den
+versionshanterade `SKILL.md` som Förena skickar. Källorna följer med i
+Next-bygget av `/api/mcp`.
+
+MCP:s klientmatris anger partiellt stöd i ChatGPT. Värdklienten bestämmer hur
+en läst skill får aktiveras. Protokolltesterna verifierar hämtning från Förena.
+Aktivering i den avsedda ChatGPT-arbetsytan återstår att verifiera efter driftsättning.
+[Officiell MCP Skills-specifikation](https://modelcontextprotocol.io/extensions/skills/overview)
+och [klientmatris](https://modelcontextprotocol.io/extensions/client-matrix)
