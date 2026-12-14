@@ -1,4 +1,4 @@
-import { registerCatalogTarget } from './operation-catalog.mjs';
+import { catalogTarget } from './operation-catalog.mjs';
 import { permitsTeam } from './grant-scopes.mjs';
 import { z } from 'zod';
 import { signalScope } from '../../../tools/mcp-issuer/scopes.mjs';
@@ -28,11 +28,10 @@ async function readCurrentSignals(client, teamId) {
   return z.array(signal).parse(data);
 }
 
-export function registerCapabilitySignals(server, client, binding, missingPermission) {
-  return registerCatalogTarget(server, 'get_capability_signals', signalScope, {
+export function capabilitySignalsTarget(client, binding, missingPermission) {
+  return catalogTarget('get_capability_signals', signalScope, {
     description: 'Visa högst 25 aktiva truppsignaler i det godkända laget' + (binding.teamId ? ' ' + binding.teamId : '') + '.',
     inputSchema: z.strictObject({ teamId: z.guid() }),
-    annotations: { readOnlyHint: true, openWorldHint: false },
   }, async ({ teamId }) => {
     const challenge = missingPermission(signalScope);
     if (challenge) return challenge;

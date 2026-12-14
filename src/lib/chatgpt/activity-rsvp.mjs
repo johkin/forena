@@ -1,4 +1,5 @@
 import { permitsTeam } from './grant-scopes.mjs';
+import { catalogTarget } from './operation-catalog.mjs';
 import { z } from 'zod';
 import { summaryScope, inviteesScope } from '../../../tools/mcp-issuer/scopes.mjs';
 import { canManageInvitations } from './membership.mjs';
@@ -10,13 +11,11 @@ const counts = z.object({ accepted: count, declined: count, pending: count });
 const invitee = z.object({ response, people: z.object({ display_name: z.string() }) });
 const unavailable = () => ({ isError: true, content: [{ type: 'text', text: 'Aktiviteten är inte tillgänglig eller läsbehörighet saknas.' }] });
 
-export function registerActivityRsvp(server, client, binding, missingPermission) {
-  server.registerTool('get_activity_rsvp_summary', {
+export function activityRsvpTarget(client, binding, missingPermission) {
+  return catalogTarget('get_activity_rsvp_summary', [summaryScope, inviteesScope], {
     description: 'Visa antal ja, nej och ej svarat. Ta activityId från get_team_overview. Begär namn och svar med include_invitees och följ nextOffset för fler kallade.',
     inputSchema: z.strictObject({ teamId: z.guid(), activityId: z.guid(), include_invitees: z.boolean().default(false),
       offset: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER - pageSize).default(0) }),
-    annotations: { readOnlyHint: true, openWorldHint: false },
-    _meta: { securitySchemes: [summaryScope, inviteesScope].map(scope => ({ type: 'oauth2', scopes: [scope] })) },
   }, async ({ teamId, activityId, include_invitees, offset = 0 }) => {
     const challenge = include_invitees ? missingPermission(inviteesScope)
       : missingPermission(inviteesScope) && missingPermission(summaryScope);
