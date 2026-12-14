@@ -199,14 +199,19 @@ for (const [index, scenario] of scenarios.entries()) {
           const frame = document.querySelector('iframe');
           window.addEventListener('message', event => {
             if (event.source !== frame.contentWindow) return;
-            const { method, id } = event.data;
+            const { method, id, params } = event.data;
             if (method === 'ui/initialize') {
               frame.contentWindow.postMessage({ jsonrpc: '2.0', id, result: {
                 protocolVersion: '2026-01-26', hostInfo: { name: 'Testvärd', version: '1' },
-                hostCapabilities: {}, hostContext: {},
+                hostCapabilities: { serverTools: {} }, hostContext: {},
               } }, '*');
             } else if (method === 'ui/notifications/initialized') {
               frame.contentWindow.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: result }, '*');
+            } else if (method === 'tools/call' && params?.name === 'call_tool' &&
+              params.arguments?.name === 'get_team_overview' && params.arguments.arguments?.teamId === result.structuredContent.teams[0]?.id) {
+              frame.contentWindow.postMessage({ jsonrpc: '2.0', id, result: {
+                content: [{ type: 'text', text: 'Syntetisk lagöversikt via katalogen' }],
+              } }, '*');
             }
           });
           frame.srcdoc = html;
@@ -214,6 +219,8 @@ for (const [index, scenario] of scenarios.entries()) {
         const widget = page.frameLocator('iframe');
         await widget.getByText(teams[0].name, { exact: true }).first().waitFor();
         assert.equal(await widget.getByRole('listitem').count(), teams.length);
+        await widget.getByRole('button', { name: /Visa lagöversikt/ }).first().click();
+        await widget.getByText('Syntetisk lagöversikt via katalogen').waitFor();
         for (const width of [390, 1280]) {
           await page.setViewportSize({ width, height: 844 });
           assert.ok(await widget.locator('html').evaluate(el => el.scrollWidth <= el.clientWidth));
