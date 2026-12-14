@@ -159,6 +159,8 @@ it('discovers a consented laglista even without readable teams and exposes its o
   const list = () => call('call_tool', { name: 'list_my_teams', arguments: {} });
   expect((await list()).structuredContent.teams.map(team => team.id)).toEqual([first, second]);
   view.clear();
+  expect((await call('search_tools', { query: 'list_my_teams' })).structuredContent.tools)
+    .toEqual([expect.objectContaining({ name: 'list_my_teams', callable_via: 'call_tool' })]);
   expect((await list()).structuredContent).toEqual({ teams: [] });
   const result = await rpc('resources/read', { uri: 'ui://forena/mina-lag-v1.html' });
   expect(result.contents[0].mimeType).toBe('text/html;profile=mcp-app');
