@@ -111,14 +111,13 @@ export function BrowserFrontendExamples({ linkComponent }: { linkComponent?: Nav
     <section><h2>E-post verifierad</h2><EmailVerification verified onVerify={() => {}} /></section>
     <section><h2>Ogiltig verifieringslänk</h2><EmailVerification error="Länken är ogiltig eller har gått ut." onVerify={() => {}} /></section>
     <section><h2>OAuth-godkännande</h2><OAuthConsent example data={{clientId:"example",clientName:"Exempelklient",state:"example",scope:"mcp:read",resource:"https://example.invalid/api/mcp",csrfParameter:"_csrf",csrfToken:"example"}} /></section>
-    <section><h2>Val av behörigheter</h2><TeamReadConsent requestedScopes={["teams.read", "teams.list", "teams.overview", "signals.read"]} clientId="exempelklient" redirectUri="https://example.invalid/callback" /></section>
-    <section><h2>Samtycke för lagöversikter</h2><TeamReadConsent requestedScopes={["teams.overview"]} clientId="exempelklient" redirectUri="https://example.invalid/callback" /></section>
-    <section><h2>Samtycke för truppsignaler</h2><TeamReadConsent requestedScopes={["signals.read"]} clientId="exempelklient" redirectUri="https://example.invalid/callback" /></section>
-    <section><h2>Aktiviteter och närvaro</h2><TeamReadConsent requestedScopes={["activities.read", "activities.manage", "attendance.read", "attendance.write"]} clientId="exempelklient" redirectUri="https://example.invalid/callback" /></section>
+    <section><h2>Val av behörigheter</h2><TeamReadConsent requestedScopes={["user.read", "user.write"]} clientId="exempelklient" redirectUri="https://example.invalid/callback" /></section>
+    <section><h2>Samtycke till läsning</h2><TeamReadConsent requestedScopes={["user.read"]} clientId="exempelklient" redirectUri="https://example.invalid/callback" /></section>
+    <section><h2>Samtycke till ändring</h2><TeamReadConsent requestedScopes={["user.write"]} clientId="exempelklient" redirectUri="https://example.invalid/callback" /></section>
+    <section><h2>Aktiviteter och närvaro</h2><TeamReadConsent requestedScopes={["user.read", "user.write", "attendance.read", "attendance.write"]} clientId="exempelklient" redirectUri="https://example.invalid/callback" /></section>
     <ActivityReview linkComponent={linkComponent} title="Skapa aktivitet" lines={["Exempelklubben · Lag A · Europe/Stockholm", "Träning · 2027-04-01 18:00 – 19:00", "Ett tillfälle utan kallelser."]} />
     <section><h2>Samtycke för klubbstart</h2><TeamReadConsent requestedScopes={["clubs.setup.status", "clubs.setup.preview"]} clientId="exempelklient" redirectUri="https://example.invalid/callback" /></section>
     <section><h2>Samtycke för kallelsestatus</h2><TeamReadConsent requestedScopes={["rsvp.summary", "rsvp.invitees"]} clientId="exempelklient" redirectUri="https://example.invalid/callback" /></section>
-    <section><h2>Samtycke för laglistan</h2><TeamReadConsent requestedScopes={["teams.list"]} clientId="exempelklient" redirectUri="https://example.invalid/callback" /></section>
     <section><h2>Lagöversikt i MCP</h2><TeamListExample /><TeamListExample empty /></section>
     <section><h2>Samtycke för lagläsning</h2><TeamReadConsent clientId="exempelklient" redirectUri="https://example.invalid/callback" /></section>
     <section><h2>Samtycke utan tillgängliga lag</h2><TeamReadConsent eligible={[]} clientId="exempelklient" redirectUri="https://example.invalid/callback" /></section>

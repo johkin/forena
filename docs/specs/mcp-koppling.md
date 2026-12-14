@@ -124,7 +124,7 @@ Källor: [MCP-konfiguration](../../backend/src/main/kotlin/se/forena/api/mcp/Mcp
   början av datumet 30 dagar senare i respektive förenings tidszon. Avslutade
   aktiviteter ska inte ingå i förvalet. Annat framtida datumintervall ska kunna
   anges. I Next får `list_activities` även söka bakåt i ett angivet lag med
-  uttryckligt `from`, OAuth-scope `activities.read` och aktuell `team.view`.
+  uttryckligt `from`, OAuth-scope `user.read` i Next och aktuell `team.view`.
   Resultat ska pagineras med högst 50 aktiviteter per sida och tydlig
   fortsättningsmarkör; inga ytterligare träffar får döljas som ett komplett svar.
 - K-013: Ett obekräftat aktivitetsförslag ska gälla i 30 minuter från skapandet.

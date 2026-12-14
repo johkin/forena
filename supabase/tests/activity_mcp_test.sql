@@ -95,7 +95,7 @@ set local role service_role;
 select public.mcp_oauth_store(repeat('a',64),'upsert','Grant','test-grant','{}',3600);
 select public.mcp_oauth_store(repeat('a',64),'upsert','ChatGPTConsent','test-grant',
  jsonb_build_object('grantId','test-grant','userId',pg_temp.id(1),'clientId','test-client','resource','https://example.invalid/api/mcp',
- 'teamId',null,'consentVersion',2,'scope','activities.manage','activityPermissions',jsonb_build_array('activities.manage')),3600);
+ 'teamId',null,'consentVersion',3,'scope','user.write','activityPermissions',jsonb_build_array('user.write')),3600);
 select set_config('test.plan',jsonb_build_object('action','create','teamId',pg_temp.id(5),'timeZone','Europe/Stockholm',
  'fields',jsonb_build_object('title','Serie','activityTypeId',pg_temp.id(7),'location','Hall','description',''),
  'occurrences','[{"startsAt":"2030-03-24T17:00Z","endsAt":"2030-03-24T18:00Z"},{"startsAt":"2030-03-31T16:00Z","endsAt":"2030-03-31T17:00Z"}]'::jsonb,

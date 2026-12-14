@@ -130,7 +130,7 @@ export function createActivityReviews({ secret, origin, namespace, bindings, use
       binding?.userId !== payload.sub ||
       binding?.clientId !== payload.clientId ||
       binding?.grantId !== payload.grantId ||
-      !grantedScopes(binding, resource, binding?.scope).includes('activities.manage')
+      !grantedScopes(binding, resource, binding?.scope).includes('user.write')
     )
       throw new Error('Åtkomst saknas.');
     const client = userClient(binding.accessToken);

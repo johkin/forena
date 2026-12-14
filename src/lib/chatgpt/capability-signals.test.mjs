@@ -34,7 +34,7 @@ it('reads only active squad facts with the approved user session and current inv
   });
   vi.spyOn(client.auth, 'getUser').mockResolvedValue({ data: { user: { id: 'synthetic' } }, error: null });
   const server = { registerTool: vi.fn() };
-  registerCapabilitySignals(server, client, { teamId, userId: 'synthetic', accessToken: 'web-session' }, () => undefined);
+  registerCapabilitySignals(server, client, { teamId: null, consentVersion: 3, userId: 'synthetic', accessToken: 'web-session' }, () => undefined);
   const [name, , read] = server.registerTool.mock.calls[0];
   expect(name).toBe('get_capability_signals');
   const result = await read({ teamId });

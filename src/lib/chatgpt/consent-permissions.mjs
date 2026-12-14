@@ -3,6 +3,9 @@ import { clubScopes, scope, listScope, overviewScope, signalScope, summaryScope,
 import { memberCanRead, canManageInvitations } from './membership.mjs';
 
 export const activityPermissions = {
+  'user.read': 'team.view',
+  'activity.types': 'activity.manage',
+  'user.write': 'activity.manage',
   'activities.read': 'team.view',
   'activities.manage': 'activity.manage',
   'attendance.read': 'attendance.manage',

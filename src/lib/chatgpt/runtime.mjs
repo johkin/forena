@@ -7,7 +7,7 @@ import { createLocalJWKSet } from 'jose';
 import { createClient } from '@supabase/supabase-js';
 import { createServerClient, parseCookieHeader, serializeCookieHeader } from '@supabase/ssr';
 import { createIssuer, approveConsent } from '../../../tools/mcp-issuer/issuer.mjs';
-import { activityScopes, supportedScopes, parseScopes } from '../../../tools/mcp-issuer/scopes.mjs';
+import { reviewedActivityScopes, userScopes as supportedScopes, parseScopes } from '../../../tools/mcp-issuer/scopes.mjs';
 import { grantedScopes } from './grant-scopes.mjs';
 import { openStore } from './store.mjs';
 import { grantableScopes } from './consent-permissions.mjs';
@@ -30,7 +30,7 @@ export function createRuntime() {
   })) });
   const resource = origin + '/api/mcp';
   const matchesConsent = ({ scope: requested, resource: target }) =>
-    parseScopes(requested).length > 0 && (target === undefined || target === resource);
+    parseScopes(requested, supportedScopes).length > 0 && (target === undefined || target === resource);
   const provider = createIssuer({ origin, resource, scopes: supportedScopes, jwks, cookieKeys, Adapter,
     routes: { authorization: '/api/chatgpt/auth', registration: '/api/chatgpt/reg', token: '/api/chatgpt/token',
       revocation: '/api/chatgpt/revoke', jwks: '/api/chatgpt/jwks' },
@@ -90,18 +90,18 @@ export function createRuntime() {
     }
     const form = new URLSearchParams(body);
     if (form.get('decision') !== 'approve') return provider.interactionFinished(req, res, { error: 'access_denied' });
-    const requested = parseScopes(params.scope);
-    if (form.get('consentVersion') !== '2' || form.has('teamId')) return res.writeHead(403).end();
+    const requested = parseScopes(params.scope, supportedScopes);
+    if (form.get('consentVersion') !== '3' || form.has('teamId')) return res.writeHead(403).end();
     const selected = form.getAll('permission');
-    const approved = parseScopes(selected.join(' '));
+    const approved = parseScopes(selected.join(' '), supportedScopes);
     if (!approved.length || !approved.every(item => requested.includes(item))) return res.writeHead(403).end();
     const eligible = await grantableScopes(client, userId, approved);
     if (eligible.length !== approved.length) return res.writeHead(403).end();
     await approveConsent(provider, req, res, resource, grantId => {
       const ttl = Math.min(86400, browser.session.expires_at - Math.ceil(Date.now() / 1000));
       if (!(ttl > 0)) throw new Error('Session expired');
-      return bindings.upsert(grantId, { grantId, clientId: params.client_id, scope: approved.join(' '), activityPermissions:approved.filter(item => activityScopes.includes(item)), resource, consentVersion: 2, teamId: null, userId, accessToken }, ttl);
-    }, approved.join(' '));
+      return bindings.upsert(grantId, { grantId, clientId: params.client_id, scope: approved.join(' '), activityPermissions: approved.filter(item => reviewedActivityScopes.includes(item)), resource, consentVersion: 3, teamId: null, userId, accessToken }, ttl);
+    }, approved.join(' '), supportedScopes);
   }
 
   async function consentDetails(uid, account) {
@@ -109,7 +109,7 @@ export function createRuntime() {
     const record = await new Adapter('Interaction').find(uid);
     if (record?.prompt?.name !== 'consent' || record.session?.accountId !== account ||
         !matchesConsent(record.params)) return null;
-    return { requestedScopes: parseScopes(record.params.scope), clientId: record.params.client_id, redirectUri: record.params.redirect_uri, action: '/api/chatgpt/interaction/' + uid };
+    return { requestedScopes: parseScopes(record.params.scope, supportedScopes), clientId: record.params.client_id, redirectUri: record.params.redirect_uri, action: '/api/chatgpt/interaction/' + uid };
   }
   async function admit(bucket, request) {
     const address = local ? request.socket.remoteAddress : request.headers['x-vercel-forwarded-for'];

@@ -1,6 +1,6 @@
 import Provider, { errors } from 'oidc-provider';
 
-import { parseScopes, scope, clubScopes, activityScopes } from './scopes.mjs';
+import { parseScopes, scope } from './scopes.mjs';
 export { scope } from './scopes.mjs';
 
 function validRedirect(uri) {
@@ -23,7 +23,7 @@ export function createIssuer({ origin, resource, scopes = [scope], redirect, jwk
     adapter: Adapter, jwks, cookies: { keys: cookieKeys }, findAccount,
     clients: [], scopes, responseTypes: ['code'],
     clientAuthMethods: ['none'], pkce: { required: () => true },
-    clientDefaults: { scope: scopes.filter(item => !clubScopes.includes(item) && !activityScopes.includes(item)).join(' '), token_endpoint_auth_method: 'none' },
+    clientDefaults: { scope: scopes.filter(item => item === scope || item === 'user.read' || item === 'user.write').join(' '), token_endpoint_auth_method: 'none' },
     extraClientMetadata: {
       properties: ['scope'],
       validator(_ctx, _key, _value, client) {
@@ -56,10 +56,10 @@ export function createIssuer({ origin, resource, scopes = [scope], redirect, jwk
 }
 
 // Called by the host only after authenticating the session and collecting approval.
-export async function approveConsent(provider, req, res, resource, bindGrant, approvedScope = scope) {
+export async function approveConsent(provider, req, res, resource, bindGrant, approvedScope = scope, supported) {
   const { prompt, params, session } = await provider.interactionDetails(req, res);
-  const requested = parseScopes(params.scope);
-  const approved = parseScopes(approvedScope);
+  const requested = parseScopes(params.scope, supported);
+  const approved = parseScopes(approvedScope, supported);
   if (prompt.name !== 'consent' || !session?.accountId || !approved.length || !approved.every(item => requested.includes(item))
       || (params.resource !== undefined && params.resource !== resource)) {
     throw new Error('Interaction does not match the MCP consent');

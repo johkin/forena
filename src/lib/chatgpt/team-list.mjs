@@ -1,4 +1,4 @@
-import { listScope } from '../../../tools/mcp-issuer/scopes.mjs';
+import { listScope, oauthScope } from '../../../tools/mcp-issuer/scopes.mjs';
 import { z } from 'zod';
 import { widgetHtml } from './team-list-widget';
 
@@ -34,7 +34,7 @@ export function registerTeamList(server, client, binding, missingPermission) {
   server.registerTool('list_my_teams', {
     description: 'Visa en översikt över de lag du har läsbehörighet till i Förena.',
     inputSchema: z.strictObject({}), annotations: { readOnlyHint: true, openWorldHint: false },
-    _meta: { securitySchemes: [{ type: 'oauth2', scopes: [listScope] }], ui: { resourceUri: widgetUri } },
+    _meta: { securitySchemes: [{ type: 'oauth2', scopes: [oauthScope(listScope)] }], ui: { resourceUri: widgetUri } },
   }, async () => {
     const challenge = missingPermission(listScope);
     if (challenge) return challenge;

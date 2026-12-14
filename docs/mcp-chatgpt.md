@@ -244,8 +244,7 @@ detta prov med den faktiska klienten.
 Installationens MCP-adress är `https://forena-johkin.vercel.app/api/mcp`. Här avser
 Vercel Production den befintliga testinstallationen. Samma ingång erbjuder `get_team_member_names`, `list_my_teams`, `get_team_overview`, `get_capability_signals` och laglistans UI-resurs.
 
-1. Användaren loggar in via Supabase. För medlemsnamn väljer användaren ett lag. Aktivt medlemskap
-   och `team.view` kontrolleras vid godkännande och verktygsanrop.
+1. Användaren loggar in via Supabase. I samtyckesdialogen väljer användaren behörigheter. Förena kontrollerar aktivt medlemskap och `team.view` när klienten ber om ett lags medlemsnamn.
 2. Behåll den redan applicerade migrationen `20261204000000_chatgpt_oauth.sql`.
    Kör sedan `20261204010000_chatgpt_oauth_rpc.sql` med ordinarie migrationsflöde.
    Den behåller posterna och rensningsjobbet, skapar en PostgREST-funktion i
@@ -350,7 +349,7 @@ För lokalt webbläsarprov, använd repoets disponibla Supabase-seed med
 Bygg Next med dessa webbinställningar och starta på 127.0.0.1:43005. Kör
 testpaketets TLS-proxy med `FORENA_SMOKE_TARGET=next NODE_ENV=test` enligt
 [den lokala provguiden](../tools/mcp-issuer/README.md). Kör därefter
-`FORENA_SMOKE_TARGET=next node tools/mcp-issuer/preview-smoke.mjs` med lokalt certifikat betrott i
+`FORENA_SMOKE_TARGET=next node tools/mcp-issuer/preview-smoke.mjs --matrix` med lokalt certifikat betrott i
 Node. Det använder Chromium, verkligt lösenordsformulär, avböjt och beviljat
 samtycke, kodväxling, refresh och verktygsanrop. Ingen separat utfärdarprocess
 behövs för detta prov. Kör även `node tools/mcp-issuer/store-smoke.mjs` för
@@ -363,36 +362,11 @@ Använd en plugin med OAuth och automatisk klientregistrering till
 ChatGPT efter leverans. En anslutning till den avvecklade adressen
 `/api/mcp/teams` behöver bytas tillbaka till `/api/mcp` och auktoriseras igen.
 
-- Be ChatGPT ”Visa mina lag i Förena”. Med `teams.list` kan du godkänna
-  laglistan utan lagval. Verktyget visar namn, klubb och sektion för lag som
-  ditt konto för närvarande får läsa, inklusive framtida lag. MCP Apps-värdar
-  kan visa listan i chatten. Samma resultat innehåller även text.
-- Välj **Visa lagöversikt** på lagkortet eller be om översikten i samtalet.
-  Med `teams.overview` godkänner du aktivitetstyper, starttider och dina
-  hanteringsrättigheter för alla läsbara lag, inklusive framtida lag. Äldre
-  samtycken behöver kompletteras. Klicket har verifierats i Chromium med
-  komponentgalleriets lokala MCP Apps-värd vid 390 och 1280 pixlars bredd.
-  Klick och omsamtycke i verklig ChatGPT återstår att verifiera.
-- Be sedan om medlemsnamnen i ett syntetiskt lag. Med `teams.read` kan klienten läsa visningsnamn där du är aktiv ledare eller deltagare och har `team.view`. Begärda läsbehörigheter med minst ett tillåtet lag är förvalda. Du kan kryssa ur dem innan du godkänner. Utan godkännande beviljas ingenting.
-- Lagbundna verktyg kräver ett explicit `teamId`. Saknas det avvisas anropet. Klienten kan först använda `list_my_teams` om du även godkänt `teams.list`. Nya samtycken följer aktuell behörighet även för lag som tillkommer.
+- Välj **Läs** (`user.read`) för laglista, lagöversikt, medlemsnamn, truppsignaler, kalender och aktivitetstyper. Medlemskap och behörighet i det valda laget kontrolleras vid anropet.
+- Välj **Ändra** (`user.write`) för att förbereda aktivitetsändringar. Valet är avmarkerat från början och kan godkännas separat. Användaren granskar förslaget i Förena före genomförande.
+- Kallelsestatistik, namngivna kallelsesvar, intern närvaro och administrativ klubbstart kräver sina egna samtycken.
 
-En befintlig medlemsanslutning behåller sitt lag och sitt scope vid
-tokenförnyelse. Laglistan kräver nytt samtycke. Om ChatGPT inte frågar efter
-behörigheten, återanslut samma plugin via OAuth. Om den tidigare dynamiska
-registreringen endast omfattar `teams.read`, registrera anslutningen på nytt
-med DCR på samma adress. Verktygen annonserar sina egna OAuth-scopes.
-Medlemsverktyget har tidigare provats i verklig ChatGPT. Automatisk
-omauktorisering från en installerad plugin och laglistans rendering i ChatGPT
-behöver verifieras efter godkänd leverans.
-[OpenAI om autentisering](https://developers.openai.com/plugins/build/auth)
-och [UI i MCP-servern](https://developers.openai.com/plugins/build/chatgpt-ui).
-
-För `get_capability_signals` begär klienten `signals.read` och användaren
-godkänner läsning i sina behöriga lag. Förena kontrollerar aktuell `team.view` och `invitation.manage` vid både samtycke
-och läsning. Verktyget returnerar lag-ID och högst 25 aktiva truppsignaler
-med aktivitets-ID, önskat antal, antal ja och nivå. Tidigare samtycken behåller
-sina ursprungliga behörigheter även när klienten förnyar sin token.
-Det lokala webbläsarprovet för verktyget körs med `FORENA_SMOKE_TARGET=next node tools/mcp-issuer/preview-smoke.mjs --signals`.
+Återanslut befintliga kopplingar och lämna nytt samtycke. Registrera om klienten via DCR om dess tidigare registrering endast omfattar utfasade scopes. Tidigare godkännanden ger ingen åtkomst vid anrop eller tokenförnyelse. Adressen är fortfarande `/api/mcp`.
 
 ### Verifiera katalogen i befintliga Förena 2 efter driftsättning
 
@@ -400,11 +374,11 @@ Det lokala webbläsarprovet för verktyget körs med `FORENA_SMOKE_TARGET=next n
    verktygsdefinitioner en gång. Kontrollera att `search_tools`, `call_tool`
    och `stage_tool` visas tillsammans med de tidigare direktverktygen.
 2. Använd ett syntetiskt lag där testkontot har `team.view` och har godkänt
-   `teams.overview` i anslutningen. Be Förena 2
+   `user.read` i anslutningen. Be Förena 2
    söka efter `get_team_overview` med `search_tools` för lagets id. Be den sedan
    följa träffens `callable_via` (`call_tool`) med samma namn och lag-id.
    Jämför svaret med direktverktyget. Ett konto med endast äldre medlemssamtycke
-   får en tom sökträff. Godkänn önskat lässcope i det befintliga OAuth-flödet
+   behöver återansluta. Godkänn önskat lässcope i det befintliga OAuth-flödet
    för att använda motsvarande operation.
 3. Sök efter `preview_create_club` med ett vanligt testkonto. Sökningen ska vara
    tom. Med en testsystemadministratör som uttryckligen godkänt

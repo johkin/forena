@@ -1,7 +1,7 @@
 import { workflowSkills } from './workflow-skills.mjs';
 import { activityCatalog } from './activity-operations.mjs';
 import { permitsTeam, grantedScopes } from './grant-scopes.mjs';
-import { scope } from '../../../tools/mcp-issuer/scopes.mjs';
+import { scope, oauthScope } from '../../../tools/mcp-issuer/scopes.mjs';
 import { errors, jwtVerify } from 'jose';
 import { createMcpHandler, isLegacyRequest, McpServer, WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/server';
 import { z } from 'zod';
@@ -43,9 +43,9 @@ export async function serveResource(request, { origin, keys, bindings, userClien
   const client = userClient(binding.accessToken);
   const server = new McpServer({ name: 'forena', version: '0.1.0' });
   function missingPermission(required) {
-    if (binding.scopes.includes(required)) return;
+    if (binding.scopes.includes(oauthScope(required))) return;
     return { isError: true, content: [{ type: 'text', text: 'Godkänn behörigheten i Förena.' }],
-      _meta: { 'mcp/www_authenticate': [`Bearer error="insufficient_scope", scope="${required}", resource_metadata="${metadata}"`] } };
+      _meta: { 'mcp/www_authenticate': [`Bearer error="insufficient_scope", scope="${oauthScope(required)}", resource_metadata="${metadata}"`] } };
   }
   const preview = await registerClubSetup(server, client, binding);
   const signals = registerCapabilitySignals(server, client, binding, missingPermission);
@@ -63,7 +63,7 @@ export async function serveResource(request, { origin, keys, bindings, userClien
   registerTeamList(server, client, binding, missingPermission);
   server.registerTool('get_team_member_names', {
     description: teamId ? 'Hämta medlemmarnas visningsnamn i det godkända laget ' + teamId : 'Hämta medlemmarnas visningsnamn i ett godkänt lag',
-    _meta: { securitySchemes: [{ type: 'oauth2', scopes: [scope] }] },
+    _meta: { securitySchemes: [{ type: 'oauth2', scopes: [oauthScope(scope)] }] },
     inputSchema: z.object({ teamId: z.guid() }), annotations: { readOnlyHint: true, openWorldHint: false },
   }, async ({ teamId: requested }) => {
     const challenge = missingPermission(scope);

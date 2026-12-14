@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import fetchCookie from 'fetch-cookie';
 import { jwtVerify, createLocalJWKSet } from 'jose';
-import { scope } from './issuer.mjs';
+const scope = 'user.write';
 
 test('public registration, explicit consent, restart, refresh and revocation', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'issuer-'));
@@ -37,7 +37,7 @@ test('public registration, explicit consent, restart, refresh and revocation', a
   const register = callback => fetch(discovery.registration_endpoint, {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ redirect_uris: [callback], grant_types: ['authorization_code', 'refresh_token'],
-      response_types: ['code'], scope, token_endpoint_auth_method: 'none' }),
+      response_types: ['code'], token_endpoint_auth_method: 'none' }),
   });
   assert.equal((await register(redirect + '/other')).status, 400);
   const registration = await register(redirect);
@@ -46,7 +46,7 @@ test('public registration, explicit consent, restart, refresh and revocation', a
   const verifier = randomBytes(48).toString('base64url');
   const auth = new URL(discovery.authorization_endpoint);
   auth.search = new URLSearchParams({ response_type: 'code', client_id: client.client_id,
-    redirect_uri: redirect, resource, scope, code_challenge_method: 'S256',
+    redirect_uri: redirect, resource, scope: 'user.read user.write', code_challenge_method: 'S256',
     code_challenge: createHash('sha256').update(verifier).digest('base64url') });
   const withoutPkce = new URL(auth);
   withoutPkce.searchParams.delete('code_challenge_method');
@@ -65,7 +65,7 @@ test('public registration, explicit consent, restart, refresh and revocation', a
         assert.ok(html.includes(client.client_id) && html.includes(resource) && html.includes(scope));
         const login = html.includes('Logga in som synthetic-user');
         response = await browser(url, { method: 'POST', redirect: 'manual',
-          headers: { origin }, body: new URLSearchParams({ decision: login ? 'approve' : decision }) });
+          headers: { origin }, body: new URLSearchParams({ decision: login ? 'approve' : decision, ...(!login && { permission: scope }) }) });
       }
       assert.ok(response.headers.has('location'), await response.text());
       url = new URL(response.headers.get('location'), origin);

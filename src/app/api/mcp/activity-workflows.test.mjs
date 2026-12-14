@@ -24,13 +24,13 @@ const save = example('narvaro');
 const { teamId, activityTypeId } = create.arguments;
 const { activityId } = save.arguments;
 const seriesId = '60000000-0000-4000-8000-000000000001';
-const scopes = ['activities.read', 'activities.manage', 'attendance.read', 'attendance.write'];
+const scopes = ['user.read', 'user.write', 'attendance.read', 'attendance.write'];
 let keys;
 beforeAll(async () => {
   keys = await generateKeyPair('RS256');
 });
 
-async function fixture() {
+async function fixture(granted = scopes) {
   const state = {
     actor: 'manager',
     zone: 'Europe/Stockholm',
@@ -44,9 +44,9 @@ async function fixture() {
       accessToken: 'session',
       userId: 'manager',
       resource,
-      scope: scopes.join(' '),
-      activityPermissions: scopes,
-      consentVersion: 2,
+      scope: granted.join(' '),
+      activityPermissions: granted,
+      consentVersion: 3,
       teamId: null,
     },
   };
@@ -75,7 +75,8 @@ async function fixture() {
           case '/auth/v1/user':
             return Response.json({ id: state.actor });
           case '/rest/v1/rpc/has_team_permission':
-            return Response.json(state.permitted && args.target_team_id === teamId);
+            return Response.json(state.permitted && (args.target_team_id === teamId ||
+              (args.target_team_id === seriesId && args.target_permission === 'team.view')));
           case '/rest/v1/teams': {
             if (select === 'id') return Response.json([{ id: teamId }]);
             if (select.includes('organizations!inner'))
@@ -173,7 +174,7 @@ async function fixture() {
     authorize: async (args) => state.approvals.push(args),
   });
   Object.assign(runtime, { origin, keys: keys.publicKey, bindings, userClient: () => client, reviews });
-  const token = await new SignJWT({ scope: scopes.join(' '), grant_id: 'grant', client_id: 'client' })
+  const token = await new SignJWT({ scope: granted.join(' '), grant_id: 'grant', client_id: 'client' })
     .setSubject('manager')
     .setAudience(resource)
     .setIssuer(origin)
@@ -206,6 +207,16 @@ async function fixture() {
   const call = (name, args) => rpc('tools/call', { name, arguments: args });
   return { state, browser, reviews, call, rpc };
 }
+
+it('keeps read and write independent and checks management in the selected team', async () => {
+  const read = await fixture(['user.read']);
+  expect((await read.call('stage_tool', create)).isError).toBe(true);
+  const write = await fixture(['user.write']);
+  expect((await write.call('call_tool', { name: 'list_activity_types', arguments: { teamId } })).isError).toBe(true);
+  expect((await write.call('stage_tool', create)).structuredContent.count).toBeGreaterThan(0);
+  expect((await write.call('stage_tool', { ...create, arguments: { ...create.arguments, teamId: seriesId } })).isError).toBe(true);
+  expect(write.state.writes).toEqual([]);
+});
 
 it('discovers the current schemas and stages the documented single/series workflow without writing', async () => {
   const { state, call, browser, reviews } = await fixture();

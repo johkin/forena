@@ -1,9 +1,10 @@
+import { oauthScope } from '../../../tools/mcp-issuer/scopes.mjs';
 import { z } from 'zod';
 import { grantableScopes } from './consent-permissions.mjs';
 
 // Keep the direct tool and the explicitly selected catalog target on the same handler and schema.
 export function registerCatalogTarget(server, name, scope, config, handler) {
-  const securitySchemes = [{ type: 'oauth2', scopes: [scope] }];
+  const securitySchemes = [{ type: 'oauth2', scopes: [oauthScope(scope)] }];
   server.registerTool(name, { ...config, _meta: { ...config._meta, securitySchemes } }, handler);
   return { name, scope, description: config.description, inputSchema: config.inputSchema, handler };
 }
@@ -24,7 +25,7 @@ function describe({ name, callable_via, description, inputSchema }) {
 }
 
 export function registerOperationCatalog(server, client, binding, targets, guide) {
-  const allowed = [...targets.filter(target => binding.scopes.includes(target.scope)), guide];
+  const allowed = [...targets.filter(target => binding.scopes.includes(oauthScope(target.scope))), guide];
   server.registerTool('search_tools', {
     description: 'Sök tillgängliga operationer med namn eller sökord. Ange teamId för ett visst lag. Sök på skill för arbetsinstruktioner.',
     inputSchema: z.strictObject({ query: z.string().trim().max(100).optional(), teamId: z.guid().optional() }),

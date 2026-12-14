@@ -1,3 +1,4 @@
+import { oauthScope } from '../../../tools/mcp-issuer/scopes.mjs';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { loadActivityConfiguration } from '../activity-configuration';
@@ -312,7 +313,7 @@ const operations = [
   ],
   [
     'list_activity_types',
-    'activities.manage',
+    'activity.types',
     'Visa valbara aktivitetstyper för lagets disciplin.',
     async (client, args) => {
       const config = await loadActivityConfiguration(client, args.teamId);
@@ -392,7 +393,7 @@ export function activityCatalog(client, binding, reviews) {
       try {
         const session = await client.auth.getUser(binding.accessToken);
         if (
-          !binding.scopes.includes(scope) ||
+          !binding.scopes.includes(oauthScope(scope)) ||
           !permitsTeam(binding, args.teamId) ||
           session.error ||
           session.data.user?.id !== binding.userId
