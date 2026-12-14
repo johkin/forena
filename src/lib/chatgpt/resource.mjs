@@ -73,7 +73,7 @@ export async function serveResource(request, { origin, keys, bindings, userClien
     memberNames,
     activityRsvpTarget(client, binding, missingPermission),
     ...await clubSetupTargets(client, binding),
-  ], guide);
+  ], guide, missingPermission);
   // Keep legacy JSON responses and let the SDK negotiate the 2026 request envelope.
   const maxRequestBodySize = 65536;
   if (!await isLegacyRequest(request, undefined, { maxRequestBodySize })) {

@@ -4,7 +4,7 @@ import { grantableScopes } from './consent-permissions.mjs';
 
 // A target is a business operation, not a separately advertised MCP tool.
 export function catalogTarget(name, scope, config, handler) {
-  return { name, scope, description: config.description, inputSchema: config.inputSchema, handler, callable_via: 'call_tool' };
+  return { name, scope, description: config.description, inputSchema: config.inputSchema, handler, callable_via: 'call_tool', consentChallenge: true };
 }
 
 const alternatives = target => Array.isArray(target.scope) ? target.scope : [target.scope];
@@ -25,7 +25,7 @@ function describe({ name, callable_via, description, inputSchema, resourceUri })
   return { name, callable_via, description, inputSchema: z.toJSONSchema(inputSchema, { io: 'input' }), ...(resourceUri ? { resourceUri } : {}) };
 }
 
-export function registerOperationCatalog(server, client, binding, targets, guide) {
+export function registerOperationCatalog(server, client, binding, targets, guide, missingPermission) {
   // A consented laglista can still return a valid empty result. It checks team.view for each returned team.
   const unfiltered = target => target === guide || target.scope === listScope;
   const allowed = [...targets.filter(target => overlaps(target, binding.scopes)), guide];
@@ -56,7 +56,8 @@ export function registerOperationCatalog(server, client, binding, targets, guide
     server.registerTool(name, { description, inputSchema: invokeInput, annotations: {
       ...annotations, readOnlyHint: name === 'stage_tool',
     } }, async input => {
-      const target = allowed.find(item => item.name === input.name && item.callable_via === name);
+      const target = allowed.find(item => item.name === input.name && item.callable_via === name)
+        ?? targets.find(item => item.consentChallenge && item.name === input.name && item.callable_via === name);
       if (!target) return unavailable();
       const args = target.inputSchema.safeParse(input.arguments);
       if (!args.success) return unavailable();
@@ -64,6 +65,10 @@ export function registerOperationCatalog(server, client, binding, targets, guide
         const identity = await client.auth.getUser(binding.accessToken);
         if (identity.error || identity.data.user?.id !== binding.userId) return unavailable();
       } else if (!target.teamIndependent && binding.teamId && args.data.teamId !== binding.teamId) return unavailable();
+      if (target !== guide && !overlaps(target, binding.scopes)) {
+        const [primary, details] = alternatives(target);
+        return missingPermission(args.data.include_invitees && details ? details : primary) ?? unavailable();
+      }
       return target.handler(args.data);
     });
   }

@@ -99,9 +99,9 @@ it.each(['identity', 'role'])('isolates a rejected club %s lookup on the MCP end
   const factory = vi.spyOn(runtime, 'userClient').mockReturnValue(client);
   try {
     const failure = new Error('Synthetic service outage');
+    expect(await list()).toEqual(publicTools);
     if (lookup === 'identity') vi.spyOn(client.auth, 'getUser').mockRejectedValueOnce(failure);
     else vi.spyOn(client, 'rpc').mockRejectedValue(failure);
-    expect(await list()).toEqual(publicTools);
     const names = await discover();
     expect(names).toContain('list_my_teams');
     expect(names).not.toContain('get_club_setup_status');
