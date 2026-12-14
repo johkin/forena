@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -64,8 +65,21 @@ test('public registration, explicit consent, restart, refresh and revocation', a
         const html = await response.text();
         assert.ok(html.includes(client.client_id) && html.includes(resource) && html.includes(scope));
         const login = html.includes('Logga in som synthetic-user');
-        response = await browser(url, { method: 'POST', redirect: 'manual',
-          headers: { origin }, body: new URLSearchParams({ decision: login ? 'approve' : decision, ...(!login && { permission: scope }) }) });
+        const submit = fields => browser(url, { method: 'POST', redirect: 'manual',
+          headers: { origin }, body: new URLSearchParams(fields) });
+        if (!login) {
+          const empty = await submit({ decision: 'approve' });
+          assert.equal(empty.status, 422);
+          const retry = await empty.text();
+          assert.match(retry, /Välj minst en behörighet eller avbryt/);
+          for (const value of ['user.read', 'user.write']) {
+            assert.ok(retry.includes(`type="checkbox" name="permission" value="${value}"`));
+          }
+          assert.doesNotMatch(retry, /\bchecked\b/);
+          assertNoGrant();
+        }
+        response = await submit(login ? { decision: 'approve' }
+          : decision === 'deny' ? { decision: 'deny' } : { decision, permission: scope });
       }
       assert.ok(response.headers.has('location'), await response.text());
       url = new URL(response.headers.get('location'), origin);
@@ -77,7 +91,16 @@ test('public registration, explicit consent, restart, refresh and revocation', a
     }
     assert.fail('Authorization did not finish');
   }
-  assert.equal((await authorize('deny')).get('error'), 'access_denied');
+  function assertNoGrant() {
+    const db = new DatabaseSync(join(dir, 'state.sqlite'), { readOnly: true });
+    try {
+      assert.equal(db.prepare("SELECT count(*) AS total FROM records WHERE model = 'Grant'").get().total, 0);
+    } finally { db.close(); }
+  }
+  const denied = await authorize('deny');
+  assert.equal(denied.get('error'), 'access_denied');
+  assert.equal(denied.has('code'), false);
+  assertNoGrant();
   const code = (await authorize('approve')).get('code');
   assert.ok(code);
   const post = (endpoint, fields) => fetch(endpoint, { method: 'POST',

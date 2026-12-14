@@ -44,18 +44,20 @@ async function interact(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Content-Security-Policy', "default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
   const requested = parseScopes(params.scope, userScopes);
-  if (req.method === 'GET') {
+  function showForm(emptySelection = false) {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     const question = prompt.name === 'login' ? 'Logga in som synthetic-user' : 'Godkänn valda behörigheter';
+    res.statusCode = emptySelection ? 422 : 200;
     res.end(`<!doctype html><html lang="sv"><title>Lokalt MCP-prov</title><h1>${question}</h1>
       <p>Publik klient: ${escape(params.client_id)}</p><p>Återgång: ${escape(params.redirect_uri)}</p>
       <p>Resurs: ${escape(resource)} · Behörighet: ${requested.join(' ')}</p>
+      ${emptySelection ? '<p role="alert">Välj minst en behörighet eller avbryt.</p>' : ''}
       <form method="post">${prompt.name === 'consent' ? requested.map(item =>
         `<label><input type="checkbox" name="permission" value="${item}">${item}</label>`).join('') : ''}
       <button name="decision" value="deny">Avbryt</button>
       <button name="decision" value="approve">${question}</button></form></html>`);
-    return;
   }
+  if (req.method === 'GET') return showForm();
   if (req.method !== 'POST' || req.headers.origin !== origin) return res.writeHead(403).end();
   let decision = '';
   for await (const chunk of req) {
@@ -65,7 +67,9 @@ async function interact(req, res) {
   const form = new URLSearchParams(decision);
   if (form.get('decision') !== 'approve') return provider.interactionFinished(req, res, { error: 'access_denied' });
   if (prompt.name === 'login') return provider.interactionFinished(req, res, { login: { accountId } });
-  await approveConsent(provider, req, res, resource, undefined, form.getAll('permission').join(' '), userScopes);
+  const selected = form.getAll('permission');
+  if (prompt.name === 'consent' && !selected.length) return showForm(true);
+  await approveConsent(provider, req, res, resource, undefined, selected.join(' '), userScopes);
 }
 createServer((req, res) => {
   if (req.headers.host !== new URL(origin).host) return res.writeHead(403).end();
