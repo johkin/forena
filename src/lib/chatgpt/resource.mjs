@@ -7,12 +7,12 @@ import { createMcpHandler, isLegacyRequest, McpServer, WebStandardStreamableHTTP
 import { z } from 'zod';
 import { readTeamMemberNames } from '../mcp/member-names';
 import { memberCanRead } from './membership.mjs';
-import { registerCapabilitySignals } from './capability-signals.mjs';
-import { registerActivityRsvp } from './activity-rsvp.mjs';
-import { registerTeamOverview } from './team-overview.mjs';
-import { registerOperationCatalog } from './operation-catalog.mjs';
-import { registerClubSetup } from './club-setup.mjs';
-import { registerTeamList } from './team-list.mjs';
+import { capabilitySignalsTarget } from './capability-signals.mjs';
+import { activityRsvpTarget } from './activity-rsvp.mjs';
+import { teamOverviewTarget } from './team-overview.mjs';
+import { catalogTarget, registerOperationCatalog } from './operation-catalog.mjs';
+import { clubSetupTargets } from './club-setup.mjs';
+import { registerTeamListResource, teamListTarget } from './team-list.mjs';
 
 export async function serveResource(request, { origin, keys, bindings, userClient, reviews }) {
   const resource = origin + '/api/mcp';
@@ -47,24 +47,12 @@ export async function serveResource(request, { origin, keys, bindings, userClien
     return { isError: true, content: [{ type: 'text', text: 'Godkänn behörigheten i Förena.' }],
       _meta: { 'mcp/www_authenticate': [`Bearer error="insufficient_scope", scope="${required}", resource_metadata="${metadata}"`] } };
   }
-  const preview = await registerClubSetup(server, client, binding);
-  const signals = registerCapabilitySignals(server, client, binding, missingPermission);
-  registerActivityRsvp(server, client, binding, missingPermission);
-  const overview = registerTeamOverview(server, client, binding, missingPermission);
   const { extension, guide } = await workflowSkills();
   extension.attach(server);
-  const catalog = [
-    ...activityCatalog(client, binding, reviews),
-    { ...overview, callable_via: 'call_tool' },
-    { ...signals, callable_via: 'call_tool' },
-  ];
-  if (preview) catalog.push({ ...preview, callable_via: 'stage_tool' });
-  registerOperationCatalog(server, client, binding, catalog, guide);
-  registerTeamList(server, client, binding, missingPermission);
-  server.registerTool('get_team_member_names', {
+  registerTeamListResource(server);
+  const memberNames = catalogTarget('get_team_member_names', scope, {
     description: teamId ? 'Hämta medlemmarnas visningsnamn i det godkända laget ' + teamId : 'Hämta medlemmarnas visningsnamn i ett godkänt lag',
-    _meta: { securitySchemes: [{ type: 'oauth2', scopes: [scope] }] },
-    inputSchema: z.object({ teamId: z.guid() }), annotations: { readOnlyHint: true, openWorldHint: false },
+    inputSchema: z.strictObject({ teamId: z.guid() }),
   }, async ({ teamId: requested }) => {
     const challenge = missingPermission(scope);
     if (challenge) return challenge;
@@ -77,6 +65,15 @@ export async function serveResource(request, { origin, keys, bindings, userClien
     }
     return { isError: true, content: [{ type: 'text', text: 'Åtkomst saknas.' }] };
   });
+  registerOperationCatalog(server, client, binding, [
+    ...activityCatalog(client, binding, reviews),
+    teamOverviewTarget(client, binding, missingPermission),
+    capabilitySignalsTarget(client, binding, missingPermission),
+    teamListTarget(client, binding, missingPermission),
+    memberNames,
+    activityRsvpTarget(client, binding, missingPermission),
+    ...await clubSetupTargets(client, binding),
+  ], guide, missingPermission);
   // Keep legacy JSON responses and let the SDK negotiate the 2026 request envelope.
   const maxRequestBodySize = 65536;
   if (!await isLegacyRequest(request, undefined, { maxRequestBodySize })) {

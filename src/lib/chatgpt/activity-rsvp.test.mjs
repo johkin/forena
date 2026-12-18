@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { describe, expect, it, vi } from 'vitest';
-import { registerActivityRsvp } from './activity-rsvp.mjs';
+import { activityRsvpTarget } from './activity-rsvp.mjs';
 import { grantedScopes } from './grant-scopes.mjs';
 
 const teamId = '20000000-0000-4000-8000-000000000001';
@@ -42,10 +42,8 @@ function fixture({ scopes = ['rsvp.summary'], rows = invited, manage = true } = 
   };
   const client = createClient('https://example.invalid', 'synthetic', { global: { fetch, headers: { Authorization: 'Bearer session' } } });
   vi.spyOn(client.auth, 'getUser').mockResolvedValue({ data: { user: { id: 'leader' } } });
-  const server = { registerTool: vi.fn() };
-  registerActivityRsvp(server, client, { teamId: null, consentVersion: 2, userId: 'leader', accessToken: 'session' },
+  const { handler } = activityRsvpTarget(client, { teamId: null, consentVersion: 2, userId: 'leader', accessToken: 'session' },
     required => scopes.includes(required) ? undefined : { isError: true, required });
-  const handler = server.registerTool.mock.calls[0][2];
   return { read: args => handler({ teamId, activityId, ...args }), requests };
 }
 

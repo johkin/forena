@@ -143,32 +143,33 @@ for (const [index, scenario] of scenarios.entries()) {
     try {
       await client.connect(new StreamableHTTPClientTransport(new URL(resource), { requestInit: { headers: { Authorization: 'Bearer ' + access_token } } }));
       const { tools } = await client.listTools();
+      const readCatalog = (name, args) => client.callTool({ name: 'call_tool', arguments: { name, arguments: args } });
       if (integrated) {
-        assert.deepEqual(tools.map(tool => tool.name).sort(), ['call_tool', 'get_activity_rsvp_summary', 'get_capability_signals', 'get_team_member_names', 'get_team_overview', 'list_my_teams', 'search_tools', 'stage_tool']);
+        assert.deepEqual(tools.map(tool => tool.name).sort(), ['call_tool', 'search_tools', 'stage_tool']);
         const catalog = await client.callTool({ name: 'search_tools', arguments: { teamId } });
         const targets = catalog.structuredContent.tools;
         assert.deepEqual(targets.map(target => target.name).sort(), [
           ...(signals ? ['get_capability_signals'] : []), ...(overview ? ['get_team_overview'] : []), 'get_workflow_skill',
-        ]);
+          ...(approvedScope.split(' ').includes('teams.read') ? ['get_team_member_names'] : []),
+          ...(approvedScope.split(' ').includes('teams.list') ? ['list_my_teams'] : []),
+        ].sort());
         for (const target of targets) {
           assert.equal(target.callable_via, 'call_tool');
-          const args = target.name === 'get_workflow_skill' ? { skill: 'forena-aktiviteter' } : { teamId };
+          const args = target.name === 'get_workflow_skill' ? { skill: 'forena-aktiviteter' } : target.name === 'list_my_teams' ? {} : { teamId };
           const read = await client.callTool({ name: target.callable_via, arguments: { name: target.name, arguments: args } });
           if (target.name === 'get_workflow_skill') assert.match(read.content[0].text, /name: forena-aktiviteter/);
           else assert.ok(read.structuredContent);
         }
         for (const [name, permission] of [['get_team_overview', 'teams.overview'], ['get_capability_signals', 'signals.read'], ['list_my_teams', 'teams.list'], ['get_team_member_names', 'teams.read']]) {
-          assert.deepEqual(tools.find(tool => tool.name === name)._meta.securitySchemes, [{ type: 'oauth2', scopes: [permission] }]);
           if (!approvedScope.split(' ').includes(permission)) {
-            const denied = await client.callTool({ name, arguments: permission === 'teams.list' ? {} : { teamId } });
+            const denied = await readCatalog(name, permission === 'teams.list' ? {} : { teamId });
             assert.equal(denied.isError, true);
-            assert.ok(denied._meta['mcp/www_authenticate'][0].includes('scope="' + permission + '"'));
           }
         }
       }
       if (overview) {
         for (const id of [firstTeam, secondTeam]) {
-          const result = await client.callTool({ name: 'get_team_overview', arguments: { teamId: id } });
+          const result = await readCatalog('get_team_overview', { teamId: id });
           assert.ok(result.structuredContent.name);
           assert.ok(result.structuredContent.activities.length <= 3);
           assert.ok(result.content[0].text.includes(result.structuredContent.name));
@@ -176,7 +177,7 @@ for (const [index, scenario] of scenarios.entries()) {
         if (!signals) continue;
       }
       if (signals) {
-        const read = id => client.callTool({ name: 'get_capability_signals', arguments: { teamId: id } });
+        const read = id => readCatalog('get_capability_signals', { teamId: id });
         const result = await read(teamId);
         assert.equal(result.structuredContent.teamId, teamId);
         assert.ok(Array.isArray(result.structuredContent.signals));
@@ -186,10 +187,11 @@ for (const [index, scenario] of scenarios.entries()) {
         continue;
       }
       if (listing || both) {
-        const result = await client.callTool({ name: 'list_my_teams', arguments: {} });
+        const result = await readCatalog('list_my_teams', {});
         const teams = result.structuredContent.teams;
         assert.ok([firstTeam, secondTeam].every(id => teams.some(team => team.id === id)));
-        const { contents } = await client.readResource({ uri: tools.find(tool => tool.name === 'list_my_teams')._meta.ui.resourceUri });
+        const found = await client.callTool({ name: 'search_tools', arguments: { query: 'list_my_teams' } });
+        const { contents } = await client.readResource({ uri: found.structuredContent.tools[0].resourceUri });
         assert.equal(contents[0].mimeType, 'text/html;profile=mcp-app');
         const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
         await page.setContent('<iframe title="Mina lag" sandbox="allow-scripts" style="width:100%;border:0"></iframe>');
@@ -197,14 +199,19 @@ for (const [index, scenario] of scenarios.entries()) {
           const frame = document.querySelector('iframe');
           window.addEventListener('message', event => {
             if (event.source !== frame.contentWindow) return;
-            const { method, id } = event.data;
+            const { method, id, params } = event.data;
             if (method === 'ui/initialize') {
               frame.contentWindow.postMessage({ jsonrpc: '2.0', id, result: {
                 protocolVersion: '2026-01-26', hostInfo: { name: 'Testvärd', version: '1' },
-                hostCapabilities: {}, hostContext: {},
+                hostCapabilities: { serverTools: {} }, hostContext: {},
               } }, '*');
             } else if (method === 'ui/notifications/initialized') {
               frame.contentWindow.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: result }, '*');
+            } else if (method === 'tools/call' && params?.name === 'call_tool' &&
+              params.arguments?.name === 'get_team_overview' && params.arguments.arguments?.teamId === result.structuredContent.teams[0]?.id) {
+              frame.contentWindow.postMessage({ jsonrpc: '2.0', id, result: {
+                content: [{ type: 'text', text: 'Syntetisk lagöversikt via katalogen' }],
+              } }, '*');
             }
           });
           frame.srcdoc = html;
@@ -212,6 +219,8 @@ for (const [index, scenario] of scenarios.entries()) {
         const widget = page.frameLocator('iframe');
         await widget.getByText(teams[0].name, { exact: true }).first().waitFor();
         assert.equal(await widget.getByRole('listitem').count(), teams.length);
+        await widget.getByRole('button', { name: /Visa lagöversikt/ }).first().click();
+        await widget.getByText('Syntetisk lagöversikt via katalogen').waitFor();
         for (const width of [390, 1280]) {
           await page.setViewportSize({ width, height: 844 });
           assert.ok(await widget.locator('html').evaluate(el => el.scrollWidth <= el.clientWidth));
@@ -225,7 +234,8 @@ for (const [index, scenario] of scenarios.entries()) {
         if (!both) continue;
       }
       if (!integrated) assert.deepEqual(tools.map(tool => tool.name), ['get_team_member_names']);
-      const read = id => client.callTool({ name: 'get_team_member_names', arguments: { teamId: id } });
+      const read = id => integrated ? readCatalog('get_team_member_names', { teamId: id })
+        : client.callTool({ name: 'get_team_member_names', arguments: { teamId: id } });
       const names = (await read(teamId)).structuredContent.names;
       assert.ok(names.length);
       assert.equal(names.includes('Elsa'), teamId === firstTeam);
@@ -260,17 +270,15 @@ if (originalMemberRefresh) {
     await client.connect(new StreamableHTTPClientTransport(new URL(resource), {
       requestInit: { headers: { Authorization: 'Bearer ' + renewed.access_token } },
     }));
-    const names = await client.callTool({ name: 'get_team_member_names', arguments: { teamId: firstTeam } });
+    const readCatalog = (name, args) => client.callTool({ name: 'call_tool', arguments: { name, arguments: args } });
+    const names = await readCatalog('get_team_member_names', { teamId: firstTeam });
     assert.ok(names.structuredContent.names.includes('Elsa'));
-    const list = await client.callTool({ name: 'list_my_teams', arguments: {} });
+    const list = await readCatalog('list_my_teams', {});
     assert.equal(list.isError, true);
-    assert.ok(list._meta['mcp/www_authenticate'][0].includes('scope="teams.list"'));
-    const overview = await client.callTool({ name: 'get_team_overview', arguments: { teamId: firstTeam } });
+    const overview = await readCatalog('get_team_overview', { teamId: firstTeam });
     assert.equal(overview.isError, true);
-    assert.ok(overview._meta['mcp/www_authenticate'][0].includes('scope="teams.overview"'));
-    const signals = await client.callTool({ name: 'get_capability_signals', arguments: { teamId: firstTeam } });
+    const signals = await readCatalog('get_capability_signals', { teamId: firstTeam });
     assert.equal(signals.isError, true);
-    assert.ok(signals._meta['mcp/www_authenticate'][0].includes('scope="signals.read"'));
     console.log('Original grant retained only its member scope after new consent for the same client');
   } finally { await client.close(); }
 }

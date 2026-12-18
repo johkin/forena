@@ -242,7 +242,7 @@ detta prov med den faktiska klienten.
 ## Den befintliga Next-installationen på Vercel
 
 Installationens MCP-adress är `https://forena-johkin.vercel.app/api/mcp`. Här avser
-Vercel Production den befintliga testinstallationen. Samma ingång erbjuder `get_team_member_names`, `list_my_teams`, `get_team_overview`, `get_capability_signals` och laglistans UI-resurs.
+Vercel Production den befintliga testinstallationen. `tools/list` annonserar bara `search_tools`, `call_tool` och `stage_tool`. Verksamhetsoperationerna, exempelvis `list_my_teams`, hittas med `search_tools` utifrån nuvarande samtycke och behörigheter.
 
 1. Användaren loggar in via Supabase. För medlemsnamn väljer användaren ett lag. Aktivt medlemskap
    och `team.view` kontrolleras vid godkännande och verktygsanrop.
@@ -365,9 +365,8 @@ ChatGPT efter leverans. En anslutning till den avvecklade adressen
 
 - Be ChatGPT ”Visa mina lag i Förena”. Med `teams.list` kan du godkänna
   laglistan utan lagval. Verktyget visar namn, klubb och sektion för lag som
-  ditt konto för närvarande får läsa, inklusive framtida lag. MCP Apps-värdar
-  kan visa listan i chatten. Samma resultat innehåller även text.
-- Välj **Visa lagöversikt** på lagkortet eller be om översikten i samtalet.
+  ditt konto för närvarande får läsa, inklusive framtida lag. Resultatet innehåller text och strukturerade data. Katalogposten anger en UI-resurs som kompatibla värdar kan läsa; automatisk rendering från det generiska `call_tool` i ChatGPT är inte verifierad.
+- Be om lagöversikten i samtalet.
   Med `teams.overview` godkänner du aktivitetstyper, starttider och dina
   hanteringsrättigheter för alla läsbara lag, inklusive framtida lag. Äldre
   samtycken behöver kompletteras. Klicket har verifierats i Chromium med
@@ -380,7 +379,7 @@ En befintlig medlemsanslutning behåller sitt lag och sitt scope vid
 tokenförnyelse. Laglistan kräver nytt samtycke. Om ChatGPT inte frågar efter
 behörigheten, återanslut samma plugin via OAuth. Om den tidigare dynamiska
 registreringen endast omfattar `teams.read`, registrera anslutningen på nytt
-med DCR på samma adress. Verktygen annonserar sina egna OAuth-scopes.
+med DCR på samma adress. OAuth-resursmetadata annonserar stödda scopes; katalogträffar visar endast operationer för nuvarande samtycke och behörighet.
 Medlemsverktyget har tidigare provats i verklig ChatGPT. Automatisk
 omauktorisering från en installerad plugin och laglistans rendering i ChatGPT
 behöver verifieras efter godkänd leverans.
@@ -398,12 +397,12 @@ Det lokala webbläsarprovet för verktyget körs med `FORENA_SMOKE_TARGET=next n
 
 1. Öppna den befintliga anslutningen **Förena 2** och uppdatera dess
    verktygsdefinitioner en gång. Kontrollera att `search_tools`, `call_tool`
-   och `stage_tool` visas tillsammans med de tidigare direktverktygen.
+   och `stage_tool` är de enda direktverktygen.
 2. Använd ett syntetiskt lag där testkontot har `team.view` och har godkänt
    `teams.overview` i anslutningen. Be Förena 2
    söka efter `get_team_overview` med `search_tools` för lagets id. Be den sedan
    följa träffens `callable_via` (`call_tool`) med samma namn och lag-id.
-   Jämför svaret med direktverktyget. Ett konto med endast äldre medlemssamtycke
+   Jämför svaret med samma testlag i Förena. Ett konto med endast äldre medlemssamtycke
    får en tom sökträff. Godkänn önskat lässcope i det befintliga OAuth-flödet
    för att använda motsvarande operation.
 3. Sök efter `preview_create_club` med ett vanligt testkonto. Sökningen ska vara
