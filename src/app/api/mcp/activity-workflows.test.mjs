@@ -77,6 +77,10 @@ async function fixture(granted = scopes) {
           case '/rest/v1/rpc/has_team_permission':
             return Response.json(state.permitted && (args.target_team_id === teamId ||
               (args.target_team_id === seriesId && args.target_permission === 'team.view')));
+          case '/rest/v1/people':
+            expect(init.method).toBe('GET');
+            expect(select).toBe('id');
+            return Response.json([]);
           case '/rest/v1/teams': {
             if (select === 'id') return Response.json([{ id: teamId }]);
             if (select.includes('organizations!inner'))
