@@ -242,7 +242,7 @@ detta prov med den faktiska klienten.
 ## Den befintliga Next-installationen på Vercel
 
 Installationens MCP-adress är `https://forena-johkin.vercel.app/api/mcp`. Här avser
-Vercel Production den befintliga testinstallationen. Samma ingång erbjuder `get_team_member_names`, `list_my_teams`, `get_team_overview`, `get_capability_signals` och laglistans UI-resurs.
+Vercel Production den befintliga testinstallationen. `tools/list` annonserar bara `search_tools`, `call_tool` och `stage_tool`. Verksamhetsoperationerna, exempelvis `list_my_teams`, hittas med `search_tools` utifrån nuvarande samtycke och behörigheter.
 
 1. Användaren loggar in via Supabase. I samtyckesdialogen väljer användaren behörigheter. Förena kontrollerar aktivt medlemskap och `team.view` när klienten ber om ett lags medlemsnamn.
 2. Behåll den redan applicerade migrationen `20261204000000_chatgpt_oauth.sql`.
@@ -372,12 +372,12 @@ ChatGPT efter leverans. En anslutning till den avvecklade adressen
 
 1. Öppna den befintliga anslutningen **Förena 2** och uppdatera dess
    verktygsdefinitioner en gång. Kontrollera att `search_tools`, `call_tool`
-   och `stage_tool` visas tillsammans med de tidigare direktverktygen.
+   och `stage_tool` är de enda direktverktygen.
 2. Använd ett syntetiskt lag där testkontot har `team.view` och har godkänt
    `user.read` i anslutningen. Be Förena 2
    söka efter `get_team_overview` med `search_tools` för lagets id. Be den sedan
    följa träffens `callable_via` (`call_tool`) med samma namn och lag-id.
-   Jämför svaret med direktverktyget. Ett konto med endast äldre medlemssamtycke
+   Jämför svaret med samma testlag i Förena. Ett konto med endast äldre medlemssamtycke
    behöver återansluta. Godkänn önskat lässcope i det befintliga OAuth-flödet
    för att använda motsvarande operation.
 3. Sök efter `preview_create_club` med ett vanligt testkonto. Sökningen ska vara
@@ -398,7 +398,7 @@ Använd det tillsammans med samma `teamId` i `get_activity_rsvp_summary`.
 ger dessutom visningsnamn och svar när `include_invitees` är sant. Fortsätt
 med `offset` från `nextOffset` tills värdet är null. Båda RSVP-valen börjar avmarkerade. Nya samtycken gäller även framtida
 lag där användaren har aktuell `team.view` och `invitation.manage`. Lag och
-aktivitet anges vid varje anrop. Äldre lagbundna samtycken behåller sin gräns. Varje sida visar aktuellt
+aktivitet anges vid varje anrop. Äldre lagbundna samtycken kräver återanslutning. Varje sida visar aktuellt
 svarsläge. Noll kallade och en nekad läsning ger olika resultat.
 
 ### Klubbstart i Next-anslutningen

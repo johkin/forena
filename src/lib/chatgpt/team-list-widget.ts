@@ -59,7 +59,7 @@ window.addEventListener('message', event => {
         item.append(overview);
         pending = ++requestId;
         overview.textContent = 'Hämtar lagöversikten …';
-        send({id:pending, method:'tools/call', params:{name:'get_team_overview', arguments:{teamId:team.id}}});
+        send({id:pending, method:'tools/call', params:{name:'call_tool', arguments:{name:'get_team_overview', arguments:{teamId:team.id}}}});
       };
       item.append(button);
     }

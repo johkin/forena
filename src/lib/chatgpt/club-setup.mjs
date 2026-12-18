@@ -1,4 +1,4 @@
-import { registerCatalogTarget } from './operation-catalog.mjs';
+import { catalogTarget } from './operation-catalog.mjs';
 import { hasCurrentSystemAdminRole } from './club-permissions.mjs';
 import { z } from 'zod';
 import { clubAddressSchema, clubSetupSchema, clubSlug } from '../club-administration';
@@ -20,35 +20,34 @@ function result(value) {
   return { structuredContent: value, content: [{ type: 'text', text: JSON.stringify(value) }] };
 }
 
-export async function registerClubSetup(server, client, binding) {
-  if (!binding.scopes.some(item => clubScopes.includes(item))) return;
+export async function clubSetupTargets(client, binding) {
+  if (!binding.scopes.some(item => clubScopes.includes(item))) return [];
   // Each resource request creates a fresh server, including calls from a cached list.
   try {
     const identity = await client.auth.getUser(binding.accessToken);
-    if (identity.error || identity.data.user?.id !== binding.userId) return;
+    if (identity.error || identity.data.user?.id !== binding.userId) return [];
   } catch {
-    return;
+    return [];
   }
-  if (!await hasCurrentSystemAdminRole(client, binding.userId)) return;
+  if (!await hasCurrentSystemAdminRole(client, binding.userId)) return [];
 
-  const annotations = { readOnlyHint: true, openWorldHint: false };
+  const targets = [];
   if (binding.scopes.includes(statusScope)) {
-    server.registerTool('get_club_setup_status', {
+    targets.push({ ...catalogTarget('get_club_setup_status', statusScope, {
       description: 'Visa klubbens startstatus via dess publika slug.',
-      inputSchema: z.strictObject({ slug: clubAddressSchema }), annotations,
-      _meta: { securitySchemes: [{ type: 'oauth2', scopes: [statusScope] }] },
+      inputSchema: z.strictObject({ slug: clubAddressSchema }),
     }, async ({ slug }) => {
       const { data, error } = await client.rpc('club_setup_status', { requested_slug: slug });
       const status = statusSchema.safeParse(data);
       if (error || !status.success) return failure('Klubbstatus kunde inte hämtas.');
       return result(status.data);
-    });
+    }), teamIndependent: true });
   }
 
-  if (!binding.scopes.includes(previewScope)) return;
-  return registerCatalogTarget(server, 'preview_create_club', previewScope, {
+  if (!binding.scopes.includes(previewScope)) return targets;
+  targets.push({ ...catalogTarget('preview_create_club', previewScope, {
     description: 'Förhandsvisa klubbstart med disciplinens publika nyckel. Inget sparas eller skickas.',
-    inputSchema: previewInput, annotations,
+    inputSchema: previewInput,
   }, async input => {
     const discipline = await client.from('disciplines').select('id,key,name').eq('key', input.discipline).maybeSingle();
     if (discipline.error || !discipline.data) return failure('Disciplinen kunde inte hämtas.');
@@ -59,5 +58,6 @@ export async function registerClubSetup(server, client, binding) {
     if (available.error || available.data !== true) return failure('Klubbadressen kunde inte bekräftas som ledig.');
     return result({ club: { name: organizationName, slug: organizationSlug }, firstSection: { name: sectionName, slug: sectionSlug },
       discipline: { key: discipline.data.key, name: discipline.data.name }, timeZone });
-  });
+  }), callable_via: 'stage_tool', teamIndependent: true });
+  return targets;
 }

@@ -60,33 +60,37 @@ async function request(method, params) {
 
 const list = async () => (await request('tools/list')).result.tools.map(tool => tool.name);
 const call = (name, args) => request('tools/call', { name, arguments: args });
+const read = (name, args) => call('call_tool', { name, arguments: args });
+const discover = async () => (await call('search_tools', {})).result.structuredContent.tools.map(tool => tool.name);
+const publicTools = ['search_tools', 'call_tool', 'stage_tool'];
 
 it('lists only consented administrative tools and rechecks the role on a subsequent call', async () => {
   scope = 'clubs.setup.status';
   isAdmin = true;
-  const names = await list();
+  expect(await list()).toEqual(publicTools);
+  const names = await discover();
   expect(names).toContain('get_club_setup_status');
   expect(names).not.toContain('preview_create_club');
   expect(names).not.toContain('create_club');
-  expect((await call('get_club_setup_status', { slug: 'testklubb' })).result.structuredContent).toEqual(status);
+  expect((await read('get_club_setup_status', { slug: 'testklubb' })).result.structuredContent).toEqual(status);
   isAdmin = false;
-  expect(await list()).not.toContain('get_club_setup_status');
-  const denied = await call('get_club_setup_status', { slug: 'testklubb' });
+  expect(await discover()).not.toContain('get_club_setup_status');
+  const denied = await read('get_club_setup_status', { slug: 'testklubb' });
   expect(denied.error || denied.result?.isError).toBeTruthy();
 });
 
 it('previews the canonical setup using only catalogue and availability reads', async () => {
   scope = 'clubs.setup.preview';
   isAdmin = true;
-  expect(await list()).not.toContain('get_club_setup_status');
+  expect(await discover()).not.toContain('get_club_setup_status');
   const args = { organizationName: ' Testklubb ', organizationSlug: 'testklubb', sectionName: 'Ås IF',
     discipline: 'fotboll', timeZone: 'Europe/Stockholm' };
-  expect((await call('preview_create_club', args)).result.structuredContent).toEqual({
+  expect((await call('stage_tool', { name: 'preview_create_club', arguments: args })).result.structuredContent).toEqual({
     club: status.club, firstSection: { name: 'Ås IF', slug: 'as-if' },
     discipline: { key: 'fotboll', name: 'Fotboll' }, timeZone: args.timeZone,
   });
   scope = 'user.write';
-  expect(await list()).not.toContain('preview_create_club');
+  expect(await discover()).not.toContain('preview_create_club');
 });
 
 it.each(['identity', 'role'])('isolates a rejected club %s lookup on the MCP endpoint', async lookup => {
@@ -95,14 +99,15 @@ it.each(['identity', 'role'])('isolates a rejected club %s lookup on the MCP end
   const factory = vi.spyOn(runtime, 'userClient').mockReturnValue(client);
   try {
     const failure = new Error('Synthetic service outage');
+    expect(await list()).toEqual(publicTools);
     if (lookup === 'identity') vi.spyOn(client.auth, 'getUser').mockRejectedValueOnce(failure);
     else vi.spyOn(client, 'rpc').mockRejectedValue(failure);
-    const names = await list();
+    const names = await discover();
     expect(names).toContain('list_my_teams');
     expect(names).not.toContain('get_club_setup_status');
     expect(names).not.toContain('preview_create_club');
     if (lookup === 'role') {
-      expect((await call('list_my_teams', {})).result.structuredContent).toEqual({ teams: [] });
+      expect((await read('list_my_teams', {})).result.structuredContent).toEqual({ teams: [] });
     }
   } finally {
     factory.mockRestore();
@@ -123,11 +128,13 @@ it('stages only the consented preview and hides its name and schema after loss o
   requests.length = 0;
   expect((await call('call_tool', { name, arguments: args })).result.isError).toBe(true);
   expect(requests).toEqual([['GET', '/auth/v1/user'], ['POST', '/rest/v1/rpc/has_platform_role']]);
-  const direct = (await call(name, args)).result;
-  expect(direct.structuredContent).toEqual({ club: status.club, firstSection: status.firstSection,
+  const direct = await call(name, args);
+  expect(direct.error || direct.result?.isError).toBeTruthy();
+  const staged = (await stage()).result;
+  expect(staged.structuredContent).toEqual({ club: status.club, firstSection: status.firstSection,
     discipline: { key: 'fotboll', name: 'Fotboll' }, timeZone: args.timeZone });
   requests.length = 0;
-  for (let attempt = 0; attempt < 2; attempt++) expect((await stage()).result).toEqual(direct);
+  for (let attempt = 0; attempt < 2; attempt++) expect((await stage()).result).toEqual(staged);
   const previewReads = [['GET', '/auth/v1/user'], ['POST', '/rest/v1/rpc/has_platform_role'],
     ['GET', '/rest/v1/disciplines'], ['POST', '/rest/v1/rpc/club_slug_available']];
   expect(requests).toEqual([...previewReads, ...previewReads]);

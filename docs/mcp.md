@@ -61,8 +61,8 @@ appens konfigurerade origin. Saknad eller blank `Origin` tillåts.
 ## Next på Vercel
 
 På `/connect` finns den publika anslutningsguiden. `/api/mcp` använder alltid
-OAuth DCR. Samma adress erbjuder `list_my_teams` med laglistans UI-resurs
-och `get_team_member_names` för det godkända laget.
+OAuth DCR. I katalogen finns `list_my_teams` med laglistans UI-resurs och
+`get_team_member_names` för behöriga lag.
 API- och discovery-rutterna svarar med 503 när OAuth-konfigurationen saknas.
 [Drift, verifiering och återställning](mcp-chatgpt.md#den-befintliga-next-installationen-på-vercel).
 
@@ -72,11 +72,11 @@ Svaret omfattar lagnamn, synlig klubb och sektion, kategori och starttid för
 högst tre kommande aktiviteter samt separata ja/nej för hantering av aktiviteter,
 kallelser och trupp. Samtycket avser alla lag som användaren får läsa vid hämtningen.
 I en MCP Apps-värd med `serverTools` öppnas översikten från lagkortet genom
-`tools/call`. Verktyget kan även anropas från samtalet och ger samma uppgifter i text.
+`tools/call` till `call_tool`. Verktyget kan även anropas från samtalet och ger samma uppgifter i text.
 
 ### Operationskatalog för Förena 2
 
-På samma Next-endpoint registreras även tre fasta MCP-verktyg. När klienten
+På Next-endpointen annonserar `tools/list` bara tre fasta MCP-verktyg. När klienten
 har hämtat deras definitioner kan den upptäcka nya katalogposter på servern
 genom ett nytt sökanrop.
 
@@ -86,20 +86,17 @@ genom ett nytt sökanrop.
 | `call_tool` | `name` och objektet `arguments` enligt söksvaret | Läsresultat eller kvitto för en uttrycklig intern närvarosparning |
 | `stage_tool` | `name` och objektet `arguments` enligt söksvaret | Förhandsvisat innehåll för granskning |
 
-Katalogens läsoperationer är `get_team_overview` (`user.read` och
-`team.view`) och `get_capability_signals` (`user.read`, `team.view` och
-`invitation.manage`). Utan lagval visas läsoperationer som kan användas för
-minst ett behörigt lag. Med `teamId` gäller sökningen det lagets rättigheter.
-Äldre lagbundna samtycken kräver återanslutning.
-Läsanrop kräver alltid ett explicit lag-id. Varje begäran verifierar token och
+Katalogens läsoperationer omfattar laglista, lagöversikt, medlemsnamn,
+truppsignaler och kallelsestatus. Lagbundna operationer visas om de kan användas
+för minst ett behörigt lag. Med `teamId` gäller sökningen det lagets rättigheter.
+Äldre lagbundna samtycken kräver återanslutning. Lagbundna anrop kräver explicit lag-id. Varje begäran verifierar token och
 den lagrade samtyckesbindningen. Upptäckt och läsning använder den inloggades
 Supabase-session och aktuella behörigheter. Ett sparat söksvar ger ingen åtkomst.
 
 `stage_tool` erbjuder `preview_create_club` efter uttryckligt samtycke till
-`clubs.setup.preview` och aktuell systemadminroll. Verktyget validerar samma
-indata, läser disciplinen och kontrollerar adressen på samma sätt som
-direktverktyget. Svaret gäller vid lästillfället. Ingen reservation, köpost,
-inbjudan eller notis skapas.
+`clubs.setup.preview` och aktuell systemadminroll. Operationen validerar indata,
+läser disciplinen och kontrollerar adressen. Svaret gäller vid lästillfället.
+Ingen reservation, köpost, inbjudan eller notis skapas.
 
 #### Aktiviteter och intern närvaro
 

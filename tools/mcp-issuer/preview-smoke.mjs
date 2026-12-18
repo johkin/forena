@@ -132,25 +132,27 @@ for (const [index, scenario] of scenarios.entries()) {
     try {
       await client.connect(new StreamableHTTPClientTransport(new URL(resource), { requestInit: { headers: { Authorization: 'Bearer ' + access_token } } }));
       const { tools } = await client.listTools();
+      const readCatalog = (name, args) => client.callTool({ name: 'call_tool', arguments: { name, arguments: args } });
       if (integrated) {
-        assert.deepEqual(tools.map(tool => tool.name).sort(), ['call_tool', 'get_activity_rsvp_summary', 'get_capability_signals', 'get_team_member_names', 'get_team_overview', 'list_my_teams', 'search_tools', 'stage_tool']);
+        assert.deepEqual(tools.map(tool => tool.name).sort(), ['call_tool', 'search_tools', 'stage_tool']);
         const catalog = await client.callTool({ name: 'search_tools', arguments: { teamId } });
         const targets = catalog.structuredContent.tools;
         assert.equal(targets.some(target => target.name === 'get_team_overview'), canRead);
         assert.equal(targets.some(target => target.name === 'create_activity'), canWrite);
         assert.equal(targets.some(target => target.name === 'preview_create_club'), false);
-        const overview = await client.callTool({ name: 'get_team_overview', arguments: { teamId } });
+        const overview = await readCatalog('get_team_overview', { teamId });
         if (canRead) {
           assert.ok(overview.structuredContent.name);
-          const signals = await client.callTool({ name: 'get_capability_signals', arguments: { teamId } });
+          const signals = await readCatalog('get_capability_signals', { teamId });
           assert.ok(Array.isArray(signals.structuredContent.signals));
         } else assert.equal(overview.isError, true);
       }
       if (canRead) {
-        const result = await client.callTool({ name: 'list_my_teams', arguments: {} });
+        const result = await readCatalog('list_my_teams', {});
         const teams = result.structuredContent.teams;
         assert.ok([firstTeam, secondTeam].every(id => teams.some(team => team.id === id)));
-        const { contents } = await client.readResource({ uri: tools.find(tool => tool.name === 'list_my_teams')._meta.ui.resourceUri });
+        const found = await client.callTool({ name: 'search_tools', arguments: { query: 'list_my_teams' } });
+        const { contents } = await client.readResource({ uri: found.structuredContent.tools[0].resourceUri });
         assert.equal(contents[0].mimeType, 'text/html;profile=mcp-app');
         const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
         await page.setContent('<iframe title="Mina lag" sandbox="allow-scripts" style="width:100%;border:0"></iframe>');
@@ -158,14 +160,19 @@ for (const [index, scenario] of scenarios.entries()) {
           const frame = document.querySelector('iframe');
           window.addEventListener('message', event => {
             if (event.source !== frame.contentWindow) return;
-            const { method, id } = event.data;
+            const { method, id, params } = event.data;
             if (method === 'ui/initialize') {
               frame.contentWindow.postMessage({ jsonrpc: '2.0', id, result: {
                 protocolVersion: '2026-01-26', hostInfo: { name: 'Testvärd', version: '1' },
-                hostCapabilities: {}, hostContext: {},
+                hostCapabilities: { serverTools: {} }, hostContext: {},
               } }, '*');
             } else if (method === 'ui/notifications/initialized') {
               frame.contentWindow.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: result }, '*');
+            } else if (method === 'tools/call' && params?.name === 'call_tool' &&
+              params.arguments?.name === 'get_team_overview' && params.arguments.arguments?.teamId === result.structuredContent.teams[0]?.id) {
+              frame.contentWindow.postMessage({ jsonrpc: '2.0', id, result: {
+                content: [{ type: 'text', text: 'Syntetisk lagöversikt via katalogen' }],
+              } }, '*');
             }
           });
           frame.srcdoc = html;
@@ -173,6 +180,8 @@ for (const [index, scenario] of scenarios.entries()) {
         const widget = page.frameLocator('iframe');
         await widget.getByText(teams[0].name, { exact: true }).first().waitFor();
         assert.equal(await widget.getByRole('listitem').count(), teams.length);
+        await widget.getByRole('button', { name: /Visa lagöversikt/ }).first().click();
+        await widget.getByText('Syntetisk lagöversikt via katalogen').waitFor();
         for (const width of [390, 1280]) {
           await page.setViewportSize({ width, height: 844 });
           assert.ok(await widget.locator('html').evaluate(el => el.scrollWidth <= el.clientWidth));
@@ -185,7 +194,7 @@ for (const [index, scenario] of scenarios.entries()) {
         console.log('Passed team list and UI resource for approved scope ' + approvedScope);
       }
       if (!integrated) assert.deepEqual(tools.map(tool => tool.name), ['get_team_member_names']);
-      const read = id => client.callTool({ name: 'get_team_member_names', arguments: { teamId: id } });
+      const read = id => integrated ? readCatalog('get_team_member_names', { teamId: id }) : client.callTool({ name: 'get_team_member_names', arguments: { teamId: id } });
       if (!integrated || canRead) {
         const names = (await read(teamId)).structuredContent.names;
         assert.ok(names.length);
@@ -222,7 +231,8 @@ if (originalReadRefresh) {
     await client.connect(new StreamableHTTPClientTransport(new URL(resource), {
       requestInit: { headers: { Authorization: 'Bearer ' + renewed.access_token } },
     }));
-    const names = await client.callTool({ name: 'get_team_member_names', arguments: { teamId: firstTeam } });
+    const readCatalog = (name, args) => client.callTool({ name: 'call_tool', arguments: { name, arguments: args } });
+    const names = await readCatalog('get_team_member_names', { teamId: firstTeam });
     assert.ok(names.structuredContent.names.includes('Elsa'));
     const search = await client.callTool({ name: 'search_tools', arguments: { teamId: firstTeam } });
     assert.ok(!search.structuredContent.tools.some(target => target.name === 'create_activity'));

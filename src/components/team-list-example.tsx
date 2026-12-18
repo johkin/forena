@@ -17,7 +17,7 @@ export function TeamListExample({ empty = false }: { empty?: boolean }) {
       } else if (message.method === "ui/notifications/initialized") {
         const teams = empty ? [] : [{ id: "20000000-0000-4000-8000-000000000001", name: "Exempellaget", club: "Exempel IF", section: "Fotboll" }];
         child.postMessage({ jsonrpc: "2.0", method: "ui/notifications/tool-result", params: { structuredContent: { teams } } }, "*");
-      } else if (message.method === "tools/call" && message.params?.name === "get_team_overview") {
+      } else if (message.method === "tools/call" && message.params?.name === "call_tool" && message.params?.arguments?.name === "get_team_overview") {
         child.postMessage({ jsonrpc: "2.0", id: message.id, result: { content: [{ type: "text",
           text: "Exempellaget · Exempel IF · Fotboll\nInga kommande aktiviteter.\nactivity.manage: ja\ninvitation.manage: nej\nroster.manage: nej" }] } }, "*");
       }

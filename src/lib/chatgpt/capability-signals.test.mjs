@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { createClient } from '@supabase/supabase-js';
-import { registerCapabilitySignals } from './capability-signals.mjs';
+import { capabilitySignalsTarget } from './capability-signals.mjs';
 
 it('reads only active squad facts with the approved user session and current invitation permission', async () => {
   const teamId = '20000000-0000-4000-8000-000000000001';
@@ -33,9 +33,7 @@ it('reads only active squad facts with the approved user session and current inv
     } },
   });
   vi.spyOn(client.auth, 'getUser').mockResolvedValue({ data: { user: { id: 'synthetic' } }, error: null });
-  const server = { registerTool: vi.fn() };
-  registerCapabilitySignals(server, client, { teamId: null, consentVersion: 3, userId: 'synthetic', accessToken: 'web-session' }, () => undefined);
-  const [name, , read] = server.registerTool.mock.calls[0];
+  const { name, handler: read } = capabilitySignalsTarget(client, { teamId: null, consentVersion: 3, userId: 'synthetic', accessToken: 'web-session' }, () => undefined);
   expect(name).toBe('get_capability_signals');
   const result = await read({ teamId });
   expect(result.structuredContent).toEqual({ teamId, signals: [row] });

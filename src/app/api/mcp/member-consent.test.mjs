@@ -35,7 +35,7 @@ it('rejects legacy grants and applies current access to each team on new grants'
   async function read(teamId) {
     const response = await POST(new Request(resource, { method: 'POST',
       headers: { host: 'example.invalid', Authorization: 'Bearer ' + token, Accept: 'application/json, text/event-stream', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_team_member_names', arguments: { teamId } } }),
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'call_tool', arguments: { name: 'get_team_member_names', arguments: { teamId } } } }),
     }));
     return response.status === 401 ? 401 : (await response.json()).result;
   }

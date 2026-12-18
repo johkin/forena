@@ -1,4 +1,5 @@
-import { listScope, oauthScope } from '../../../tools/mcp-issuer/scopes.mjs';
+import { listScope } from '../../../tools/mcp-issuer/scopes.mjs';
+import { catalogTarget } from './operation-catalog.mjs';
 import { z } from 'zod';
 import { widgetHtml } from './team-list-widget';
 
@@ -26,15 +27,17 @@ export async function visibleTeams(client) {
   return teams.sort((a, b) => a.name.localeCompare(b.name, 'sv'));
 }
 
-export function registerTeamList(server, client, binding, missingPermission) {
+export function registerTeamListResource(server) {
   const ui = { csp: { connectDomains: [], resourceDomains: [] } };
   server.registerResource('Mina lag', widgetUri, { mimeType, _meta: { ui } }, async () => ({
     contents: [{ uri: widgetUri, mimeType, text: widgetHtml, _meta: { ui } }],
   }));
-  server.registerTool('list_my_teams', {
+}
+
+export function teamListTarget(client, binding, missingPermission) {
+  return { ...catalogTarget('list_my_teams', listScope, {
     description: 'Visa en översikt över de lag du har läsbehörighet till i Förena.',
-    inputSchema: z.strictObject({}), annotations: { readOnlyHint: true, openWorldHint: false },
-    _meta: { securitySchemes: [{ type: 'oauth2', scopes: [oauthScope(listScope)] }], ui: { resourceUri: widgetUri } },
+    inputSchema: z.strictObject({}),
   }, async () => {
     const challenge = missingPermission(listScope);
     if (challenge) return challenge;
@@ -47,5 +50,5 @@ export function registerTeamList(server, client, binding, missingPermission) {
     } catch {
       return { isError: true, content: [{ type: 'text', text: 'Laglistan kunde inte hämtas.' }] };
     }
-  });
+  }), teamIndependent: true, resourceUri: widgetUri };
 }
