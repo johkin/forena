@@ -6,7 +6,7 @@ import { POST } from './route';
 const runtime = vi.hoisted(() => ({}));
 vi.mock('@/lib/chatgpt/runtime.mjs', () => ({ getRuntime: () => runtime }));
 
-it('keeps legacy member reads pinned and applies current access to each team on new grants', async () => {
+it('rejects legacy grants and applies current access to each team on new grants', async () => {
   const origin = 'https://example.invalid';
   const resource = origin + '/api/mcp';
   const first = '20000000-0000-4000-8000-000000000001';
@@ -28,9 +28,10 @@ it('keeps legacy member reads pinned and applies current access to each team on 
       }
     } } }),
   });
-  const token = await new SignJWT({ scope: 'teams.read', grant_id: 'grant', client_id: 'client' }).setSubject('user')
+  const issue = async scope => new SignJWT({ scope, grant_id: 'grant', client_id: 'client' }).setSubject('user')
     .setAudience(resource).setIssuer(origin).setIssuedAt().setExpirationTime('5m')
     .setProtectedHeader({ alg: 'RS256', typ: 'at+jwt' }).sign(keys.privateKey);
+  let token = await issue(original.scope);
   async function read(teamId) {
     const response = await POST(new Request(resource, { method: 'POST',
       headers: { host: 'example.invalid', Authorization: 'Bearer ' + token, Accept: 'application/json, text/event-stream', 'Content-Type': 'application/json' },
@@ -38,11 +39,12 @@ it('keeps legacy member reads pinned and applies current access to each team on 
     }));
     return response.status === 401 ? 401 : (await response.json()).result;
   }
-  expect((await read(first)).structuredContent.names).toEqual(['Exempel']);
-  expect((await read(second)).isError).toBe(true);
+  expect(await read(first)).toBe(401);
   grant = { ...original, teamId: null };
   expect(await read(second)).toBe(401);
-  grant = { ...grant, consentVersion: 2 };
+  grant = { ...grant, consentVersion: 3, scope: 'user.read' };
+  expect(await read(first)).toBe(401);
+  token = await issue(grant.scope);
   for (const id of readable) expect((await read(id)).structuredContent.names).toEqual(['Exempel']);
   readable.delete(second);
   expect((await read(second)).isError).toBe(true);

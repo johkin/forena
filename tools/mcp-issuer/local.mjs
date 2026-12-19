@@ -5,7 +5,9 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { exportJWK, generateKeyPair } from 'jose';
 import { openStore } from './adapter.mjs';
-import { approveConsent, createIssuer, scope } from './issuer.mjs';
+import { approveConsent, createIssuer } from './issuer.mjs';
+
+import { parseScopes, userScopes } from './scopes.mjs';
 
 if (process.env.NODE_ENV !== 'test' || process.argv.length !== 4) {
   throw new Error('Usage: NODE_ENV=test node local.mjs <state-directory> <exact HTTPS callback>');
@@ -32,7 +34,7 @@ try {
 if (redirect !== config.redirect) throw new Error('The state directory belongs to another callback');
 const store = openStore(join(directory, 'state.sqlite'));
 const accountId = 'synthetic-user';
-const provider = createIssuer({ ...config, origin, resource, redirect, Adapter: store.Adapter,
+const provider = createIssuer({ ...config, origin, resource, redirect, scopes: userScopes, Adapter: store.Adapter,
   findAccount: (_ctx, id) => id === accountId && { accountId, claims: () => ({ sub: accountId }) },
 });
 const handle = provider.callback();
@@ -41,25 +43,33 @@ async function interact(req, res) {
   const { prompt, params } = await provider.interactionDetails(req, res);
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Content-Security-Policy', "default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
-  if (req.method === 'GET') {
+  const requested = parseScopes(params.scope, userScopes);
+  function showForm(emptySelection = false) {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    const question = prompt.name === 'login' ? 'Logga in som synthetic-user' : 'Tillåt läsning av lag';
+    const question = prompt.name === 'login' ? 'Logga in som synthetic-user' : 'Godkänn valda behörigheter';
+    res.statusCode = emptySelection ? 422 : 200;
     res.end(`<!doctype html><html lang="sv"><title>Lokalt MCP-prov</title><h1>${question}</h1>
       <p>Publik klient: ${escape(params.client_id)}</p><p>Återgång: ${escape(params.redirect_uri)}</p>
-      <p>Resurs: ${escape(resource)} · Behörighet: ${scope}</p>
-      <form method="post"><button name="decision" value="deny">Avbryt</button>
+      <p>Resurs: ${escape(resource)} · Behörighet: ${requested.join(' ')}</p>
+      ${emptySelection ? '<p role="alert">Välj minst en behörighet eller avbryt.</p>' : ''}
+      <form method="post">${prompt.name === 'consent' ? requested.map(item =>
+        `<label><input type="checkbox" name="permission" value="${item}">${item}</label>`).join('') : ''}
+      <button name="decision" value="deny">Avbryt</button>
       <button name="decision" value="approve">${question}</button></form></html>`);
-    return;
   }
+  if (req.method === 'GET') return showForm();
   if (req.method !== 'POST' || req.headers.origin !== origin) return res.writeHead(403).end();
   let decision = '';
   for await (const chunk of req) {
     decision += chunk;
-    if (decision.length > 32) return res.writeHead(413).end();
+    if (decision.length > 512) return res.writeHead(413).end();
   }
-  if (decision !== 'decision=approve') return provider.interactionFinished(req, res, { error: 'access_denied' });
+  const form = new URLSearchParams(decision);
+  if (form.get('decision') !== 'approve') return provider.interactionFinished(req, res, { error: 'access_denied' });
   if (prompt.name === 'login') return provider.interactionFinished(req, res, { login: { accountId } });
-  await approveConsent(provider, req, res, resource);
+  const selected = form.getAll('permission');
+  if (prompt.name === 'consent' && !selected.length) return showForm(true);
+  await approveConsent(provider, req, res, resource, undefined, selected.join(' '), userScopes);
 }
 createServer((req, res) => {
   if (req.headers.host !== new URL(origin).host) return res.writeHead(403).end();

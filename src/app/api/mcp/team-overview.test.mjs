@@ -15,7 +15,7 @@ beforeAll(async () => {
   privateKey = keys.privateKey;
   Object.assign(runtime, { origin, keys: keys.publicKey,
     bindings: { find: async () => ({ grantId: 'grant', resource: origin + '/api/mcp', scope,
-      teamId: scope === 'teams.read' ? teamId : null, userId: 'user', clientId: 'client', accessToken: 'session' }) },
+      teamId: null, consentVersion: 3, activityPermissions: scope.split(' '), userId: 'user', clientId: 'client', accessToken: 'session' }) },
     userClient: session => createClient(origin, 'synthetic', { global: { headers: { Authorization: 'Bearer ' + session },
       fetch: async (input, init) => {
         const url = new URL(input);
@@ -56,7 +56,7 @@ async function overview() {
 }
 
 it('reads the selected team and current permissions through the canonical endpoint', async () => {
-  scope = 'teams.overview';
+  scope = 'user.read';
   canView = true;
   const result = await overview();
   expect(result.structuredContent).toEqual({ name: 'Exempellaget', club: null, section: 'Fotboll',
@@ -67,7 +67,7 @@ it('reads the selected team and current permissions through the canonical endpoi
   expect((await overview()).isError).toBe(true);
 });
 
-it.each(['teams.list', 'teams.read'])('requests separate consent for %s grants', async oldScope => {
+it.each(['user.write', 'rsvp.summary'])('requests separate consent for %s grants', async oldScope => {
   scope = oldScope;
-  expect((await overview())._meta['mcp/www_authenticate'][0]).toContain('scope="teams.overview"');
+  expect((await overview())._meta['mcp/www_authenticate'][0]).toContain('scope="user.read"');
 });

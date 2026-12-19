@@ -20,7 +20,7 @@ async function fixture(scope, teamId = null) {
   const manage = new Set([first]);
   const reads = [];
   const state = { userId: 'actor', binding: { grantId: 'grant', resource, userId: 'actor', clientId: 'client',
-    accessToken: 'session', scope, teamId, ...(teamId ? {} : { consentVersion: 2 }) } };
+    accessToken: 'session', scope, teamId, ...(teamId ? {} : { consentVersion: 3 }) } };
   Object.assign(runtime, { origin, keys: keys.publicKey, bindings: { find: async () => state.binding },
     userClient: token => createClient(origin, 'synthetic', { global: { headers: { Authorization: 'Bearer ' + token },
       fetch: async (input, init) => {
@@ -84,15 +84,15 @@ async function fixture(scope, teamId = null) {
 }
 
 it('discovers and calls only current team operations on the canonical MCP endpoint', async () => {
-  const { rpc, call, read, search, view, manage, reads, state } = await fixture('teams.overview signals.read');
+  const { rpc, call, read, search, view, manage, reads, state } = await fixture('user.read');
   const list = (await rpc('tools/list', {})).tools;
   expect(list.map(tool => tool.name)).toEqual(['search_tools', 'call_tool', 'stage_tool']);
   expect(JSON.stringify(list)).not.toContain('preview_create_club');
   const found = (await call('search_tools', { query: 'TRUPP', teamId: first })).structuredContent.tools;
   expect(found).toEqual([{ name: signals, callable_via: 'call_tool', description: expect.any(String),
     inputSchema: expect.objectContaining({ required: ['teamId'], additionalProperties: false }) }]);
-  expect(await search({})).toEqual([overview, signals, 'get_workflow_skill']);
-  expect(await search({ teamId: second })).toEqual([overview, 'get_workflow_skill']);
+  expect(await search({})).toEqual(['list_activities', 'get_activity', 'get_activity_series', overview, signals, 'list_my_teams', 'get_team_member_names', 'get_workflow_skill']);
+  expect(await search({ teamId: second })).toEqual(['list_activities', 'get_activity', 'get_activity_series', overview, 'list_my_teams', 'get_team_member_names', 'get_workflow_skill']);
   expect((await read(overview, second)).structuredContent.name).toBe('Lag B');
   const direct = await call(overview, { teamId: second });
   expect(direct.isError || direct.code).toBeTruthy();
@@ -102,8 +102,8 @@ it('discovers and calls only current team operations on the canonical MCP endpoi
   expect(reads).toEqual([]);
   manage.clear();
   view.delete(second);
-  expect(await search({})).toEqual([overview, 'get_workflow_skill']);
-  expect(await search({ teamId: second })).toEqual(['get_workflow_skill']);
+  expect(await search({})).toEqual(['list_activities', 'get_activity', 'get_activity_series', overview, 'list_my_teams', 'get_team_member_names', 'get_workflow_skill']);
+  expect(await search({ teamId: second })).toEqual(['list_my_teams', 'get_workflow_skill']);
   reads.length = 0;
   expect((await read(signals, first)).isError).toBe(true);
   expect((await read(overview, second)).isError).toBe(true);
@@ -117,26 +117,15 @@ it('discovers and calls only current team operations on the canonical MCP endpoi
   expect(await call('search_tools', {})).toBe(401);
 });
 
-it('pins legacy discovery and reads even when both teams currently qualify', async () => {
-  const { search, read, manage } = await fixture('teams.overview signals.read', first);
-  manage.add(second);
-  expect(await search({})).toEqual([overview, signals, 'get_workflow_skill']);
-  expect(await search({ teamId: second })).toEqual([]);
-  for (const target of [overview, signals]) {
-    expect((await read(target, first)).structuredContent).toBeDefined();
-    expect((await read(target, second)).isError).toBe(true);
-  }
+it('rejects a retired team-bound grant at the canonical endpoint', async () => {
+  const { read } = await fixture('teams.overview signals.read', first);
+  expect(await read(overview, first)).toBe(401);
 });
 
-it('preserves member-only grants and rejects unlisted targets and malformed arguments', async () => {
-  const member = await fixture('teams.read', first);
-  expect(await member.search({})).toEqual(['get_team_member_names', 'get_workflow_skill']);
-  expect((await member.read('get_team_member_names', first)).structuredContent.names).toEqual(['Medlem']);
-  expect((await member.read('get_team_member_names', second)).isError).toBe(true);
-  expect((await member.read(overview, first)).isError).toBe(true);
-  const { call, reads } = await fixture('teams.overview');
+it('rejects unlisted targets and malformed arguments', async () => {
+  const { call, reads } = await fixture('user.read');
   for (const [wrapper, args] of [
-    ['call_tool', { name: 'list_my_teams', arguments: {} }],
+    ['call_tool', { name: 'list_my_teams', arguments: { unexpected: true } }],
     ['call_tool', { name: 'unknown', arguments: {} }],
     ['stage_tool', { name: overview, arguments: { teamId: first } }],
     ['call_tool', { name: overview, arguments: { teamId: 'invalid' } }],
@@ -152,7 +141,7 @@ it('preserves member-only grants and rejects unlisted targets and malformed argu
 });
 
 it('discovers a consented laglista even without readable teams and exposes its optional UI resource', async () => {
-  const { call, rpc, view } = await fixture('teams.list');
+  const { call, rpc, view } = await fixture('user.read');
   expect((await call('search_tools', { query: 'list_my_teams' })).structuredContent.tools)
     .toEqual([expect.objectContaining({ name: 'list_my_teams', callable_via: 'call_tool',
       resourceUri: 'ui://forena/mina-lag-v1.html' })]);

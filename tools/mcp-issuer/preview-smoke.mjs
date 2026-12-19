@@ -1,4 +1,5 @@
 // Opt-in browser verification for the disposable local Supabase seed only.
+import { userScopes } from './scopes.mjs';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes, X509Certificate } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -18,9 +19,9 @@ assert.deepEqual(protectedMetadata.authorization_servers, [origin]);
 assert.equal(protectedMetadata.resource, resource);
 const discovery = await fetch(origin + '/.well-known/oauth-authorization-server').then(r => r.json());
 const oidcDiscovery = await fetch(origin + '/.well-known/openid-configuration').then(r => r.json());
-assert.deepEqual(protectedMetadata.scopes_supported, integrated ? ['teams.read', 'teams.list', 'teams.overview', 'signals.read', 'rsvp.summary', 'rsvp.invitees', 'clubs.setup.status', 'clubs.setup.preview', 'activities.read', 'activities.manage', 'attendance.read', 'attendance.write'] : ['teams.read']);
+assert.deepEqual(protectedMetadata.scopes_supported, integrated ? userScopes : ['teams.read']);
 for (const metadata of [discovery, oidcDiscovery]) {
-  assert.deepEqual(metadata.scopes_supported, integrated ? ['teams.read', 'teams.list', 'teams.overview', 'signals.read', 'rsvp.summary', 'rsvp.invitees', 'clubs.setup.status', 'clubs.setup.preview', 'activities.read', 'activities.manage', 'attendance.read', 'attendance.write'] : ['teams.read']);
+  assert.deepEqual(metadata.scopes_supported, integrated ? userScopes : ['teams.read']);
   assert.equal(metadata.issuer, origin);
   assert.equal(metadata.authorization_response_iss_parameter_supported, true);
   assert.deepEqual(metadata.code_challenge_methods_supported, ['S256']);
@@ -29,39 +30,27 @@ const secondTeam = '20000000-0000-4000-8000-000000000099';
 // Trust the loopback proxy certificate used by Node, also in Chromium.
 const certificate = new X509Certificate(await readFile(process.env.FORENA_SMOKE_CERT ?? process.env.NODE_EXTRA_CA_CERTS));
 const pin = createHash('sha256').update(certificate.publicKey.export({ type: 'spki', format: 'der' })).digest('base64');
-const allScopes = 'teams.read teams.list';
-const singleScope = integrated && process.argv.includes('--signals') ? 'signals.read'
-  : process.argv.includes('--teams') ? 'teams.list' : 'teams.read';
+const allScopes = 'user.read user.write';
+const singleScope = integrated ? 'user.read' : 'teams.read';
 const matrix = integrated && process.argv.includes('--matrix');
-const scenarios = matrix ? [
-  { teamId: firstTeam, requested: 'teams.read', approved: 'teams.read' },
-  { teamId: firstTeam, requested: 'teams.overview', approved: 'teams.overview' },
-  { teamId: firstTeam, requested: 'teams.overview signals.read', approved: 'teams.overview' },
-  { teamId: firstTeam, requested: 'teams.overview signals.read', approved: 'teams.overview signals.read' },
-  { teamId: firstTeam, requested: 'signals.read', approved: 'signals.read' },
-  { teamId: firstTeam, requested: 'teams.list signals.read', approved: 'signals.read' },
-  { teamId: firstTeam, requested: 'teams.list', approved: 'teams.list' },
-  { teamId: firstTeam, requested: allScopes, approved: 'teams.list' },
-  { teamId: secondTeam, requested: allScopes, approved: 'teams.read' },
-  { teamId: secondTeam, requested: allScopes, approved: allScopes },
-] : [{ teamId: firstTeam, requested: singleScope, approved: singleScope }];
+const scenarios = matrix ? ['user.read', 'user.write', allScopes].map(approved =>
+  ({ teamId: firstTeam, requested: allScopes, approved })
+) : [{ teamId: firstTeam, requested: singleScope, approved: singleScope }];
 const registration = await fetch(discovery.registration_endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({ redirect_uris: matrix ? [callback, callback + '-b'] : [callback], grant_types: ['authorization_code', 'refresh_token'],
-    response_types: ['code'], token_endpoint_auth_method: 'none', scope: integrated ? allScopes + ' teams.overview signals.read' : 'teams.read' }) });
+    response_types: ['code'], token_endpoint_auth_method: 'none', ...(!integrated && { scope: 'teams.read' }) }) });
 assert.equal(registration.status, 201);
 const { client_id, client_secret } = await registration.json();
 assert.ok(client_id && !client_secret);
-let originalMemberRefresh;
+let originalReadRefresh;
 for (const [index, scenario] of scenarios.entries()) {
   // Keep browser login, denial and consent requests within the issuer's per-minute budget.
   if (matrix && index > 0 && index % 5 === 0) await new Promise(resolve => setTimeout(resolve, 60_000));
   const { teamId, requested: requestedScope, approved: approvedScope } = scenario;
   const redirect = teamId === secondTeam ? callback + '-b' : callback;
   const choose = requestedScope.includes(' ');
-  const both = approvedScope === allScopes;
-  const overview = approvedScope.split(' ').includes('teams.overview');
-  const signals = approvedScope.split(' ').includes('signals.read');
-  const listing = approvedScope === 'teams.list';
+  const canRead = approvedScope.split(' ').includes('user.read');
+  const canWrite = approvedScope.split(' ').includes('user.write');
   const browser = await chromium.launch({ args: ['--ignore-certificate-errors-spki-list=' + pin], executablePath: process.env.CHROMIUM_PATH || undefined });
   try {
     const verifier = randomBytes(48).toString('base64url');
@@ -88,7 +77,7 @@ for (const [index, scenario] of scenarios.entries()) {
         await page.getByLabel('E-postadress').fill('ledare@forena.test');
         await page.getByLabel('Lösenord', { exact: true }).fill('Forena-test-2026!');
         await page.getByRole('button', { name: 'Logga in', exact: true }).click();
-        await page.getByRole('heading', { name: choose ? 'Vad vill du dela?' : approvedScope === 'signals.read' ? 'Dela lagets truppsignaler?' : overview ? 'Dela lagöversikter?' : listing ? 'Dela din laglista?' : 'Dela lagmedlemmarnas visningsnamn?' }).waitFor();
+        await page.getByRole('heading', { name: choose ? 'Vad vill du dela?' : integrated ? 'Läs' : 'Dela lagmedlemmarnas visningsnamn?' }).waitFor();
         const form = page.locator('.auth-card .auth-form');
         await form.waitFor();
         assert.equal(await form.evaluate(el => getComputedStyle(el).display), 'grid');
@@ -97,8 +86,8 @@ for (const [index, scenario] of scenarios.entries()) {
           assert.equal(await page.getByRole('combobox').count(), 0);
           for (const permission of requestedScope.split(' ')) {
             const option = form.locator('input[value="' + permission + '"]');
-            assert.equal(await option.isChecked(), true);
-            if (!approvedScope.split(' ').includes(permission)) await option.uncheck();
+            assert.equal(await option.isChecked(), permission === 'user.read');
+            await option.setChecked(approvedScope.split(' ').includes(permission));
           }
         }
         await page.getByText('Mottagarens returadress: ' + redirect, { exact: true }).waitFor();
@@ -107,7 +96,7 @@ for (const [index, scenario] of scenarios.entries()) {
             const url = new URL(response.url());
             return response.request().isNavigationRequest() && url.origin + url.pathname === redirect;
           }),
-          page.getByRole('button', { name: approve ? 'Godkänn läsåtkomst' : 'Avbryt' }).click(),
+          page.getByRole('button', { name: approve ? (integrated ? 'Godkänn valda behörigheter' : 'Godkänn läsåtkomst') : 'Avbryt' }).click(),
         ]);
         assert.equal(callbackResponse.status(), 200);
         await page.waitForURL(url => url.origin + url.pathname === redirect);
@@ -148,45 +137,17 @@ for (const [index, scenario] of scenarios.entries()) {
         assert.deepEqual(tools.map(tool => tool.name).sort(), ['call_tool', 'search_tools', 'stage_tool']);
         const catalog = await client.callTool({ name: 'search_tools', arguments: { teamId } });
         const targets = catalog.structuredContent.tools;
-        assert.deepEqual(targets.map(target => target.name).sort(), [
-          ...(signals ? ['get_capability_signals'] : []), ...(overview ? ['get_team_overview'] : []), 'get_workflow_skill',
-          ...(approvedScope.split(' ').includes('teams.read') ? ['get_team_member_names'] : []),
-          ...(approvedScope.split(' ').includes('teams.list') ? ['list_my_teams'] : []),
-        ].sort());
-        for (const target of targets) {
-          assert.equal(target.callable_via, 'call_tool');
-          const args = target.name === 'get_workflow_skill' ? { skill: 'forena-aktiviteter' } : target.name === 'list_my_teams' ? {} : { teamId };
-          const read = await client.callTool({ name: target.callable_via, arguments: { name: target.name, arguments: args } });
-          if (target.name === 'get_workflow_skill') assert.match(read.content[0].text, /name: forena-aktiviteter/);
-          else assert.ok(read.structuredContent);
-        }
-        for (const [name, permission] of [['get_team_overview', 'teams.overview'], ['get_capability_signals', 'signals.read'], ['list_my_teams', 'teams.list'], ['get_team_member_names', 'teams.read']]) {
-          if (!approvedScope.split(' ').includes(permission)) {
-            const denied = await readCatalog(name, permission === 'teams.list' ? {} : { teamId });
-            assert.equal(denied.isError, true);
-          }
-        }
+        assert.equal(targets.some(target => target.name === 'get_team_overview'), canRead);
+        assert.equal(targets.some(target => target.name === 'create_activity'), canWrite);
+        assert.equal(targets.some(target => target.name === 'preview_create_club'), false);
+        const overview = await readCatalog('get_team_overview', { teamId });
+        if (canRead) {
+          assert.ok(overview.structuredContent.name);
+          const signals = await readCatalog('get_capability_signals', { teamId });
+          assert.ok(Array.isArray(signals.structuredContent.signals));
+        } else assert.equal(overview.isError, true);
       }
-      if (overview) {
-        for (const id of [firstTeam, secondTeam]) {
-          const result = await readCatalog('get_team_overview', { teamId: id });
-          assert.ok(result.structuredContent.name);
-          assert.ok(result.structuredContent.activities.length <= 3);
-          assert.ok(result.content[0].text.includes(result.structuredContent.name));
-        }
-        if (!signals) continue;
-      }
-      if (signals) {
-        const read = id => readCatalog('get_capability_signals', { teamId: id });
-        const result = await read(teamId);
-        assert.equal(result.structuredContent.teamId, teamId);
-        assert.ok(Array.isArray(result.structuredContent.signals));
-        assert.deepEqual(JSON.parse(result.content[0].text), result.structuredContent);
-        assert.equal((await read(secondTeam)).structuredContent.teamId, secondTeam);
-        console.log('Passed permission-based signal consent, refresh and MCP read');
-        continue;
-      }
-      if (listing || both) {
+      if (canRead) {
         const result = await readCatalog('list_my_teams', {});
         const teams = result.structuredContent.teams;
         assert.ok([firstTeam, secondTeam].every(id => teams.some(team => team.id === id)));
@@ -231,19 +192,19 @@ for (const [index, scenario] of scenarios.entries()) {
         await widget.getByText('Du har inga lag att visa just nu.').waitFor();
         console.log('Passed widget rendering on mobile and desktop, including empty state');
         console.log('Passed team list and UI resource for approved scope ' + approvedScope);
-        if (!both) continue;
       }
       if (!integrated) assert.deepEqual(tools.map(tool => tool.name), ['get_team_member_names']);
-      const read = id => integrated ? readCatalog('get_team_member_names', { teamId: id })
-        : client.callTool({ name: 'get_team_member_names', arguments: { teamId: id } });
-      const names = (await read(teamId)).structuredContent.names;
-      assert.ok(names.length);
-      assert.equal(names.includes('Elsa'), teamId === firstTeam);
-      const otherTeam = await read(teamId === firstTeam ? secondTeam : firstTeam);
-      if (integrated) assert.ok(Array.isArray(otherTeam.structuredContent.names));
-      else assert.equal(otherTeam.isError, true);
-      if (matrix && requestedScope === 'teams.read') {
-        originalMemberRefresh = refresh_token;
+      const read = id => integrated ? readCatalog('get_team_member_names', { teamId: id }) : client.callTool({ name: 'get_team_member_names', arguments: { teamId: id } });
+      if (!integrated || canRead) {
+        const names = (await read(teamId)).structuredContent.names;
+        assert.ok(names.length);
+        assert.equal(names.includes('Elsa'), teamId === firstTeam);
+        const otherTeam = await read(teamId === firstTeam ? secondTeam : firstTeam);
+        if (integrated) assert.ok(Array.isArray(otherTeam.structuredContent.names));
+        else assert.equal(otherTeam.isError, true);
+      }
+      if (matrix && approvedScope === 'user.read') {
+        originalReadRefresh = refresh_token;
       } else if (integrated) {
         const revoked = await fetch(discovery.revocation_endpoint, { method: 'POST',
           body: new URLSearchParams({ token: refresh_token, token_type_hint: 'refresh_token', client_id }) });
@@ -257,14 +218,14 @@ for (const [index, scenario] of scenarios.entries()) {
 }
 
 // The same client subsequently obtained both permissions through fresh consent.
-// Its earlier grant must still rotate to a member-only token.
-if (originalMemberRefresh) {
+// Its earlier grant must still rotate to a read-only token.
+if (originalReadRefresh) {
   const response = await fetch(discovery.token_endpoint, { method: 'POST', body: new URLSearchParams({
-    grant_type: 'refresh_token', refresh_token: originalMemberRefresh, client_id, resource,
+    grant_type: 'refresh_token', refresh_token: originalReadRefresh, client_id, resource,
   }) });
   assert.equal(response.status, 200);
   const renewed = await response.json();
-  assert.equal(renewed.scope, 'teams.read');
+  assert.equal(renewed.scope, 'user.read');
   const client = new Client({ name: 'original-member-grant', version: '1' });
   try {
     await client.connect(new StreamableHTTPClientTransport(new URL(resource), {
@@ -273,12 +234,7 @@ if (originalMemberRefresh) {
     const readCatalog = (name, args) => client.callTool({ name: 'call_tool', arguments: { name, arguments: args } });
     const names = await readCatalog('get_team_member_names', { teamId: firstTeam });
     assert.ok(names.structuredContent.names.includes('Elsa'));
-    const list = await readCatalog('list_my_teams', {});
-    assert.equal(list.isError, true);
-    const overview = await readCatalog('get_team_overview', { teamId: firstTeam });
-    assert.equal(overview.isError, true);
-    const signals = await readCatalog('get_capability_signals', { teamId: firstTeam });
-    assert.equal(signals.isError, true);
-    console.log('Original grant retained only its member scope after new consent for the same client');
+    const search = await client.callTool({ name: 'search_tools', arguments: { teamId: firstTeam } });
+    assert.ok(!search.structuredContent.tools.some(target => target.name === 'create_activity'));
   } finally { await client.close(); }
 }

@@ -1,7 +1,7 @@
 import { workflowSkills } from './workflow-skills.mjs';
 import { activityCatalog } from './activity-operations.mjs';
 import { permitsTeam, grantedScopes } from './grant-scopes.mjs';
-import { scope } from '../../../tools/mcp-issuer/scopes.mjs';
+import { scope, oauthScope } from '../../../tools/mcp-issuer/scopes.mjs';
 import { errors, jwtVerify } from 'jose';
 import { createMcpHandler, isLegacyRequest, McpServer, WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/server';
 import { z } from 'zod';
@@ -43,9 +43,9 @@ export async function serveResource(request, { origin, keys, bindings, userClien
   const client = userClient(binding.accessToken);
   const server = new McpServer({ name: 'forena', version: '0.1.0' });
   function missingPermission(required) {
-    if (binding.scopes.includes(required)) return;
+    if (binding.scopes.includes(oauthScope(required))) return;
     return { isError: true, content: [{ type: 'text', text: 'Godkänn behörigheten i Förena.' }],
-      _meta: { 'mcp/www_authenticate': [`Bearer error="insufficient_scope", scope="${required}", resource_metadata="${metadata}"`] } };
+      _meta: { 'mcp/www_authenticate': [`Bearer error="insufficient_scope", scope="${oauthScope(required)}", resource_metadata="${metadata}"`] } };
   }
   const { extension, guide } = await workflowSkills();
   extension.attach(server);

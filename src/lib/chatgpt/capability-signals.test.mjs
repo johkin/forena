@@ -33,7 +33,7 @@ it('reads only active squad facts with the approved user session and current inv
     } },
   });
   vi.spyOn(client.auth, 'getUser').mockResolvedValue({ data: { user: { id: 'synthetic' } }, error: null });
-  const { name, handler: read } = capabilitySignalsTarget(client, { teamId, userId: 'synthetic', accessToken: 'web-session' }, () => undefined);
+  const { name, handler: read } = capabilitySignalsTarget(client, { teamId: null, consentVersion: 3, userId: 'synthetic', accessToken: 'web-session' }, () => undefined);
   expect(name).toBe('get_capability_signals');
   const result = await read({ teamId });
   expect(result.structuredContent).toEqual({ teamId, signals: [row] });

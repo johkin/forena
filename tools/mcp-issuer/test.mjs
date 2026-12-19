@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -8,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import fetchCookie from 'fetch-cookie';
 import { jwtVerify, createLocalJWKSet } from 'jose';
-import { scope } from './issuer.mjs';
+const scope = 'user.write';
 
 test('public registration, explicit consent, restart, refresh and revocation', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'issuer-'));
@@ -37,7 +38,7 @@ test('public registration, explicit consent, restart, refresh and revocation', a
   const register = callback => fetch(discovery.registration_endpoint, {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ redirect_uris: [callback], grant_types: ['authorization_code', 'refresh_token'],
-      response_types: ['code'], scope, token_endpoint_auth_method: 'none' }),
+      response_types: ['code'], token_endpoint_auth_method: 'none' }),
   });
   assert.equal((await register(redirect + '/other')).status, 400);
   const registration = await register(redirect);
@@ -46,7 +47,7 @@ test('public registration, explicit consent, restart, refresh and revocation', a
   const verifier = randomBytes(48).toString('base64url');
   const auth = new URL(discovery.authorization_endpoint);
   auth.search = new URLSearchParams({ response_type: 'code', client_id: client.client_id,
-    redirect_uri: redirect, resource, scope, code_challenge_method: 'S256',
+    redirect_uri: redirect, resource, scope: 'user.read user.write', code_challenge_method: 'S256',
     code_challenge: createHash('sha256').update(verifier).digest('base64url') });
   const withoutPkce = new URL(auth);
   withoutPkce.searchParams.delete('code_challenge_method');
@@ -64,8 +65,21 @@ test('public registration, explicit consent, restart, refresh and revocation', a
         const html = await response.text();
         assert.ok(html.includes(client.client_id) && html.includes(resource) && html.includes(scope));
         const login = html.includes('Logga in som synthetic-user');
-        response = await browser(url, { method: 'POST', redirect: 'manual',
-          headers: { origin }, body: new URLSearchParams({ decision: login ? 'approve' : decision }) });
+        const submit = fields => browser(url, { method: 'POST', redirect: 'manual',
+          headers: { origin }, body: new URLSearchParams(fields) });
+        if (!login) {
+          const empty = await submit({ decision: 'approve' });
+          assert.equal(empty.status, 422);
+          const retry = await empty.text();
+          assert.match(retry, /Välj minst en behörighet eller avbryt/);
+          for (const value of ['user.read', 'user.write']) {
+            assert.ok(retry.includes(`type="checkbox" name="permission" value="${value}"`));
+          }
+          assert.doesNotMatch(retry, /\bchecked\b/);
+          assertNoGrant();
+        }
+        response = await submit(login ? { decision: 'approve' }
+          : decision === 'deny' ? { decision: 'deny' } : { decision, permission: scope });
       }
       assert.ok(response.headers.has('location'), await response.text());
       url = new URL(response.headers.get('location'), origin);
@@ -77,7 +91,16 @@ test('public registration, explicit consent, restart, refresh and revocation', a
     }
     assert.fail('Authorization did not finish');
   }
-  assert.equal((await authorize('deny')).get('error'), 'access_denied');
+  function assertNoGrant() {
+    const db = new DatabaseSync(join(dir, 'state.sqlite'), { readOnly: true });
+    try {
+      assert.equal(db.prepare("SELECT count(*) AS total FROM records WHERE model = 'Grant'").get().total, 0);
+    } finally { db.close(); }
+  }
+  const denied = await authorize('deny');
+  assert.equal(denied.get('error'), 'access_denied');
+  assert.equal(denied.has('code'), false);
+  assertNoGrant();
   const code = (await authorize('approve')).get('code');
   assert.ok(code);
   const post = (endpoint, fields) => fetch(endpoint, { method: 'POST',

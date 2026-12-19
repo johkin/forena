@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { listScope } from '../../../tools/mcp-issuer/scopes.mjs';
+import { listScope, oauthScope } from '../../../tools/mcp-issuer/scopes.mjs';
 import { grantableScopes } from './consent-permissions.mjs';
 
 // A target is a business operation, not a separately advertised MCP tool.
@@ -28,7 +28,9 @@ function describe({ name, callable_via, description, inputSchema, resourceUri })
 export function registerOperationCatalog(server, client, binding, targets, guide, missingPermission) {
   // A consented laglista can still return a valid empty result. It checks team.view for each returned team.
   const unfiltered = target => target === guide || target.scope === listScope;
-  const allowed = [...targets.filter(target => overlaps(target, binding.scopes)), guide];
+  const hasGrant = operation => binding.scopes.includes(oauthScope(operation));
+  const hasTargetGrant = target => alternatives(target).some(hasGrant);
+  const allowed = [...targets.filter(hasTargetGrant), guide];
   server.registerTool('search_tools', {
     description: 'Sök tillgängliga operationer med namn eller sökord. Ange teamId för ett visst lag. Sök på skill för arbetsinstruktioner.',
     inputSchema: z.strictObject({ query: z.string().trim().max(100).optional(), teamId: z.guid().optional() }),
@@ -42,7 +44,7 @@ export function registerOperationCatalog(server, client, binding, targets, guide
         const identity = await client.auth.getUser(binding.accessToken);
         if (identity.error || identity.data.user?.id !== binding.userId) return unavailable();
         const required = [...new Set(matches.filter(target => !unfiltered(target))
-          .flatMap(alternatives).filter(scope => binding.scopes.includes(scope)))];
+          .flatMap(alternatives).filter(hasGrant))];
         const scopes = await grantableScopes(client, binding.userId, required, teamId ?? binding.teamId);
         tools = matches.filter(target => unfiltered(target) || overlaps(target, scopes)).map(describe);
       } catch {
@@ -65,7 +67,7 @@ export function registerOperationCatalog(server, client, binding, targets, guide
         const identity = await client.auth.getUser(binding.accessToken);
         if (identity.error || identity.data.user?.id !== binding.userId) return unavailable();
       } else if (!target.teamIndependent && binding.teamId && args.data.teamId !== binding.teamId) return unavailable();
-      if (target !== guide && !overlaps(target, binding.scopes)) {
+      if (target !== guide && !hasTargetGrant(target)) {
         const [primary, details] = alternatives(target);
         return missingPermission(args.data.include_invitees && details ? details : primary) ?? unavailable();
       }

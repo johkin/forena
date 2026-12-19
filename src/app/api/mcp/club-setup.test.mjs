@@ -17,7 +17,7 @@ beforeAll(async () => {
   privateKey = keys.privateKey;
   Object.assign(runtime, { origin, keys: keys.publicKey,
     bindings: { find: async () => ({ grantId: 'grant', resource: origin + '/api/mcp', scope,
-      consentVersion: 2, teamId: null, userId: 'user', clientId: 'client', accessToken: 'session' }) },
+      consentVersion: 3, activityPermissions: scope.split(' '), teamId: null, userId: 'user', clientId: 'client', accessToken: 'session' }) },
     userClient: session => createClient(origin, 'synthetic', { global: { headers: { Authorization: 'Bearer ' + session },
       fetch: async (input, init) => {
         const url = new URL(input);
@@ -89,12 +89,12 @@ it('previews the canonical setup using only catalogue and availability reads', a
     club: status.club, firstSection: { name: 'Ås IF', slug: 'as-if' },
     discipline: { key: 'fotboll', name: 'Fotboll' }, timeZone: args.timeZone,
   });
-  scope = 'teams.list';
+  scope = 'user.write';
   expect(await discover()).not.toContain('preview_create_club');
 });
 
 it.each(['identity', 'role'])('isolates a rejected club %s lookup on the MCP endpoint', async lookup => {
-  scope = 'teams.list clubs.setup.status clubs.setup.preview';
+  scope = 'user.read clubs.setup.status clubs.setup.preview';
   const client = runtime.userClient('session');
   const factory = vi.spyOn(runtime, 'userClient').mockReturnValue(client);
   try {

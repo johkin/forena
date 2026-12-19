@@ -1,4 +1,4 @@
-import { supportedScopes } from '../../../tools/mcp-issuer/scopes.mjs';
+import { userScopes as supportedScopes } from '../../../tools/mcp-issuer/scopes.mjs';
 import { getRuntime, oauthUnavailable } from './runtime.mjs';
 import { serveResource } from './resource.mjs';
 

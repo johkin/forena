@@ -66,7 +66,7 @@ OAuth DCR. I katalogen finns `list_my_teams` med laglistans UI-resurs och
 API- och discovery-rutterna svarar med 503 när OAuth-konfigurationen saknas.
 [Drift, verifiering och återställning](mcp-chatgpt.md#den-befintliga-next-installationen-på-vercel).
 
-I Next kan mottagaren begära `teams.overview` separat. `get_team_overview`
+I Next kan mottagaren begära Läs (`user.read`). `get_team_overview`
 kontrollerar användarsessionen och `team.view` för valt lag vid varje anrop.
 Svaret omfattar lagnamn, synlig klubb och sektion, kategori och starttid för
 högst tre kommande aktiviteter samt separata ja/nej för hantering av aktiviteter,
@@ -89,7 +89,7 @@ genom ett nytt sökanrop.
 Katalogens läsoperationer omfattar laglista, lagöversikt, medlemsnamn,
 truppsignaler och kallelsestatus. Lagbundna operationer visas om de kan användas
 för minst ett behörigt lag. Med `teamId` gäller sökningen det lagets rättigheter.
-Äldre lagbundna samtycken behåller sin gräns. Lagbundna anrop kräver explicit lag-id. Varje begäran verifierar token och
+Äldre lagbundna samtycken kräver återanslutning. Lagbundna anrop kräver explicit lag-id. Varje begäran verifierar token och
 den lagrade samtyckesbindningen. Upptäckt och läsning använder den inloggades
 Supabase-session och aktuella behörigheter. Ett sparat söksvar ger ingen åtkomst.
 
@@ -101,16 +101,13 @@ Ingen reservation, köpost, inbjudan eller notis skapas.
 #### Aktiviteter och intern närvaro
 
 Alla operationer nedan använder samma `/api/mcp`. Sök med ett verifierat `teamId`
-och följ katalogpostens schema. De fyra nya behörigheterna väljs aktivt i
-OAuth-dialogen och lagras med exakt val för den aktuella klienten och granten.
-Registreringens förval och tidigare samtycken ger ingen av dem. Även
-`team.view` prövas vid varje anrop.
+och följ katalogpostens schema. Läs och Ändra kan väljas var för sig. Ändra och särskilda behörigheter kräver aktivt val. Återanslut äldre kopplingar och lämna nytt samtycke. Förena kontrollerar aktuell lagbehörighet och RLS för varje anrop.
 
 | Operation | Anropsväg | OAuth och verksamhetsbehörighet |
 | --- | --- | --- |
-| `list_activities`, `get_activity`, `get_activity_series` | `call_tool` | `activities.read`, lagåtkomst |
-| `list_activity_types` | `call_tool` | `activities.manage`, `activity.manage` |
-| `create_activity`, `update_activity`, `delete_activity` | `stage_tool` → användarens godkännande i Förena | `activities.manage`, `activity.manage` |
+| `list_activities`, `get_activity`, `get_activity_series` | `call_tool` | `user.read`, lagåtkomst |
+| `list_activity_types` | `call_tool` | `user.read`, `activity.manage` |
+| `create_activity`, `update_activity`, `delete_activity` | `stage_tool` → användarens godkännande i Förena | `user.write`, `activity.manage` |
 | `get_activity_attendance` | `call_tool` | `attendance.read`, `attendance.manage` |
 | `save_activity_attendance` | `call_tool`, endast på uttrycklig begäran | `attendance.write`, `attendance.manage` |
 

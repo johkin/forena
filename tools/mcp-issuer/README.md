@@ -18,7 +18,7 @@ state=$(mktemp -d)
 NODE_ENV=test node local.mjs "$state" https://client.example/callback
 ```
 
-Läs discovery på `http://127.0.0.1:43871/.well-known/openid-configuration`. Ersätt exempeladressen med testklientens exakta HTTPS-callback. Registrera klienten via discovery-adressen för DCR med denna redirect, `token_endpoint_auth_method=none`, response type `code`, grant types `authorization_code` och `refresh_token`, samt scope `teams.read`. Använd PKCE S256 och resource `http://127.0.0.1:43871/api/mcp`. Samtyckessidan visar klient-ID, callback, resurs och behörighet. En dynamiskt registrerad klient har ingen verifierad ChatGPT-identitet.
+Läs discovery på `http://127.0.0.1:43871/.well-known/openid-configuration`. Ersätt exempeladressen med testklientens exakta HTTPS-callback. Registrera klienten via discovery-adressen för DCR med denna redirect, `token_endpoint_auth_method=none`, response type `code`, grant types `authorization_code` och `refresh_token`, och begär `user.read user.write` vid auktorisering. Använd PKCE S256 och resource `http://127.0.0.1:43871/api/mcp`. Samtyckessidan visar klient-ID, callback, resurs och behörighet. En dynamiskt registrerad klient har ingen verifierad ChatGPT-identitet.
 
 Återanvänd samma privata katalog vid omstart. Den innehåller SQLite-tillstånd, privat RSA-nyckel och cookiehemlighet. Vid oläsbar nyckelfil avbryts starten. Paketet använder inga verkliga konton, team eller nycklar. Testinloggningen kör bara på loopback med NODE_ENV=test. Exponera aldrig testprocessen via proxy eller tunnel.
 
@@ -100,11 +100,11 @@ det lokala provet.
 
 Läs in `smoke-team.sql` i den disponibla lokala seeddatabasen före provet.
 Det lägger till ett andra syntetiskt lag med medlemskap och behörighet för
-testledaren. Webbinloggningen får läsa båda lagen. MCP-samtycket gäller ett.
+testledaren. På den separata testvärden gäller MCP-samtycket ett lag. I Next gäller samtycket de lag där kontot har aktuell behörighet.
 
 För Next med `FORENA_SMOKE_TARGET=next`, kör även
-`node preview-smoke.mjs --teams` med samma lokala seed. Provet ansluter till
+`node preview-smoke.mjs --matrix` med samma lokala seed. Provet ansluter till
 `/api/mcp`, godkänner laglistan utan lagval och läser med en förnyad token.
 Chromium visar resultatet och tomläget i en isolerad MCP Apps-testvärd.
 
-Med `--matrix` används samma dynamiskt registrerade klient för laglista, medlemsnamn och samtliga tre samtyckesval när båda behörigheterna efterfrågas.
+Matrisen begär Läs och Ändra tillsammans och provar tre separata godkännanden för samma registrerade klient: enbart Läs, enbart Ändra och båda.

@@ -42,7 +42,7 @@ function fixture({ scopes = ['rsvp.summary'], rows = invited, manage = true } = 
   };
   const client = createClient('https://example.invalid', 'synthetic', { global: { fetch, headers: { Authorization: 'Bearer session' } } });
   vi.spyOn(client.auth, 'getUser').mockResolvedValue({ data: { user: { id: 'leader' } } });
-  const { handler } = activityRsvpTarget(client, { teamId: null, consentVersion: 2, userId: 'leader', accessToken: 'session' },
+  const { handler } = activityRsvpTarget(client, { teamId: null, consentVersion: 3, userId: 'leader', accessToken: 'session' },
     required => scopes.includes(required) ? undefined : { isError: true, required });
   return { read: args => handler({ teamId, activityId, ...args }), requests };
 }
@@ -81,8 +81,8 @@ describe('activity RSVP', () => {
     for (const old of ['teams.read', 'teams.list', 'teams.overview', 'signals.read']) {
       expect(grantedScopes({ teamId, resource, scope: old }, resource, scope)).toEqual([]);
     }
-    expect(grantedScopes({ teamId: null, consentVersion: 2, resource, scope }, resource, scope)).toEqual([scope]);
+    expect(grantedScopes({ teamId: null, consentVersion: 3, resource, scope }, resource, scope)).toEqual([scope]);
     expect(grantedScopes({ teamId: null, resource, scope }, resource, scope)).toEqual([]);
-    expect(grantedScopes({ teamId, resource, scope }, resource, scope)).toEqual([scope]);
+    expect(grantedScopes({ teamId, resource, scope }, resource, scope)).toEqual([]);
   });
 });
