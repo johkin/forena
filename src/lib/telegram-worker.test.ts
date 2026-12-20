@@ -2,17 +2,38 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
 import { TelegramError } from "../../supabase/functions/_shared/telegram";
+import { isRotationSchedulePath, notificationLink } from "../../supabase/functions/_shared/notification-link";
 import { expect, it, vi } from "vitest";
 
-async function runWorker(options: { recipient?: string | null; prior?: string; failTelegram?: boolean; failPush?: boolean; failEmail?: boolean; savedChild?: boolean; statusCode?: number } = {}) {
+const rotationUpdate = {
+  type: "rotation_update", payload: { reason: "proposed" },
+  message: { subject: "Rotationsträning", text: "Du har fått ett förslag om att byta rotationsvecka.", url: "/o/test-if/t/f2016/rotation", tag: "rotation:proposed:test" },
+};
+
+type WorkerOptions = {
+  recipient?: string | null;
+  prior?: string;
+  failTelegram?: boolean;
+  failPush?: boolean;
+  failEmail?: boolean;
+  savedChild?: boolean;
+  statusCode?: number;
+  rotation?: boolean;
+  siteUrl?: string;
+};
+
+async function runWorker(options: WorkerOptions = {}) {
   const writes: { table: string; value: Record<string, unknown> }[] = [];
   const send = vi.fn(async () => { if (options.statusCode) throw new TelegramError(options.statusCode, 37); if (options.failTelegram) throw new Error("private provider body"); return "telegram.sent"; });
   const push = vi.fn(async () => { if (options.failPush) throw new Error("push failed"); });
   const rpc = vi.fn(async (name: string) => {
     if (name === "authorize_notification_worker") return { data: true };
-    if (name === "claim_notification_outbox") return { data: [{ id: "outbox", organization_id: "org", user_id: "user", type: "activity_invitation", attempts: 2, payload: { activityId: "activity" }, message: { subject: "Training", text: "Details", url: "/activities/abc", tag: "abc" } }] };
+    if (name === "claim_notification_outbox") {
+      const notice = options.rotation ? rotationUpdate : { type: "activity_invitation", payload: { activityId: "activity" }, message: { subject: "Training", text: "Details", url: "/activities/abc", tag: "abc" } };
+      return { data: [{ id: "outbox", organization_id: "org", user_id: "user", attempts: 2, ...notice }] };
+    }
     if (name === "telegram_recipient") return { data: options.recipient === undefined ? "111" : options.recipient };
-    if (name === "telegram_invitation_messages") return { data: [
+    if (name === "telegram_invitation_messages") return { data: options.rotation ? [] : [
       { id: "child-a", message: { person: "Child A", url: "/activities/abc" }, providerMessageId: options.savedChild ? "telegram.already" : null },
       { id: "child-b", message: { person: "Child B", url: "/activities/abc" }, providerMessageId: null },
     ] };
@@ -33,8 +54,16 @@ async function runWorker(options: { recipient?: string | null; prior?: string; f
   const source = readFileSync("supabase/functions/notification-worker/index.ts", "utf8").replace(/^import .*\n/gm, "");
   const code = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText;
   const email = vi.fn(async () => options.failEmail ? new Response("", { status: 500 }) : Response.json({ id: "resend.sent" }));
+  const env = {
+    get(key: string) {
+      if (key === "TELEGRAM_ENABLED") return "true";
+      if (key === "SITE_URL") return options.siteUrl ?? "https://forena.test";
+      return "configured";
+    },
+  };
   vm.runInNewContext(code, {
-    Deno: { serve: (handler: typeof serve) => { serve = handler; }, env: { get: (key: string) => key === "TELEGRAM_ENABLED" ? "true" : "configured" } },
+    Deno: { serve: (handler: typeof serve) => { serve = handler; }, env },
+    isRotationSchedulePath, notificationLink,
     createClient: () => ({ rpc, from, auth: { admin: { getUserById: async () => ({ data: { user: { email: "test@example.test" } } }) } } }),
     webpush: { setVapidDetails: vi.fn(), sendNotification: push }, sendTelegramNotification: send, TelegramError, setTimeout: (fn: () => void) => fn(),
     crypto, Response, fetch: email, console: { info: vi.fn(), error: vi.fn(), warn: vi.fn() },
@@ -42,6 +71,27 @@ async function runWorker(options: { recipient?: string | null; prior?: string; f
   const response = await serve(new Request("https://worker.test", { headers: { "x-forena-cron-token": "test" } }));
   return { result: await response.json(), send, push, email, rpc, writes };
 }
+
+it("delivers a schedule update without creating an invitation or a response button", async () => {
+  const { message } = rotationUpdate;
+  const telegram = await runWorker({ rotation: true });
+  expect(telegram.send).toHaveBeenCalledWith("111", message.url, expect.anything(), expect.anything(), undefined, message.text);
+  expect(telegram.writes.some(write => write.table === "activity_events")).toBe(false);
+  const push = await runWorker({ rotation: true, recipient: null });
+  expect(push.push).toHaveBeenCalledWith(expect.anything(), expect.stringContaining(message.url), expect.anything());
+  const email = await runWorker({ rotation: true, recipient: null, failPush: true });
+  expect(email.email).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+    body: expect.stringContaining(`https://forena.test${message.url}`),
+  }));
+});
+
+it.each(["", "http://forena.test", "https://user:pw@forena.test"])("preserves the email without unsafe or missing site links (%s)", async siteUrl => {
+  const email = await runWorker({ rotation: true, recipient: null, failPush: true, siteUrl });
+  expect(email.email).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+    body: JSON.stringify({ from: "configured", to: ["test@example.test"], subject: rotationUpdate.message.subject, text: rotationUpdate.message.text }),
+  }));
+  expect(email.result.sent).toBe(1);
+});
 
 it("sends one message per child, records each accepted message and skips reserve channels", async () => {
   const w = await runWorker();

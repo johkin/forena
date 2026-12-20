@@ -92,6 +92,49 @@ via ett dagligt cron-jobb. Väntande/misslyckade händelser, disciplinvärden oc
 beständiga notifieringscheckpoints bevaras. Lagflytt stöds inte av denna ändring.
 
 
+## Meddelanden om rotationsträning
+
+När ledaren publicerar rotationsschemat köas ett meddelande per tilldelad
+vecka till spelaren med eget konto och till registrerade målsmän i klubben.
+Senare tilldelningar och återbud meddelas på samma sätt. Ett bytesförslag
+går bara till familjen som får förslaget. Meddelandet anger veckans start
+och länkar till lagets rotationsschema. Familjen loggar in för att se
+uppgifterna och svara på bytesförslag.
+
+[`private.notify_rotation`](../supabase/migrations/20261215043000_rotation_notifications.sql)
+skriver `rotation_update` till `notification_outbox` i samma transaktion
+som ändringen. En unik nyckel per händelse och konto hindrar dubbletter.
+Utkast ger inga meddelanden. Väntande meddelanden om en borttagen
+tilldelning eller ett avslutat förslag avbryts före leverans.
+
+Telegram, push och e-post använder den vanliga leveransordningen.
+Om `SITE_URL` är en giltig HTTPS-adress innehåller mejlet även en
+direktlänk. I annat fall skickas texten utan länk. En uppdatering av
+schemat har inga svarsknappar för kallelser.
+
+## Rotationsträning i schemalagda kallelser
+
+När `activity_invitations` låser en grupp förfallna aktiviteter använder
+`public.materialize_due_activity_invitations` samma urval
+(`pg_temp.due_invitation_activities_v3`) för [rotationsträning](specs/rotationstraning.md).
+För en träning där arrangören aktiverat kopplingen läggs veckans aktuella,
+publicerade tilldelningar till före den vanliga köläggningen. Kallelser som
+bara riktar sig till ledare undantas. Publicering eller aktivering efter
+utskicket skickar inga retroaktiva kallelser.
+
+`private.rotation_dispatches` sparar vilka träningar som ingick i utskicket.
+`private.rotation_invitations` kopplar varje ny rotationskallelse till dess
+tilldelning. Vid ett veckobyte låser och kontrollerar databasen alla fyra
+träningarna innan tilldelningarna ändras. En separat kallelse för någon av
+spelarna, en återtagen rotationskallelse eller en passerad svarstid för en
+skickad kallelse gör att bytet avbryts. Vid byte eller ersättning får nya
+kallelser egna ID:n och kräver nya svar. Väntande kallelser och påminnelser
+justeras per barn så att syskon behåller sina utskick. Leveranser som redan
+påbörjats kan inte återkallas.
+
+Se [migrationen](../supabase/migrations/20261215050000_rotation_invitations.sql)
+och [testerna för kallelseurval](../supabase/tests/rotation_invitations_test.sql).
+
 ## Beständiga capability-signaler
 
 Capabilities kan lämna strukturerade signaler separat från notifieringsförslag.

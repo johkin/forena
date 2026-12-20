@@ -745,3 +745,22 @@ Vid skapande väljer aktivitetsredigeraren Träning som förvald aktivitetstyp n
 inget uttryckligt typval finns. En namngiven annan typ ska bevaras. Saknas en
 tillgänglig träningstyp behålls Övrigt som reservval. Utkastets uttryckliga tider
 ska bevaras, medan utelämnade tidsfält ärver aktivitetstypens förval.
+
+## Rotationsträning
+
+Lagmenyn öppnar **Rotationsträning**. Familjens kort visar barnets namn,
+arrangerande lag, vecka och båda träningarna. Vid veckobyte visas de nya
+tiderna och eventuella krockar före bekräftelse. Varje familj ser bara
+sina egna krockar. Ett återbud för hela veckan bekräftas separat.
+
+Ledaren ser planering och erbjudanden i samma arbetsyta. Platser fördelas
+med det gemensamma personvalet. Visa antal lediga platser, skilj utkast från
+publicerade perioder och låt ledaren granska vilka som berörs före publicering.
+Visa svar och registrerad närvaro var för sig vid varje träning. I **Kalender**
+kan ledaren växla mellan månad och vecka. En krock öppnar båda aktiviteterna
+med spelarens namn och den andra aktiviteten.
+
+På `/components` finns **Rotationsträning** och **Lagkalender för ledare**
+med lokala exempel. [Webbläsartestet](../scripts/browser/rotation-browser.mjs)
+använder produktionskomponenterna och kontrollerar att exemplen aldrig
+skriver till API:t.

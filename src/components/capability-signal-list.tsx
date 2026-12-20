@@ -3,9 +3,17 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Activity } from "@/domain/club";
-import type { TeamSignal } from "@/lib/capability-signals";
+import type { RotationSignal } from "@/lib/rotation-calendar";
+import type { StoredSignal, TeamSignal } from "@/lib/capability-signals";
 
 type Props = { signals: TeamSignal[]; activities: Activity[]; timeZone: string; onOpenActivity: (activity: Activity) => void };
+
+export function RotationWarning({ signal }: { signal: RotationSignal }) {
+  return <article className="capability-signal" data-severity={signal.severity}>
+    <strong>{signal.title}</strong>
+    <p>{signal.text}</p>
+  </article>;
+}
 
 export function CapabilitySignalList({ signals, activities, timeZone, onOpenActivity }: Props) {
   const router = useRouter();
@@ -14,12 +22,12 @@ export function CapabilitySignalList({ signals, activities, timeZone, onOpenActi
   const [notice, setNotice] = useState<string>();
   const [dismissed, setDismissed] = useState<string[]>([]);
   const [reminded, setReminded] = useState<string[]>([]);
-  const stamp = (signal: TeamSignal) => `${signal.id}:${signal.revision}`;
+  const stamp = (signal: StoredSignal) => `${signal.id}:${signal.revision}`;
   const format = (value: string) => new Intl.DateTimeFormat("sv-SE", {
     timeZone, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
   }).format(new Date(value));
 
-  async function execute(signal: TeamSignal, action: "dismiss" | "remind-unanswered") {
+  async function execute(signal: StoredSignal, action: "dismiss" | "remind-unanswered") {
     setPending(true);
     setNotice(undefined);
     try {
@@ -47,7 +55,9 @@ export function CapabilitySignalList({ signals, activities, timeZone, onOpenActi
 
   return <div className="capability-signal-list">
     {notice ? <p role="status">{notice}</p> : null}
-    {signals.filter(signal => !dismissed.includes(stamp(signal))).map(signal => {
+    {signals.map((signal, index) => {
+      if (!("activityId" in signal)) return <RotationWarning key={index} signal={signal} />;
+      if (dismissed.includes(stamp(signal))) return null;
       const activity = activities.find(item => item.id === signal.activityId);
       const confirmation = confirming?.id === signal.id ? confirming.action : undefined;
       return <article className="capability-signal" data-severity={signal.severity} key={signal.id}>

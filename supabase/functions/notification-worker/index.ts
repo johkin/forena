@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
 import { sendTelegramNotification, TelegramError, type TelegramInvitation } from "../_shared/telegram.ts";
+import { isRotationSchedulePath, notificationLink } from "../_shared/notification-link.ts";
 
 type OutgoingMessage = { subject: string; text: string; url: string; tag: string };
 type OutboxPayload = { activityId?: string };
@@ -31,10 +32,12 @@ async function sendEmail(to: string, content: OutgoingMessage) {
   const from = Deno.env.get("RESEND_FROM_EMAIL")?.trim();
   if (!apiKey || !from) throw new Error("email_transport_not_configured");
 
+  const link = isRotationSchedulePath(content.url) && notificationLink(content.url, Deno.env.get("SITE_URL")?.trim() ?? "");
+  const text = link ? `${content.text}\n\n${link}` : content.text;
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
-    body: JSON.stringify({ from, to: [to], subject: content.subject, text: content.text }),
+    body: JSON.stringify({ from, to: [to], subject: content.subject, text }),
   });
   const body = await response.json().catch(() => null) as { id?: string; message?: string } | null;
   if (!response.ok) throw new Error(body?.message || `resend_${response.status}`);
@@ -163,7 +166,8 @@ Deno.serve(async (request: Request) => {
               const gap = 1100 - (Date.now() - (telegramSentAt.get(recipient) ?? 0));
               if (gap > 0) await new Promise(resolve => setTimeout(resolve, gap));
               telegramSentAt.set(recipient, Date.now());
-              providerMessageId = await sendTelegramNotification(recipient, invitation?.message.url ?? (row.message as OutgoingMessage).url, config, fetch, invitation);
+              const content = row.message as OutgoingMessage;
+              providerMessageId = await sendTelegramNotification(recipient, invitation?.message.url ?? content.url, config, fetch, invitation, content.text);
               if (invitation) {
                 const { error } = await supabase.rpc("record_telegram_invitation", { target_message_id: invitation.id, provider_id: providerMessageId });
                 if (error) throw new Error("telegram_message_record_failed");

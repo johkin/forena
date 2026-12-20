@@ -952,6 +952,45 @@ Borttagning och inställning är separata kommandon. Skickade kallelser skyddas
 utskick. Befintliga serie- och assistentanrop behåller sitt kontrakt men använder
 samma skärpta regel. Se [kalenderspecen](specs/kalender-vy.md).
 
+## Rotationsträning inom klubben
+
+[Rotationsträning](specs/rotationstraning.md) nås från lagmenyn. Det
+arrangerande laget erbjuder det ordinarie laget ett antal platser på två
+publicerade träningar samma vecka. Veckan börjar måndag klockan 00.00 i
+klubbens tidszon. En vecka kan höra till en enda period för det lagparet.
+Kopplingen till schemalagda kallelser väljs separat per erbjudande.
+
+[Datamodellen](../supabase/migrations/20261215040000_rotation_periods.sql)
+lagrar erbjudandet och referenser till de två aktiviteterna. När en ledare
+skapar ett utkast kopieras undergruppens aktiva spelare till perioden.
+Ändringar i truppen skriver aldrig om periodens urval. Ledaren kan lägga
+till och ta bort deltagare i perioden. En spelare med framtida tilldelningar
+behöver först tas bort från dessa veckor. Historiken ligger kvar.
+
+[Kommandona](../supabase/migrations/20261215070000_rotation_commands.sql)
+låser perioden före ändringar. Revisionen skyddar mot att en äldre version
+av ledarens schema skriver över en nyare. Varje plats gäller båda träningarna.
+Tilldelningarna får nya ID:n vid byten. Ett förslag uttrycker den första
+familjens samtycke. Vid det andra samtycket kontrolleras båda familjerna,
+platserna, veckogränsen och de fyra träningarna igen. Konkurrerande förslag
+stängs i samma transaktion. Misslyckas en kallelseändring återställs allt,
+även meddelandekön.
+
+Ett nej gäller den enskilda kallelsen. Familjen kan lämna tillbaka en hel
+framtida vecka med **Lämna återbud**. En ledare väljer eventuell ersättare.
+En träning kan ställas in och visas då som inställd. Tid och plats kan ändras
+inom veckan. En periodbunden träning måste behålla sitt lag och sin vecka.
+Vid fysisk borttagning enligt kalenderns regler försvinner veckans erbjudande
+och berörda familjer meddelas. Se [utskick](scheduled-tasks.md#meddelanden-om-rotationsträning).
+
+[Uppföljningen](../supabase/migrations/20261215060000_rotation_read.sql)
+läser arrangerande lagets närvarounderlag. Registrerad närvaro och frånvaro
+ingår i summeringen. Saknad registrering visas separat. Efter en avslutad
+vecka med registrerad frånvaro kan ledaren markera **Erbjud nytt tillfälle**.
+Tidigare närvaro och markeringen följer med till nästa spelarval som
+beslutsunderlag. [Tidskrockar](capability-signals.md#tidskrockar-i-lagkalendern)
+visas i ledarens kalender och i lagassistentens underlag.
+
 ## Personlig iCalendar i Next
 
 `GET /api/me/calendar.ics` hämtar pågående och kommande lagaktiviteter för
