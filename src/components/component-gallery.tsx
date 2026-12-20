@@ -6,6 +6,7 @@ import { RotationExamples } from "./rotation-examples";
 import { AttendanceExamples } from "./attendance-examples";
 import { TelegramGroupExamples } from "@/components/telegram-group-settings";
 import { TelegramSettingsExamples } from "@/components/telegram-settings";
+import { CalendarSubscriptionExamples } from "./calendar-subscription-examples";
 import { SectionTeamAdministrationExamples } from "./section-team-administration-examples";
 import { useState } from "react";
 import { PersonSelectionList } from "./person-selection-list";
@@ -81,6 +82,7 @@ export function ComponentGallery() {
       <button className="secondary" disabled>Inaktiverad</button>
     </div><p role="status">{notice}</p></section>
     <SectionTeamAdministrationExamples/>
+    <CalendarSubscriptionExamples />
     <TelegramSettingsExamples/>
     <TelegramGroupExamples/>
     <section><h2>Formulärfält</h2><div className="component-fields">
