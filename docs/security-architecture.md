@@ -730,3 +730,30 @@ eller deltagarlistan upptäcks. `replace_activity_attendance` kontrollerar
 behörighet igen under aktivitetslåset. Den nekar en helrapport för en
 framtida eller inställd aktivitet och om ledaren saknar åtkomst till någon
 deltagare. Rapport och markeringar sparas i samma transaktion.
+
+## Privata kalenderlänkar i Next
+
+En kalenderapp behöver kunna läsa utan webbsession. Inloggad användare kan
+skapa eller byta länk med `POST /api/me/calendar/subscription`. Svaret innehåller
+`url` med en slumpad 256-bitars token. `DELETE` på samma sökväg återkallar länken.
+Båda kräver samma origin. Databasen härleder ägare från `auth.uid()` och sparar
+endast den aktuella länkens SHA-256-hash i `private.calendar_subscriptions`.
+Ett byte ogiltigförklarar tidigare länk. Utloggning påverkar inte en prenumeration.
+
+`GET /api/me/calendar.ics?token=…` använder enbart länken. Ogiltig eller
+återkallad länk ger 404 även med en giltig sessionscookie. Endast serverns
+`service_role` kan slå upp hashvärdet via `read_calendar_subscription`.
+Hämtning utan token använder sessionens `read_personal_calendar`.
+De två avgränsade funktionerna kontrollerar verifierat aktivt konto och
+läser i samma ögonblicksbild via `private.personal_calendar_rows`. Eftersom
+dessa funktioner körs med ägarens rättigheter prövar de uttryckligen
+klubbmedlemskap, egen person eller aktuell vårdnadshavarkoppling, målgrupp,
+personlig kallelse, uppdrag, datumgiltigt lagmedlemskap och egen lagåtkomst.
+Administrativa roller utökar inte urvalet. Kalenderfilen innehåller inga
+personnamn från truppen, e-postadresser, svarskommentarer eller närvarodata.
+
+Sätt `SITE_URL` till webbplatsens HTTPS-adress och konfigurera serverns
+`SUPABASE_SECRET_KEY`. Hela URL:en är en läshemlighet. Maskera parametern
+`token` i proxyloggar och analysverktyg. Anrop besvaras med `private, no-store`
+och `no-referrer`. En återkallelse stoppar kommande hämtningar men kan inte
+radera kopior som kalenderappar redan har läst.

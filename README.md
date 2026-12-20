@@ -60,6 +60,22 @@ Efter `npm run db:reset` kan den seedade Ursvik-föreningen öppnas med:
 
 Kontona är endast avsedda för lokal utveckling och får inte skapas i produktion.
 
+## Personlig kalender i Next
+
+Hämta `/api/me/calendar.ics` som inloggad för en ögonblicksbild av pågående
+och kommande aktiviteter. För en prenumeration som uppdateras efter kallelser
+och svar använder du följande anrop från den inloggade webbappen.
+
+| Anrop | Resultat |
+| --- | --- |
+| `POST /api/me/calendar/subscription` | Skapar en privat prenumerationslänk i JSON-fältet `url`. En tidigare länk upphör att gälla. |
+| `DELETE /api/me/calendar/subscription` | Återkallar länken och ger 204 vid lyckat anrop. |
+
+Lägg till länken som en kalenderprenumeration i kalenderappen. Den som har
+länken kan läsa kalendern. Svara på kallelser i Förena. Kalenderappen styr
+hur ofta den hämtar ändringar. Se [urval och status](docs/architecture.md#personlig-icalendar-i-next)
+och [serverinställningar](docs/security-architecture.md#privata-kalenderlänkar-i-next).
+
 ## Kommandon
 
 ```bash
