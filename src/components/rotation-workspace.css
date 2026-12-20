@@ -1,0 +1,126 @@
+.rotation-workspace,
+.rotation-stack,
+.rotation-workspace > fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.rotation-workspace > fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.rotation-workspace :is(p, h3, h4, ul) {
+  margin: 0;
+}
+
+.rotation-workspace :is(button, input, select, details, .form-section) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.rotation-workspace summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--primary);
+  padding-block: 12px;
+  min-height: 44px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.rotation-workspace summary:hover {
+  text-decoration: underline;
+}
+
+.rotation-row {
+  display: flex;
+  gap: 8px 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.rotation-row > * {
+  min-width: 0;
+}
+
+.rotation-controls {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.rotation-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  align-items: start;
+  gap: 12px;
+}
+
+.rotation-workspace .rotation-check {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  font-size: 14px;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.rotation-check input[type=checkbox] {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+}
+
+.rotation-note {
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+.rotation-session {
+  display: grid;
+  gap: 4px;
+  background: var(--surface-low);
+  padding: 12px;
+  border-radius: 12px;
+}
+
+.rotation-week {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.rotation-info,
+.rotation-warning,
+.rotation-feedback {
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--mint);
+  color: var(--primary);
+}
+
+.rotation-warning {
+  background: var(--pending-surface);
+  color: var(--pending);
+}
+
+.rotation-feedback {
+  position: sticky;
+  bottom: 96px;
+  box-shadow: var(--shadow-floating);
+  z-index: 1;
+}
+
+.rotation-feedback[role=alert] {
+  color: var(--negative);
+  background: var(--negative-surface);
+}

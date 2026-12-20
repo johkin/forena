@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-type TeamMenuItem = "overview" | "calendar" | "members";
+type TeamMenuItem = "overview" | "calendar" | "members" | "rotation";
 
 type Props = {
   organizationSlug: string;
@@ -51,6 +51,7 @@ export function TeamMenu({
             </>
           )}
           <a className={activeItem === "members" ? "active" : ""} onClick={() => setOpen(false)} href={`${teamHref}/members`}>Truppen</a>
+          <a aria-current={activeItem === "rotation" ? "page" : undefined} className={activeItem === "rotation" ? "active" : ""} onClick={() => setOpen(false)} href={`${teamHref}/rotation`}>Rotationsträning</a>
           {leaderView ? <a onClick={() => setOpen(false)} href={`/o/${organizationSlug}/activity-settings?team=${encodeURIComponent(teamSlug)}`}>Aktivitetsinställningar</a> : null}
         </nav>
         {leaderView ? <><p className="eyebrow">Publicering</p><nav><a onClick={() => setOpen(false)} href="#news">Nyheter</a><a onClick={() => setOpen(false)} href="#pages">Sidor</a></nav></> : null}

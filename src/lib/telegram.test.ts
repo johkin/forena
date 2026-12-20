@@ -37,6 +37,23 @@ it("processes stop and blocking without allowing a channel to act as a person", 
 });
 
 describe("Telegram transport", () => {
+  it("allows only a direct schedule link and renders the update without RSVP actions", async () => {
+    const path = "/o/test-if/t/f2016-vit/rotation";
+    const preview = "Du har fått ett förslag om att byta rotationsvecka.";
+    const transport = vi.fn(async (_url: string | URL | Request, request?: RequestInit) => {
+      expect(JSON.parse(String(request?.body))).toMatchObject({
+        text: preview, protect_content: true,
+        reply_markup: { inline_keyboard: [[{ text: "Öppna Förena", url: config.siteUrl + path }]] },
+      });
+      return Response.json({ ok: true, result: { message_id: 43 } });
+    });
+    await expect(sendTelegramNotification("123", path, config, transport, undefined, preview)).resolves.toBe("43");
+    for (const unsafePath of [path + "?next=//other.test", path + "#reply", "/o/team/t/../rotation", "//other.test" + path]) {
+      await expect(sendTelegramNotification("123", unsafePath, config, transport)).rejects.toThrow("telegram_invalid_path");
+    }
+    expect(transport).toHaveBeenCalledOnce();
+  });
+
   it("sends separate escaped HTML child messages with bound callbacks and an app link", async () => {
     const transport = vi.fn(async () => Response.json({ ok: true, result: { message_id: 42 } }));
     for (const [id, person] of [[reply, "Child A"], [reply.replace("001", "002"), "Child B"]]) {

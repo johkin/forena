@@ -1,3 +1,5 @@
+import { isRotationSchedulePath, notificationLink } from "./notification-link.ts";
+
 export type TelegramInvitationMessage = {
   person: string; team: string; activity: string; when: string; location: string;
   gathering: string; due: string; url: string;
@@ -71,16 +73,15 @@ export function telegramKeyboard(id: string, url: string, answer?: TelegramAnswe
 
 export async function sendTelegramNotification(
   recipient: string, path: string, config: { token: string; siteUrl: string },
-  transport: typeof fetch = fetch, invitation?: TelegramInvitation,
+  transport: typeof fetch = fetch, invitation?: TelegramInvitation, preview?: string,
 ) {
   if (!/^[1-9]\d{0,15}$/.test(recipient)) throw new Error("telegram_invalid_recipient");
-  if (path !== "/" && !/^\/activities\/[a-f0-9-]{36}$/i.test(path)) throw new Error("telegram_invalid_path");
-  const origin = new URL(config.siteUrl);
-  if (origin.protocol !== "https:" || origin.username || origin.password) throw new Error("telegram_invalid_origin");
-  const url = new URL(path, origin.origin).href;
+  const url = notificationLink(path, config.siteUrl);
+  if (!url || (invitation && isRotationSchedulePath(path))) throw new Error("telegram_invalid_path");
   const m = invitation?.message;
+  const scheduleUpdate = isRotationSchedulePath(path) && preview;
   const text = m ? telegramInvitationText(m)
-    : "Du har ny information i Förena.";
+    : scheduleUpdate || "Du har ny information i Förena.";
   const result = await telegramApi<{ message_id: number }>(config.token, "sendMessage", {
     chat_id: recipient, text, ...(m ? { parse_mode: "HTML" } : {}), protect_content: true, link_preview_options: { is_disabled: true },
     reply_markup: invitation ? telegramKeyboard(invitation.id, url) : { inline_keyboard: [[{ text: "Öppna Förena", url }]] },

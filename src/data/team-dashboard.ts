@@ -1,5 +1,4 @@
-import { teamSignalSchema, type TeamSignal } from "@/lib/capability-signals";
-import { z } from "zod";
+import { readTeamSignals, type TeamSignal } from "@/lib/capability-signals";
 import {
   activity as demoActivity,
   invitations as demoInvitations,
@@ -323,11 +322,11 @@ export async function getTeamDashboard(
     responseDueAt: item.response_due_at ?? undefined, reminderSendAt: item.reminder_send_at ?? undefined,
   }));
 
-  const signalResult = canManageInvitations
-    ? await supabase.rpc("read_team_signals", { target_team_id: team.id })
-    : { data: [], error: null };
-  if (signalResult.error) throw new Error("Lagets uppgifter kunde inte hämtas.");
-  const signals = z.array(teamSignalSchema).parse(signalResult.data ?? []);
+  const signalResult = await readTeamSignals(supabase, team.id, organization.timeZone ?? "Europe/Stockholm", {
+    canViewTeam: teamPermissions.includes("team.view"), canManageInvitations,
+  });
+  if (!signalResult.available) throw new Error("Lagets uppgifter kunde inte hämtas.");
+  const signals = signalResult.items;
 
   const tasks: TeamTask[] = (taskRows ?? []).map((task) => ({
     id: task.id,

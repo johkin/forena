@@ -52,7 +52,7 @@ export function TeamOverview({ teamName, activity, summary, upcomingActivities, 
     });
   }
 
-  if (activity && canManageInvitations && summary.pending > 0 && !visibleSignals.some(signal => signal.activityId === activity.id)) {
+  if (activity && canManageInvitations && summary.pending > 0 && !visibleSignals.some(signal => "activityId" in signal && signal.activityId === activity.id)) {
     items.push({
       id: `invitation:${activity.id}`,
       kind: "invitation",
