@@ -1,4 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactElement } from "react";
 import { expect, it, vi } from "vitest";
 import type { PersonalDashboardData } from "@/data/personal-dashboard";
 import { PersonalDashboard } from "./personal-dashboard";
@@ -7,11 +9,15 @@ import { organization, team, activity, members } from "@/data/demo";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ refresh: vi.fn() }) }));
 
+function renderPersonal(element: ReactElement) {
+  return renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}>{element}</QueryClientProvider>);
+}
+
 it("renders a neutral personal home with grouped family activities, club labels and team roles", () => {
   const otherOrganization = { ...organization, id: "aik", slug: "aik", name: "AIK Innebandy" };
   const otherTeam = { ...team, id: "floorball", organizationId: "aik", slug: "f2013", name: "F2013" };
   const data: PersonalDashboardData = {
-    accountEmail: "parent@example.test", referenceTime: "2020-01-01T00:00:00Z",
+    accountId: "account", accountEmail: "parent@example.test", referenceTime: "2020-01-01T00:00:00Z",
     organizations: [organization, otherOrganization],
     teams: [{ organization, team, roles: ["Målsman", "Ledare"] }, { organization: otherOrganization, team: otherTeam, roles: ["Målsman"] }],
     activities: [
@@ -20,7 +26,7 @@ it("renders a neutral personal home with grouped family activities, club labels 
       { organization: otherOrganization, team: otherTeam, activity: { ...activity, id: "floorball-activity" }, member: members[2], hasDutyAssignment: true },
     ],
   };
-  const html = renderToStaticMarkup(<PersonalDashboard data={data} />);
+  const html = renderPersonal(<PersonalDashboard data={data} />);
   expect(html).toContain("Min översikt");
   expect(html).toContain("Behöver svar");
   expect(html).toContain("Kommande aktiviteter");
@@ -34,7 +40,7 @@ it("renders a neutral personal home with grouped family activities, club labels 
   expect(html).not.toContain('class="assistant-launcher"');
 });
 it("renders useful empty states without choosing a default club", () => {
-  const html = renderToStaticMarkup(<PersonalDashboard data={{ accountEmail: "new@example.test", referenceTime: "2030-01-01T00:00:00Z", activities: [], teams: [], organizations: [] }} />);
+  const html = renderPersonal(<PersonalDashboard data={{ accountId: "account", accountEmail: "new@example.test", referenceTime: "2030-01-01T00:00:00Z", activities: [], teams: [], organizations: [] }} />);
   expect(html).toContain("Du är inte ansluten till någon förening ännu");
   expect(html).toContain("Inga kommande aktiviteter");
   expect(html).not.toContain("Ursvik");
@@ -42,12 +48,12 @@ it("renders useful empty states without choosing a default club", () => {
 it.each([
   ["owner", "Ägare"], ["admin", "Föreningsadministratör"], ["leader", "Ledare"], ["member", "Medlem"],
 ] as const)("shows the %s organization role without any team role", (role, label) => {
-  const html = renderToStaticMarkup(<PersonalDashboard data={{ accountEmail: "member@example.test", referenceTime: "2030-01-01T00:00:00Z", activities: [], teams: [], organizations: [{ ...organization, role }] }} />);
+  const html = renderPersonal(<PersonalDashboard data={{ accountId: "account", accountEmail: "member@example.test", referenceTime: "2030-01-01T00:00:00Z", activities: [], teams: [], organizations: [{ ...organization, role }] }} />);
   expect(html).toContain(`class="personal-organization-role">${label}</p>`);
   expect(html).toContain(`href="/o/${organization.slug}"`);
 });
 it("does not invent an organization role for a guardian-only organization link", () => {
-  const html = renderToStaticMarkup(<PersonalDashboard data={{ accountEmail: "guardian@example.test", referenceTime: "2030-01-01T00:00:00Z", activities: [], teams: [], organizations: [organization] }} />);
+  const html = renderPersonal(<PersonalDashboard data={{ accountId: "account", accountEmail: "guardian@example.test", referenceTime: "2030-01-01T00:00:00Z", activities: [], teams: [], organizations: [organization] }} />);
   expect(html).not.toContain('class="personal-organization-role"');
 });
 it("shows every family event even when more than four share a day, with contextual accessible labels", () => {

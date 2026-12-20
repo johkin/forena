@@ -1,6 +1,8 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import type { ReactElement } from "react";
 import type { AttendanceSnapshot } from "@/lib/activity-attendance";
+import { notifyPersonalChange } from "@/lib/personal-changes";
+vi.mock("@/lib/personal-changes", () => ({ notifyPersonalChange: vi.fn() }));
 const hooks = vi.hoisted(() => ({ index:0, values:[] as unknown[] }));
 vi.mock("react", async original => ({ ...await original<typeof import("react")>(),
   useState: (initial:unknown) => { const index=hooks.index++; return [index in hooks.values ? hooks.values[index] : initial, (value:unknown) => { hooks.values[index]=typeof value === "function" ? value(hooks.values[index]) : value; }]; },
@@ -28,6 +30,8 @@ const snapshot: AttendanceSnapshot = {
 function render(onClose=vi.fn()) {hooks.index=0;return elements(AttendanceModal({activityId:"activity",onClose}));}
 beforeEach(() => {
   vi.restoreAllMocks();
+  vi.mocked(notifyPersonalChange).mockClear();
+  hooks.index = 0;
   vi.stubGlobal("requestAnimationFrame", (callback: () => void) => { callback(); return 1; });
   hooks.values = [snapshot, new Set(["one", "coach"]), "", false, "all", "", false, false, null, false, 0];
 });
@@ -88,17 +92,30 @@ it("requires explicit zero confirmation and cancelling it never sends a write", 
   });
 });
 
+it("keeps gallery attendance changes local", async () => {
+  const request = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+  const onClose = vi.fn();
+  const tree = elements(AttendanceModal({ activityId: "example", onClose, request }));
+  const save = tree.find(el => el.type === "button" && el.props.children === "Spara närvaro");
+  if (typeof save?.props.onClick !== "function") throw new Error("Missing save button");
+  await save.props.onClick();
+  expect(onClose).toHaveBeenCalledOnce();
+  expect(notifyPersonalChange).not.toHaveBeenCalled();
+});
+
 it("keeps the entire draft on save errors and supports retry", async () => {
   const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(Response.json({error:"Tillfälligt fel"}, {status:503})).mockResolvedValueOnce(new Response(null, {status:204}));
   const onClose = vi.fn();
   let tree = render(onClose);
   await (tree.find(e => e.type === "button" && e.props.children === "Spara närvaro")!.props.onClick as () => Promise<void>)();
   expect(onClose).not.toHaveBeenCalled();
+  expect(notifyPersonalChange).not.toHaveBeenCalled();
   expect([...hooks.values[1] as Set<string>]).toEqual(["one", "coach"]);
   tree = render(onClose);
   expect(tree.some(e => e.props.role === "alert" && e.props.children === "Tillfälligt fel")).toBe(true);
   await (tree.find(e => e.type === "button" && e.props.children === "Spara närvaro")!.props.onClick as () => Promise<void>)();
   expect(onClose).toHaveBeenCalledTimes(1);
+  expect(notifyPersonalChange).toHaveBeenCalledExactlyOnceWith("activities");
   expect(fetch).toHaveBeenCalledTimes(2);
 });
 

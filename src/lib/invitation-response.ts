@@ -1,4 +1,5 @@
 import type { InvitationResponse } from "@/domain/club";
+import { notifyPersonalChange } from "./personal-changes";
 
 export type InvitationRequest = (path: string, init?: RequestInit) => Promise<Response>;
 
@@ -14,4 +15,5 @@ export async function saveInvitationResponse(
     body: JSON.stringify(change),
   });
   if (!result.ok) throw new Error("Svaret kunde inte sparas. Försök igen.");
+  if (request === fetch) notifyPersonalChange({ invitationId, response: change.response });
 }

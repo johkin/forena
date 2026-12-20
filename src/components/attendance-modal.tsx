@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { attendanceSnapshotSchema, type AttendanceSnapshot } from "@/lib/activity-attendance";
+import { notifyPersonalChange } from "@/lib/personal-changes";
 import { PersonSelectionList } from "./person-selection-list";
 import { useModalScrollLock } from "@/lib/use-modal-scroll-lock";
 
@@ -170,6 +171,7 @@ export function AttendanceModal({ activityId, onClose, onSaved, request = defaul
         if (response.status === 409) setConflict(true);
         throw await requestError(response, "Närvaron kunde inte sparas");
       }
+      if (request === defaultRequest) notifyPersonalChange("activities");
       onSaved?.(); onClose();
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Närvaron kunde inte sparas"); }
     finally { setSaving(false); focusDialog(); }

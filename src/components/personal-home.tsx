@@ -1,13 +1,16 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import Link from "next/link";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
+import { activityLifetime, personalKeys } from "@/lib/personal-queries";
 import type { Activity } from "../domain/club";
 import { saveInvitationResponse, type InvitationRequest } from "@/lib/invitation-response";
 import type { OverviewItem, OverviewAnswered } from "./personal-overview-types";
 import { PersonalOverview, overviewNames } from "./personal-overview";
 import { TeamCalendar } from "./team-calendar";
 import { CalendarFiltersView, useCalendarFilters } from "./calendar-filters";
-import { attendanceLabel, calendarMonth, calendarSelection, overviewCalendarScope, type CalendarScope, type CalendarMonth, type LoadCalendarMonth } from "../lib/personal-calendar";
+import { attendanceLabel, calendarMonth, calendarSelection, overviewCalendarScope, type CalendarScope, type LoadCalendarMonth } from "../lib/personal-calendar";
 import { needsInvitationResponse } from "../lib/pending-invitations";
 
 export type HomeOrganization = { id:string; name:string; role?:string; href:string };
@@ -30,26 +33,26 @@ export function PersonalHome<T extends OverviewItem>({ items, activities, organi
     } finally {writing.current.delete(id);setPendingInvitations(new Set(writing.current));}
   }
   const [view,setView]=useState<"agenda"|"calendar">("agenda");
+  const client = useQueryClient();
+  function showAgenda() {
+    setView("agenda");
+    if (accountId) {
+      void client.refetchQueries({ queryKey: personalKeys.agenda(accountId), stale: true, type: "active" }, { cancelRefetch: false });
+    }
+  }
   const [needsReply, setNeedsReply] = useState(false);
   const [month, setMonth] = useState(() => calendarMonth(referenceTime));
-  const [attempt, setAttempt] = useState(0);
-  const [calendar, setCalendar] = useState<{ month: string; loader: LoadCalendarMonth<T>; data?: CalendarMonth<T>; error?: boolean }>();
   const [filters, saveFilters] = useCalendarFilters(accountId);
-  useEffect(() => {
-    if (view !== "calendar" || !loadCalendarMonth) return;
-    const controller = new AbortController();
-    loadCalendarMonth(month, controller.signal).then(data => {
-      if (!controller.signal.aborted) setCalendar({ month, loader: loadCalendarMonth, data });
-    }).catch(() => {
-      if (!controller.signal.aborted) setCalendar({ month, loader: loadCalendarMonth, error: true });
-    });
-    return () => controller.abort();
-  }, [view, month, attempt, loadCalendarMonth, referenceTime]);
-  const fallbackScope = calendarScope ?? overviewCalendarScope(items, activities);
-  const monthData = calendar?.month === month && calendar.loader === loadCalendarMonth ? calendar.data : undefined;
+  const calendar = useQuery({
+    queryKey: personalKeys.calendar(accountId ?? "example", month),
+    queryFn: loadCalendarMonth ? ({ signal }) => loadCalendarMonth(month, signal) : skipToken,
+    enabled: view === "calendar" && Boolean(loadCalendarMonth),
+    staleTime: activityLifetime,
+  });
+  const monthData = view === "calendar" && !calendar.isError ? calendar.data : undefined;
   const sourceItems = view === "calendar" && loadCalendarMonth ? monthData?.items ?? [] : items;
   const sourceActivities = view === "calendar" && loadCalendarMonth ? monthData?.activities ?? [] : activities;
-  const scope = monthData ?? calendarScope ?? fallbackScope;
+  const scope = monthData ?? calendarScope ?? overviewCalendarScope(items, activities);
   const selection = calendarSelection(sourceItems, sourceActivities, scope, filters);
   const pendingIds = new Set(sourceItems.filter(item => needsInvitationResponse(item, referenceTime)).map(item => item.activity.id));
   const pendingCount = new Set(selection.items.filter(item => pendingIds.has(item.activity.id)).map(item => item.activity.id)).size;
@@ -65,14 +68,14 @@ export function PersonalHome<T extends OverviewItem>({ items, activities, organi
     if (!group.some(person => person.member.id === item.member.id)) group.push(item);
     peopleByActivity.set(item.activity.id, group);
   }
-  const failed = Boolean(loadCalendarMonth && calendar?.month === month && calendar.loader === loadCalendarMonth && calendar.error);
+  const failed = calendar.isError;
   const loading = Boolean(loadCalendarMonth && !monthData && !failed);
   const emptyMessage = needsReply ? "Inga kallelser i urvalet behöver svar just nu." : "Inga kommande aktiviteter i dina eller barnens lag.";
   return <>
     <div className="welcome"><div><p className="eyebrow">Förena · Personligt</p><h1>Min översikt</h1><p>Din och barnens vardag – alla lag och föreningar på samma plats.</p></div></div>
     <div className="personal-calendar-section">
       <div className="personal-view-switch segmented-control" role="group" aria-label="Visning av familjens aktiviteter">
-        <button type="button" aria-pressed={view==="agenda"} onClick={()=>setView("agenda")}>Agenda</button>
+        <button type="button" aria-pressed={view==="agenda"} onClick={showAgenda}>Agenda</button>
         <button type="button" aria-pressed={view==="calendar"} onClick={()=>setView("calendar")}>Kalender</button>
       </div>
       <div className="personal-activity-filters">
@@ -91,14 +94,14 @@ export function PersonalHome<T extends OverviewItem>({ items, activities, organi
             const attendance = attendanceLabel(item, referenceTime);
             return <span key={item.member.id} data-attendance={attendance?.status}>{personNames.get(item.member.id) ?? item.member.displayName}{attendance ? `: ${attendance.text}` : ""}</span>;
           })}</span>} />
-        {loading ? <p role="status">Laddar aktiviteter för vald månad…</p> : failed ? <div role="alert"><p>Aktiviteterna kunde inte hämtas.</p><button className="secondary" type="button" onClick={() => { setCalendar(undefined); setAttempt(value => value + 1); }}>Försök igen</button></div> : !filteredActivities.length ? <p className="overview-empty">Inga aktiviteter för valt urval denna månad</p> : null}
+        {loading ? <p role="status">Laddar aktiviteter för vald månad…</p> : failed ? <div role="alert"><p>Aktiviteterna kunde inte hämtas.</p><button className="secondary" type="button" onClick={() => void calendar.refetch()}>Försök igen</button></div> : !filteredActivities.length ? <p className="overview-empty">Inga aktiviteter för valt urval denna månad</p> : null}
       </>}
     </div>
     <section className="card" aria-labelledby="my-teams-title"><h2 id="my-teams-title">Mina lag och föreningar</h2>
       <div className="personal-workspaces">{organizations.map(organization=><div key={organization.id}>
-        <h3><a href={organization.href}>{organization.name}</a></h3>
+        <h3><Link prefetch={false} href={organization.href}>{organization.name}</Link></h3>
         {organization.role ? <p className="personal-organization-role">{organizationRoleLabels[organization.role] ?? organization.role}</p> : null}
-        {teams.filter(team=>team.organizationId===organization.id).map(team=><a className="personal-team-link" key={team.id} href={team.href}><strong>{team.name}</strong><span>{team.roles.join(" · ")}</span><span aria-hidden="true">→</span></a>)}
+        {teams.filter(team=>team.organizationId===organization.id).map(team=><Link prefetch={false} className="personal-team-link" key={team.id} href={team.href}><strong>{team.name}</strong><span>{team.roles.join(" · ")}</span><span aria-hidden="true">→</span></Link>)}
       </div>)}</div>
       {!organizations.length ? <p>Du är inte ansluten till någon förening ännu. Be din förening om en ansöknings- eller inbjudningslänk.</p> : null}
     </section>

@@ -212,6 +212,13 @@ cachade rotadressen) innan den tar kontroll över öppna appfönster. Uppdaterin
 måste först installeras online; en redan offline enhet kan inte få den nya
 workern och rensningen förrän den återansluter. Inga privata offline-data stöds.
 
+TanStack Query håller översiktens uppgifter i minnet med separata nycklar
+per konto. Cachen får aldrig sparas beständigt eller delas mellan serveranrop.
+Den töms vid utloggning, kontobyte, fel konto i svaret och HTTP 401 eller 403.
+Mellan flikar skickas bara en signal om vilka uppgifter som behöver förnyas.
+Servern verifierar session och aktuell åtkomst vid varje anrop. API-svaren
+med lag, agenda och kalender använder `Cache-Control: private, no-store`.
+
 Inför pilot med riktiga användare bör minst följande finnas:
 
 - MFA eller passkeys för privilegierade roller,

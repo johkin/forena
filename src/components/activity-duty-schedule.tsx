@@ -6,6 +6,7 @@ import { DutyEditor, DutyTypes, DutyDistribution } from "@/components/duty-manag
 import { useEffect, useRef, useState } from "react";
 import { expandDutySeries, type Duty, type DutyCommand, type DutySchedule, type DutySlot } from "@/lib/activity-duty-schedule";
 import { localActivityTime } from "@/lib/activity-time-rules";
+import { notifyPersonalChange } from "@/lib/personal-changes";
 import { DateTimeRangeFields } from "@/components/date-time-range-fields";
 
 export function ActivityDutySchedule({ activityId, startsAt, endsAt, timeZone, context, readOnly = false }: { activityId: string; startsAt: string; endsAt: string; timeZone: string; context?: { title: string; location?: string; teamName?: string; organizationName?: string }; readOnly?: boolean }) {
@@ -36,7 +37,18 @@ export function ActivityDutySchedule({ activityId, startsAt, endsAt, timeZone, c
  async function confirm() {
    if (!preview || readOnly) return;
    setBusy(true); setError(""); setRefreshNotice("");
-   try { const r = await fetch(`/api/activities/${activityId}/duty-schedule`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(preview.command) }); const body = await r.json(); if (!r.ok) throw new Error(body.error); setSchedule(body); setSelected([]); setPreview(null); setRefreshNotice("Ändringen är sparad i schemat."); }
+   try {
+     const response = await fetch(`/api/activities/${activityId}/duty-schedule`, {
+       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(preview.command),
+     });
+     const body = await response.json();
+     if (!response.ok) throw new Error(body.error);
+     notifyPersonalChange("activities");
+     setSchedule(body);
+     setSelected([]);
+     setPreview(null);
+     setRefreshNotice("Ändringen är sparad i schemat.");
+   }
    catch (e) { setError(e instanceof Error ? e.message : "Ändringen misslyckades"); }
    finally { setBusy(false); }
  }

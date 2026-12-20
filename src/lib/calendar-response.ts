@@ -5,7 +5,7 @@ export const calendarScopeSchema = z.object({
   teams: z.array(z.object({ id: z.string(), name: z.string() })),
 });
 const activity = z.object({ id: z.string(), organizationId: z.string(), teamId: z.string(), activityTypeId: z.string().optional(),
-  title: z.string(), description: z.string().optional(), location: z.string(), startsAt: z.string(), endsAt: z.string(),
+  title: z.string(), description: z.string().optional(), location: z.string(), startsAt: z.string(), endsAt: z.string(), seriesId: z.string().optional(),
   gatheringAt: z.string().optional(), responseDueAt: z.string().optional(), invitationSendAt: z.string().optional(), status: z.enum(["published", "cancelled", "draft"]).optional(),
 });
 export const calendarResponseSchema = calendarScopeSchema.extend({

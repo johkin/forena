@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { confirmAssistantDuties } from "@/app/assistant-duties/actions";
 import type { ActivityDutyDraft } from "@/lib/ai/activity-duty-draft";
+import { notifyPersonalChange } from "@/lib/personal-changes";
 
 export function AssistantDutyDraftCard({ draft }: { draft: ActivityDutyDraft }) {
   const [status, setStatus] = useState<"proposed" | "saving" | "saved" | "dismissed">("proposed");
@@ -14,6 +15,7 @@ export function AssistantDutyDraftCard({ draft }: { draft: ActivityDutyDraft }) 
     try {
       const result = await confirmAssistantDuties({ teamId: draft.teamId, command: draft.command, fingerprint: draft.preview.fingerprint });
       if (!result.saved) { setMessage(result.error); setStatus("proposed"); return; }
+      if (result.created > 0) notifyPersonalChange("activities");
       setMessage(`${result.created} uppgifter sparade. ${result.skipped} befintliga uppgifter hoppades över.`);
       setStatus("saved");
     } catch { setMessage("Sparresultatet är okänt. Kontrollera schemat eller be om ett nytt förslag."); setStatus("proposed"); }

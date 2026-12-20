@@ -18,6 +18,11 @@ it("creates the reviewed structure atomically in managed mode",async()=>{
  await expect(createManagedClub({},form())).rejects.toThrow(`/system/organizations/${org}?created=1`);
  expect(rpc).toHaveBeenLastCalledWith("create_club_workspace",expect.objectContaining({managed:true,input:expect.objectContaining({sectionName:"Sport",disciplineId:discipline})}));
 });
+it("marks successful club creation when redirecting to the first team", async () => {
+  const rpc = vi.fn().mockResolvedValue({ data: { id: org, slug: "club", teamSlug: "f2016" }, error: null });
+  client(rpc);
+  await expect(createOwnClub({}, form({ addTeam: "on", teamName: "F2016" }))).rejects.toThrow("/o/club/t/f2016?created=1");
+});
 it("reports duplicate creation without redirecting to success",async()=>{
  const rpc=vi.fn().mockResolvedValue({data:null,error:{code:"23505"}});client(rpc);expect(await createOwnClub({},form())).toEqual({error:"Namnet eller adressnamnet är redan upptaget."});expect(mocks.revalidate).not.toHaveBeenCalled();
 });

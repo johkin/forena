@@ -1,6 +1,8 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import type { ReactElement } from "react";
 import type { DutySchedule } from "@/lib/activity-duty-schedule";
+import { notifyPersonalChange } from "@/lib/personal-changes";
+vi.mock("@/lib/personal-changes", () => ({ notifyPersonalChange: vi.fn() }));
 const hooks = vi.hoisted(() => ({ index: 0, values: [] as unknown[], setters: [] as ReturnType<typeof vi.fn>[] }));
 vi.mock("react", async original => ({ ...await original<typeof import("react")>(),
   useState: (initial: unknown) => { const i = hooks.index++; return [i in hooks.values ? hooks.values[i] : initial, hooks.setters[i] ?? (hooks.setters[i] = vi.fn())]; },
@@ -23,7 +25,10 @@ const schedule: DutySchedule = { isWork: true, canManage: true, types: [], peopl
   })),
 };
 const render = (readOnly = false) => elements(ActivityDutySchedule({ activityId: "activity", startsAt: "2030-10-10T06:00:00Z", endsAt: "2030-10-10T16:00:00Z", timeZone: "Europe/Stockholm", readOnly }));
-beforeEach(() => { hooks.index = 0; hooks.setters = []; hooks.values = [schedule, "", false, false, "", false, [], null]; });
+beforeEach(() => {
+  vi.mocked(notifyPersonalChange).mockClear();
+  hooks.index = 0; hooks.setters = []; hooks.values = [schedule, "", false, false, "", false, [], null];
+});
 it.each([
   { dueAt: "2030-10-10T10:17:00Z", startsAt: "2030-10-10T08:00:00Z", expected: "12:17" },
   { dueAt: null, startsAt: "2030-10-10T08:00:00Z", expected: "10:00" },
@@ -106,6 +111,7 @@ it("keeps a rejected preview open and clears stale success when saving fails", a
     await vi.waitFor(() => expect(hooks.setters[1]).toHaveBeenCalledWith("Schemat har ändrats"));
     expect(hooks.setters[4]).toHaveBeenCalledExactlyOnceWith("");
     expect(hooks.setters[7]).not.toHaveBeenCalled();
+    expect(notifyPersonalChange).not.toHaveBeenCalled();
     expect(fetch).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ method: "POST", body: JSON.stringify(preview.command) }));
   } finally { vi.unstubAllGlobals(); }
 });
@@ -118,5 +124,6 @@ it("only reports saved after a successful response and closes the preview", asyn
     await vi.waitFor(() => expect(hooks.setters[4]).toHaveBeenLastCalledWith("Ändringen är sparad i schemat."));
     expect(hooks.setters[7]).toHaveBeenCalledWith(null);
     expect(hooks.setters[0]).toHaveBeenCalledWith(schedule);
+    expect(notifyPersonalChange).toHaveBeenCalledExactlyOnceWith("activities");
   } finally { vi.unstubAllGlobals(); }
 });
