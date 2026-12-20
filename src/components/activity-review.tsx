@@ -1,6 +1,6 @@
-import type { NavigationLink } from "./navigation-link";
-export function ActivityReview({ title, lines, approve, linkComponent: Link = "a" }: {
-  title: string; lines: string[]; approve?: (form: FormData) => Promise<void>; linkComponent?: NavigationLink;
+import Link from "next/link";
+export function ActivityReview({ title, lines, approve }: {
+  title: string; lines: string[]; approve?: (form: FormData) => Promise<void>;
 }) {
   return <section className="auth-card">
     <h1>{title}</h1>
@@ -8,6 +8,6 @@ export function ActivityReview({ title, lines, approve, linkComponent: Link = "a
     <form action={approve}>
       <button className="primary" name="decision" value="approve" type={approve ? "submit" : "button"}>Godkänn och genomför</button>
     </form>
-    <Link href="/">Avbryt</Link>
+    <Link href="/" prefetch={false}>Avbryt</Link>
   </section>;
 }

@@ -1,41 +1,11 @@
 # Förena – gränssnittets designregler
 
-## Next-appen är förlagan
+## Gemensam utformning
 
-Alla migrerade och nya funktioner ska följa Next-appens utseende och arbetsflöden.
-Behåll sidstruktur, navigation, texter, formulär, dialoger och interaktioner.
-Använd samma produktionskomponenter och samma CSS-ingång, `src/app/ui-styles.css`,
-i båda apparna. Den gemensamma ingången bevarar Next-appens kaskadordning och
-förhindrar att samma dialog får olika layout i Vite. En backendadapter får
-anpassa transport och behörighetskontroll, men ska inte införa en egen design.
-
-Funktioner som ännu inte har flyttats ska redovisas som återstående. En
-layoutjämförelse eller en informationssida innebär inte att funktionen är färdig.
-Verifiera berörda produktionsvyer i båda apparna på mobil och desktop.
-
-Disciplinfält i React/Kotlin visas med `ExtensionFields`, som använder serverns
-behöriga fältdefinitioner. Komponentsidan visar redigering, medlemsläsning,
-läsfel och revisionskonflikt med bevarat utkast. Samma exempel finns i Next.
-Deltagargränsen visas med `ActivityCapacity`: numeriskt antal och en progressbar
-med gemensamma färg-/formregler för kapacitet. Överbeläggning behåller faktiskt
-antal i text medan baren stannar vid full. Obegränsade aktiviteter saknar bar.
-
-Spelarutvärdering använder delade `PlayerEvaluation` och `ExtensionReadViews`.
-Lagmenyn visar ingången för lagets ledare och administratörer. Lagadmin kan
-aktivera, ändra mätpunkter/regler och bekräfta avstängning som raderar
-utvärderingsdata. Ledare kan ändra gemensamma heltalsbetyg 0–10. Konflikt
-bevarar utkastet tills användaren uttryckligen läser om värdena.
-Mätpunkternas inställningar visas på egna rader med namn, typ och borttagning;
-gruppregler och sparåtgärd ligger separat. Betyg redigeras i en tabell med
-spelare på rader och mätpunkter i kolumner. Tabellens namnkolumn ligger kvar
-vid horisontell rullning på mobil. Rubriker anger mätpunktstyp och varje
-betygsfält har spelarens och mätpunktens namn som tillgänglig etikett.
-Serverbeskrivna listor, grupperade listor, tabeller och informationsmeddelanden
-delar renderare i båda apparna. Aktivitetsbidraget heter Gruppförslag och
-rapporten visar hela aktuella truppen. Ändrade filter räknar om förslaget;
-övriga ändringar hämtas först med Uppdatera. Inga gruppflyttar eller sparade
-indelningar ingår. Alla vytyper, rollvarianter och fel-/konflikttillstånd
-visas med produktionskomponenter på `/components`.
+Utgå från appens befintliga sidstruktur, navigation, texter, formulär,
+dialoger och interaktioner. Återanvänd produktionskomponenterna och den
+gemensamma CSS-ingången `src/app/ui-styles.css` så att stilarna laddas i
+samma ordning. Kontrollera berörda vyer på mobil och desktop.
 
 ## Komponentsidan är den gemensamma UI-referensen
 
@@ -63,50 +33,17 @@ Komponentsidan ska vara en aktuell, gemensam referens för hela systemet.
 Dessa regler beskriver kravet; befintliga luckor i galleriet ska fyllas när de
 berörda UI-delarna ändras och innebär inte att dagens galleri redan är komplett.
 
-Den nya browserpiloten återanvänder `AppHeaderFrame`, `AppShellFrame`,
-`ApplicationMenu`, `NavigationLinksView`, `AppFooter` och `ActivityInvitationResponse`. Next-appens
-sidskal använder samma byggdelar. `PasswordLoginForm` och de nya pilotvarianterna
-visas på `/components` i båda apparna, med lokala syntetiska data och utan
-inloggning eller verksamhetsskrivningar. Menyns fokuslås, Escape och mobila
-scrollås delar samma implementation. Se [frontendinstruktionen](../frontend/README.md).
-
-Den avskilda kallelsesidan använder `AppShell` och `ActivityInvitationResponse`
-utan egna meny-, header- eller footer-kopior. Kontomenyns `session`-variant
-visar familjens kallelser och utloggning utan profil, administration och
-notiser. Samma `AppMenuContent` visas på `/components` i ett inaktiverat
-exempel som inte loggar ut den som granskar komponenterna.
-
 Kontomenyn använder samma navigationsklass som övriga menyer. Personliga
 länkar ligger på varsin rad med minst 44 px hög tryckyta, även i mobilpanelen.
 
-## Beständig assistent i React/Kotlin
+## Min översikt
 
-Min översikt har en personlig assistent och klubbvyer separata klubbsamtal.
-En direktlänk till `/assistant?conversation=…` visar Min översikt bakom dialogen,
-så att samma personliga sida finns kvar när samtalet stängs.
-Sparade samtal, namngivna avsändare, progressiva svar, förslagsgranskning och
-separata bekräftelseknappar använder samma produktionskomponenter på
-`/components`. Next och Vite delar launcher, assistentheader och CSS.
-Konto/säkerhet har Telegram-, push- och personliga minnesinställningar;
-klubb- och sektionsadministration återanvänder profil-/minneskomponenterna.
-Telegrams kopplingsstatus hämtas på nytt när profilsidan återfår fokus, blir synlig
-eller återställs från browserns historik. En sparad koppling visas även om den
-lokala kopplingslänkens tio minuter har passerat medan sidan varit dold.
-Systemadministrationen visar ingen verksamhetsassistent.
-
-## Kotlin-webbens Min översikt
-
-Vite och Next delar `PersonalHome`, `PersonalOverview`, `TeamCalendar`,
-`OverviewInvitationResponse` och `personal-overview.css`. Min översikt har
-Förena · Personligt och ingressen från målbilden, Agenda/Kalender,
-filterchips, Kommande aktiviteter med räknare och Mina lag och föreningar.
-Behöver svar är ett av/på-filter med antal aktiviteter inom valt lag.
+I `PersonalHome` delar agendan och kalendern filter. **Behöver svar**
+visar antalet aktiviteter som har obesvarade kallelser i urvalet.
 Efter sista svarstid gråas vanliga deltagares svarsknappar ut och kallelsen
-ingår inte i Behöver svar. Verifierad `activity.manage` för aktivitetens lag
-ger undantag från svarstiden, fram till aktivitetens slut. En visad rolletikett
-som Ledare ger inte i sig undantag. Samma villkor används på kallelsesidan,
-i agendan och i kalenderns urval; servern kontrollerar varje skrivning.
-Inställda och avslutade aktiviteter kan aldrig besvaras genom undantaget.
+ingår inte i Behöver svar. Inställda och avslutade aktiviteter kan aldrig
+besvaras.
+
 Alla lag är förvalt; lagchips visar förening och lag och kombineras med
 svarsfiltret. Varje aktivitet visas en gång i datumordning. Båda vyerna
 behåller samma filter; ett tomt urval har förklarande text och tillgängliga filter.
@@ -130,25 +67,10 @@ knappar förblir tillgängliga. Fel visas vid personraden. Detaljvyn visar plats
 samling, lokala tider och kallelsens kommentar, även när aktivitetsläsningen
 kommer från lagmedlemskap och ingen kallelse finns.
 
-Klientnavigering behåller dokument, header och meny. Förenings-/laggenvägarna
-öppnar vyer för den personliga aktivitetsmängden. På lagets sida visas dessutom
-lagets aktivitetshantering för behöriga användare. Headerns klocka öppnar kallelser som behöver svar.
-AI-anslutningslänken förblir dold i Vite tills motsvarande integration finns.
 Interaktiva varianter av hela startsidan finns på `/components`, med isolerade
 exempeldata. Ingen demokallelse får skriva till produktions-API:t.
 
-Lagvyn visar **Ny aktivitet** vid lagrubriken för användare
-som finns i backendens lista över lag med aktivitetsbehörighet. Knappen öppnar
-den befintliga aktivitetsredigeraren på samma sida med laget förvalt. Vanligt medlemskap ger
-inte knappen; backend kontrollerar behörigheten på nytt när formuläret hämtas
-och sparas. Varianten finns i aktivitetshanteringens exempel på `/components`.
-
 ## Personlig startsida
-
-Användarens tre mobilbilder från 2026-10-22 är målbild även för Kotlin-webben.
-[Startsidemålet](migration/personal-homepage-target.md) anger sektionernas
-ordning, personrader utan kallelse, räknare, roller och konkreta acceptansfall.
-Den avgränsade Kotlin-piloten ovan är inte den färdiga startsidan.
 
 `/` är den inloggade användarens Förena-brandade **Min översikt**, utan vald
 klubb. Visa Agenda/Kalender med filterchips och en gemensam aktivitetslista,
@@ -171,12 +93,7 @@ ingår inte i denna kommande-vy.
 **Min översikt** finns i den gemensamma inloggade menyn även på klubb-/lagsidor.
 Inloggning utan uttrycklig returadress går hit; djupa länkar behåller sitt mål.
 
-Lagets aktiva signaler och ofullständig matchuppföljning visas före
-aktivitetslistan, direkt efter sidans välkomsthuvud. På Min översikt omfattas
-alla användarens lag; på klubb-/lagöversikt begränsas de till den arbetsytan.
-Varje block anger förening och lag. Serverns separata signal- respektive
-ledarbehörighet avgör vad användaren får se; familjens lagåtkomst räcker inte.
-Tomma block och äldre signalhistorik fyller inte startsidan.
+Lagets signaler visas i lagets översikt för behöriga användare.
 Nya konton får ett tomt läge med vägledning, inte en godtyckligt vald klubb.
 Föreningslänkarna visar användarens föreningsroll även utan lagroll. En koppling
 via ett barn utan eget föreningsmedlemskap märks inte med en påhittad roll.
@@ -236,10 +153,10 @@ uttryckligen. Ingen tidigare lista visas vid fel. Ett lagval stänger panelen
 och öppnar lagets befintliga sida. Bottenmenyn ligger kvar under panelen.
 Meny öppnar de befintliga behörighetsstyrda alternativen i en panel från
 nederkanten. Panelen delar fokuslås, Escape, bakgrundsstängning och scrollås
-med desktopmenyn. Utloggade vyer och avskalade kallelsesidor behåller sin
-befintliga meny. Safe area och extra utrymme under innehåll/sidfot gör att
+med desktopmenyn. Utloggade vyer behåller sin befintliga meny.
+Safe area och extra utrymme under innehåll/sidfot gör att
 bottenmenyn inte täcker sista åtgärden; assistentknappen placeras ovanför.
-Next och React/Kotlin återanvänder `AppHeaderFrame` och samma CSS.
+Mobilnavigationen använder `AppHeaderFrame` och gemensam CSS.
 Komponentsidan visar den interaktiva mobilnavigationen med lag, tom lista,
 laddning och hämtfel. Meny innehåller befintliga profil-/kontoinställningar,
 behörig administration och utloggning; assistenten har sin separata knapp.
@@ -334,29 +251,11 @@ dialogen kan scrollas med touch och att bakgrunden är stilla.
 - Vyerna använder `roster.manage`. Ledarnas funktioner visas från lagets ansvar;
   namnredigering ändrar inte roller eller ansvar.
 
-React/Kotlin-vyn `/teams/{id}/members` delar `TeamRosterWorkspace`, medlemslista
-och gruppredigerare med Next-appen. Lagvyn och den gemensamma menyn visar Truppen
-för serververifierad `roster.manage`. `/components` i båda apparna har samma
+Medlemsvyn använder `TeamRosterWorkspace`. Lagvyn och den gemensamma menyn
+visar Truppen för serververifierad `roster.manage`. På `/components` finns
 interaktiva truppexempel med profil, redigering, dubbla roller, gruppval, tomt
 underlag, laddning, sparande, fel och nekad behörighet. Ett sparfel behåller
-namn och gjorda personval. Gamla gruppversioner avvisas; användaren hämtar
-senaste versionen genom att uppdatera sidan. Kotlin visar disciplinfält och har nu även en separat Inloggning-sektion med
-egen e-postadress och inbjudningsstatus. Kopplade kontons adress är skrivskyddad.
-
-**Lägg till medlem** öppnar ett formulär i medlemsarbetsytan. Sökning i föreningen
-föregår valet av befintlig eller ny person. Dubblettvarning kräver uttrycklig
-bekräftelse. Formuläret har roll (spelare/ledare), startdatum och valfri egen
-e-post. Nya personers födelsedatum är valfritt. Barn utan egen e-post kan finnas
-utan eget konto; vårdnadshavaradministration tillkommer i separat del av specen.
-Sparfel behåller utkastet. Medlemskap med framtida start visas i den aktiva
-medlemslistan först från startdagen; sparbekräftelsen visas direkt.
-
-En inbjuden mottagare öppnar `/join-team`, väljer att fortsätta och skapar konto
-vid behov. Efter verifierad e-post och inloggning visas vem och vilket lag kontot
-ska kopplas till. Ingen koppling sker förrän mottagaren väljer **Acceptera
-inbjudan**. **Avbryt** stänger den egna sessionens pågående acceptans utan att
-ändra medlemskapet. Produktionskomponenterna och alla leveranstillstånd finns
-på `/components` i båda apparna.
+namn och gjorda personval.
 
 ## Kompakta aktivitetsvyer och komponentreferens
 
@@ -379,8 +278,7 @@ på `/components` i båda apparna.
 ## Aktivitetsinställningar
 
 Lagets aktivitets- och disciplininställningar öppnas via **Aktivitetsinställningar**
-i den gemensamma lagmenyn. React/Kotlin använder `/teams/:id/settings`; Next
-använder sin befintliga inställningssida. Samma menydefinition används på mobil
+i den gemensamma lagmenyn. Samma menydefinition används på mobil
 som på desktop. Valet visas för lag som servern anger att kontot får hantera.
 Lagöversikten visar **Ny aktivitet**, utan inbäddad inställningspanel. Direktlänkar
 till inställningssidan kräver samma behörighet och bevaras vid inloggning.
@@ -565,21 +463,6 @@ uttryckligt val. Spelarväljare visar bara serverns tillåtna urval.
 
 Disciplinformulär ägs av respektive paketkatalog och bäddas in via den gemensamma `DisciplineFields`-komponenten. De använder samma native formulärutseende och responsiva `discipline-*`-klasser; ingen extra pluginpanel införs.
 
-I React/Kotlin återanvänds `ExtensionFields`, `ActivityDefaultsAdministration`
-och det gemensamma uppföljningsformuläret. Utfallets spelarväljare använder
-sparad faktisk närvaro. Närvaro-/utfallsrättning förbereds som ett gemensamt
-utkast och sparas atomärt; utkastet får aldrig presenteras som sparad närvaro.
-Lagets interna signaler och uppföljningspunkter länkar till rätt aktivitet.
-Spelaruppgifter redigeras i spelarens profil under Truppen och kompletterar
-grunduppgifterna. De ska inte visas som en separat spelarlista på lagöversikten.
-Spelare och målsmän med läsåtkomst når spelaruppgifter via Truppen i läsläge.
-Matchens tröjnummer kopieras från spelarens nummer i matchens lag när
-kallelsen skapas. Matchnumret kan ändras separat och följer inte senare
-ändringar av lagnumret. Saknat nummer ger ett tomt sparat matchvärde.
-Rapporten visar täckning, registrerade delutfall och datum i klubbens tidszon,
-med val av årssäsong eller datumintervall. Nya tillstånd visas med samma
-produktionskomponenter på `/components` i båda apparna.
-
 ## Sidskisser: befintliga arbetsflöden
 
 Skisserna i `stitch_f_rena (2).zip` styr layouten för familjens översikt,
@@ -749,6 +632,10 @@ borttagningsskyddat läge samt lokala interaktioner utan verksamhetsskrivningar.
 
 ## Telegram i profilen
 
+Telegrams kopplingsstatus hämtas på nytt när profilsidan återfår fokus, blir synlig
+eller återställs från browserns historik. En sparad koppling visas även om den
+lokala kopplingslänkens tio minuter har passerat medan sidan varit dold.
+
 Privat Telegram-koppling visas som egen samtyckessektion i Min profil, med
 en aktiveringsknapp, automatisk statuskontroll och bortkoppling. Lag- och ledarchattar har lagval och
 separat chattval; endast lag med serverkontrollerad truppbehörighet visas.
@@ -777,51 +664,21 @@ möjlighet att försöka igen vid nätverksproblem. När länken går ut återg�
 till aktiveringsknappen och en ny länk utan omladdning. Utgången länk visas också i
 `/components#telegram-example` tillsammans med övriga profiltillstånd.
 
-## Administration och aktivitetshantering i React/Kotlin
+## Administration och aktivitetshantering
 
-`/administration` använder gemensam AppShell, klubbskapandets tre steg, ClubSlugInput, TimeZoneSelect och SectionTeamAdministration. Övergången till Granska sparar aldrig data; först Skapa klubb skickar kommandot, exakt en gång per bekräftelse. Rolltilldelning och återkallning visar konto och kräver uttrycklig bekräftelse. Lagrollens giltighet anges i de gemensamma datumfälten.
-
-Lagets sida (`/teams/:id`) visar **Ny aktivitet** vid sidrubriken för användare som finns i serverns lista över hanterbara lag. Aktiviteter visas i de gemensamma aktivitetskorten och kalendern, utan en extra administrationslista. **Redigera** finns i öppnade aktivitetsdetaljer, med kallelseval även vid redigering. Skapandet erbjuder **En aktivitet** och **Aktivitetsserie** med veckodagar, slutdatum och förhandsgranskning. Laget är låst till sidans kontext; ingen lagväljare visas. Den personliga översikten har ingen global ingång för att skapa aktiviteter. Den äldre direktlänken `/activities/manage` finns kvar för kompatibilitet. Aktivitetshanteringen återanvänder ActivityEditorModal med kontobunden transport och uppdaterar listan utan dokumentomladdning. Inställning heter Ställ in och bevarar svar/historik. Dialogen återställer fokus och stöder Escape och avgränsad tangentbordsnavigation. Kallelser till direkt valda personer visas i appen; gränssnittet förklarar att externa meddelanden ännu inte levereras.
-
-Komponentsidan visar samma administrations- och aktivitetskomponenter med lokala exempel för bootstrap, behörighet, formulär, laddning, tomma lägen och fel. Ingen verksamhetsskrivning görs av galleriet.
-
-### Administration enligt Next-förlagan
-
-`/system` använder samma `SystemAdministrationHome` i båda apparna. Menyns
+`/system` använder `SystemAdministrationHome`. Menyns
 systemlänkar, ordning och aktuell-sida-markering kommer från samma lista.
 `ApplicationMenu` samlar gemensam menystruktur; endast serverkontrollerade
 roller får administrativa länkar. Personlig navigation och konto har samma
-separata avsnitt som i Next, med minst 44 px hög tryckyta.
+separata avsnitt med minst 44 px hög tryckyta.
 
 Klubbar har sökning, sidindelning och Skapa klubb. Klubbdetaljer återanvänder
-`ClubStructureAdministration`, med samma sektioner, fält, disciplinlås och
-borttagningsskydd som Next för de funktioner backend stöder. Lag hanteras på
-en separat sida via **Hantera lag**, inte som formulär under varje sektion.
-Kataloger och minnen har ännu ingen Kotlin-hantering; deras informationssidor
-säger detta tydligt och innehåller inga skenbara redigeringsverktyg.
+`ClubStructureAdministration`. Lag hanteras på en separat sida via **Hantera lag**.
 
-`ui-parity-browser.mjs` jämför verkliga produktionskomponenter i båda apparna,
-med exakt CSS och relativ geometri för synliga element. Stängda `details`-panelers
-innehåll jämförs med panelstatus, synlighet och CSS; dess cachade, osynliga
-geometri normaliseras eftersom Chromium kan behålla boxar från en tidigare
-öppning. Datumalternativet jämförs dessutom öppet med både geometri och bild.
-Ett browserregressionstest kontrollerar att layoutminne inte påverkar resultatet
-och att verkliga ändringar i panelstatus, CSS och öppen layout fortfarande upptäcks.
-Bildjämförelsen tillåter
-endast avrundning med högst ett RGB-steg i högst 0,1 procent av pixlarna;
-opacitet och bildmått måste vara identiska. Även en ensam större färgskillnad
-eller en utbredd färgförskjutning stoppar kontrollen.
-Next-utvecklingsindikatorn räknas inte som produktgränssnitt. Galleriet visar
-samma systemmeny, översikt och administrativa navigering med lokala exempel.
-
-### Aktivitetsdetaljernas navigering och redigering
-
-Till min översikt använder den gemensamma `OverviewBackLink` med vänsterpil,
-projektets gröna färg, fokusram och minst 44 px tryckyta ovanför sidrubriken.
-Aktivitetens redigeringsåtgärd ligger i en egen rad i kortets övre vänstra hörn.
-`ActivityEditButton` visar en pennikon med hjälpmedelsetikett och tooltip,
-minst 44 × 44 px tryckyta och befintlig behörighetskontroll. Den ska inte
-bryta aktivitetens löpande uppgifter. Båda elementen visas på `/components`.
+Lagets aktivitetsdialog visar **Redigera aktivitet** för behöriga användare
+när aktiviteten kan ändras. Dialogen öppnar samma `ActivityEditorModal`
+som **Ny aktivitet**. Vid redigering av en serie väljer användaren mellan
+**Endast denna aktivitet** och **Denna och kommande aktiviteter**.
 
 ## Kalender med historik och personurval
 
@@ -840,7 +697,7 @@ har en post med separat personrad: Deltog, Deltog inte eller Deltagande okänt.
 Text kompletterar färg. Kommande aktiviteter är neutrala och inställda visar
 Inställd utan närvaromarkering. Laddning, fel med Försök igen och lyckad tom
 månad är olika tillstånd. Det gemensamma exemplet på `/components` visar dessa
-varianter i både Next och Vite.
+varianter.
 
 Aktivitetsredigeraren erbjuder Ställ in och, när servern bekräftat att inga
 kallelser skickats, Ta bort. Reglerna tillämpas även på servern. Befintlig
@@ -850,13 +707,11 @@ På smala skärmar visar familjekalendern månadens dagar som läsbara dagsrader
 med veckodag och aktivitetskort. På desktop används sjudagarsrutnätet.
 Personnamn och närvarotext ska kunna läsas utan att brytas till enstaka bokstäver.
 
-## Närvarodialogen i React/Kotlin
+## Närvarodialogen
 
-Närvaro nås från aktiviteten från starttid. Behöriga ledare kan återöppna gamla
-rapporter; inställda aktiviteter visar befintlig rapport och historik i läsläge.
-`AttendanceModal` delar markup och CSS mellan apparna och visas med lokala
-exempel på `/components`: ny/sparad rapport, inställd, tom, laddning, konflikt,
-läsfel och sparfel.
+På `/components` kan du prova `AttendanceModal` med en ny, sparad, delvis
+registrerad eller återöppnad rapport. Där finns även exempel på tom lista,
+laddning, konflikt, läsfel och sparfel.
 Exemplet ligger i aktivitetsvyns CSS-kontext och innehåller ett långt personnamn.
 Aktivitetskortets text- och ikonregler ska bara träffa dess egna detaljrader;
 de får inte begränsa textbredd eller ändra styckelayout i underliggande dialoger.
@@ -864,16 +719,16 @@ de får inte begränsa textbredd eller ändra styckelayout i underliggande dialo
 Orapporterat urval beskrivs som okänd närvaro. Sparandet bekräftar hela listan;
 0 närvarande kräver texten ”Du rapporterar 0 närvarande. Alla i listan
 registreras som frånvarande.” och en separat bekräftelse. Avbryt ändrar inget.
-Sökning, filter och snabbval behåller dolda markeringar. Befintlig medlem kan
-läggas till från samma klubb/sektion utan att skapa nytt medlemskap.
+Sökning, filter och snabbval behåller dolda markeringar.
 
-Sparfel behåller egna val. Vid konflikt visas senaste rapportens personstatus
-för avstämning; först därefter kan ledaren använda dess version och spara sitt
-korrigerade urval. Historiken visar rapportör, tidpunkt och varje ändrad persons
-föregående/nya närvaro. Dialogen låser bakgrundsrullning, håller tangentbordsfokus,
-stöder Escape och återför fokus till öppningsknappen.
+Sparfel behåller egna val. Vid konflikt kan ledaren läsa den senaste
+rapporten och jämföra markeringarna innan ett nytt sparförsök.
+Vid avstämning överförs egna ändringar för personer som finns kvar i
+listan. Övriga personer behåller den senast sparade statusen.
+Dialogen låser bakgrundsrullning, håller tangentbordsfokus, stöder Escape
+och återför fokus till öppningsknappen.
 Tab och Shift+Tab hålls inom dialogen även när fokus ligger på dialogramen
-efter sparfel, avstämning eller medlemsval. Om ett borttaget/inaktiverat
+efter sparfel eller avstämning. Om ett borttaget/inaktiverat
 element lämnar fokus på sidan fångas nästa Tab-tryck och förs tillbaka till
 dialogens första eller sista aktiva kontroll.
 En fördröjd fokusåterställning flyttar inte fokus från en kontroll som
@@ -888,29 +743,3 @@ Vid skapande väljer aktivitetsredigeraren Träning som förvald aktivitetstyp n
 inget uttryckligt typval finns. En namngiven annan typ ska bevaras. Saknas en
 tillgänglig träningstyp behålls Övrigt som reservval. Utkastets uttryckliga tider
 ska bevaras, medan utelämnade tidsfält ärver aktivitetstypens förval.
-
-## Mitt konto
-
-Profilhistorik använder `AccountProfileHistory` för både föräldrar och
-klubbadministratörer. Visa högst 100 ändringar åt gången, med knapparna
-**Äldre ändringar** och **Nyare ändringar**. Klubbens väntande förslag har
-motsvarande sidbläddring. Komponentsidans kontoläge **Sidindelad historik**
-visar produktionskomponenten med flera sidor.
-
-`/account` använder Next-profilens `application-card profile-card`,
-`application-form`, `form-section` och föreningslänkar. Egna namn-/telefonfält
-visar vilka klubbar som uppdateras före sparande. Barn redigeras uttryckligen
-med det gemensamma ISO-datumfältet för födelsedatum. Förlorad åtkomst visar endast relationens
-namn/klubb och begäran om följaråtkomst eller klubbrättelse.
-
-Sparfel behåller utkastet. Vid versionskonflikt kan aktuella värden läsas in
-och jämföras innan användaren uttryckligen väljer aktuell version för nytt
-sparande. Kontobyte tömmer hela komponentträdet. Övergångstiden visar varning
-och planerat borttagningsdatum. `/account/security` skiljer verifiering,
-e-post-/lösenordsbyte, sessioner och passkeys. Sessionernas enheter markeras
-som uppskattade eller okända.
-
-`/components#account-example` visar samma produktionskomponenter i båda
-apparna: konto med kopplingar, väntande aktivering, övergångstid, laddning,
-läsfel, sparningskonflikt, säkerhetsformulär, namngivna passkeys och klubbens
-granskning. Inga exempel skriver till verksamheten.

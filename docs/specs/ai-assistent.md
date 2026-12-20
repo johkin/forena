@@ -1,13 +1,14 @@
 # AI-assistenten
 
+> Uppgifter om React/Kotlin, dess tester och leveranser gäller ett avslutat
+> [migreringsarbete](README.md#historiskt-underlag). Dagens app kör Next.js och Supabase.
+
 - Status: Redo
 - Senast uppdaterad: 2026-11-10
 - Berörda dokument: [Designregler](../design-spec.md),
   [arkitektur](../architecture.md), [säkerhetsarkitektur](../security-architecture.md),
-  [assistentminne](../assistant-memory.md), [MCP](../mcp.md),
-  [funktionell likvärdighet](../migration/feature-parity.md),
-  [M16](../migration/tasks/m16-assistant-mcp.md)
-- Implementation och verifiering: React/Kotlin-implementation med lokala automatiska prov. Verklig modell och målmiljö är ännu inte live-verifierade; se matrisen nedan och [leveransdokumentet](../migration/assistant-telegram.md).
+  [assistentminne](../assistant-memory.md), [MCP](../mcp.md)
+- Tidigare implementation i React/Kotlin redovisas i verifieringsmatrisen nedan.
 
 ## Problem och mål
 
@@ -70,23 +71,14 @@ Läst i källkod och dokumentation 2026-10-26, inte verifierat genom körning:
 - Förslag är inte genomförda åtgärder. Spara minne, skicka påminnelse och
   andra skrivningar kräver befintliga separata bekräftelseflöden och aktuell
   serverkontrollerad behörighet. Ett ja i chatten ersätter inte dessa knappar.
-- Befintlig kod använder Vercel AI SDK och AI Gateway; M16 beskriver äldre
-  Cloud Run-prover men migreringsplanens aktuella driftgrund är Vercel.
-  Provider, modell och målarkitektur måste inventeras innan tekniska val fastställs.
-- React/Kotlin har en avgränsad MCP-pilot med `list_my_activities` och separat
-  OAuth-/grantmodell. Detta är inte en full migrering av webbassistenten.
-- M16 beskriver endast ett skrivskyddat läsfall. Migreringsmatrisen anger att
-  övriga verktyg, bekräftelser, minnesarv och full klientintegration återstår.
+- Befintlig kod använder Vercel AI SDK och AI Gateway.
 - Extern MCP och Telegram har egna befintliga flöden och är separata
   omfattningsbeslut, även om verksamhetsregler kan delas.
 
 Källor: `src/components/floating-assistant.tsx`,
 `src/lib/ai/workspace-assistant.ts`, `src/lib/ai/team-assistant.ts`,
 `src/lib/ai/team-assistant-types.ts`, `src/lib/ai/team-assistant-prompts.ts`,
-`src/lib/mcp/server.ts`,
-[MCP-konfiguration](../../backend/src/main/kotlin/se/forena/api/mcp/McpConfiguration.kt),
-[delade läsverktyg](../../backend/src/main/kotlin/se/forena/api/assistant/SharedActivityTools.kt),
-[OAuth-resursmetadata](../../backend/src/main/kotlin/se/forena/api/mcp/McpMetadataController.kt)
+`src/lib/mcp/server.ts`
 och dokumenten ovan. Verktygskatalogen behöver inventeras i detalj när
 omfattningen preciseras; uppräkningen ovan är inte en fullständig verktygsinventering.
 
@@ -458,7 +450,7 @@ Browserprov ska omfatta mobil och desktop, samtal → fråga → botrespons →
 förslag → granskning → bekräftelse → återläst ändring. Redovisa lokal
 verifiering och faktisk målmiljöverifiering separat enligt AGENTS.md.
 
-## Implementation och verifieringsmatris
+## Tidigare implementation och verifieringsmatris
 
 Implementation beställd tillsammans med Telegram 2026-10-27. Kompletteringen
 om rollval, eget åldersunderlag och instruktionshierarki är bekräftad i samtalet.
@@ -484,9 +476,6 @@ Kraven är fortsatt `Redo`; verifieringsstatus ska läsas separat.
 | AK-035 | Typade aktivitets-/serie-, påminnelse-, uppgifts- och minnesförslag; separata domänkommandon vid knapp. Datum/serier, notifieringar och behörighetsgränser omfattas av backendsviten. Fullt flöde med verklig modell är ej verifierat. |
 | AK-036–AK-038 | Gemensamma bemötanderegler och verifierat eget åldersunderlag. Gränserna 12/13/17/18 och okänd ålder provas i `ApiTest`; faktisk svarston kräver modellprov. |
 
-Källor: `backend/src/main/kotlin/se/forena/api/assistant/`, publika tjänster i
-`activities` och `identity`, `src/components/persistent-assistant.tsx`,
-`scripts/migration/assistant-browser.mjs` och `backend/src/test/kotlin/se/forena/api/ApiTest.kt`.
 Inga liveprov, produktionsutskick eller driftsättningar har gjorts.
 
 ## Bekräftade beslut och motiv

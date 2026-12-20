@@ -1,11 +1,14 @@
 # Telegram-boten
 
+> Uppgifter om React/Kotlin, dess tester och leveranser gäller ett avslutat
+> [migreringsarbete](README.md#historiskt-underlag). Dagens app kör Next.js och Supabase.
+
 - Status: Redo
 - Senast uppdaterad: 2026-11-02
 - Berörda dokument: [Telegram](../telegram.md), [arkitektur](../architecture.md),
   [säkerhetsarkitektur](../security-architecture.md),
-  [AI-assistenten](ai-assistent.md), [M14](../migration/tasks/m14-telegram.md)
-- Implementation och verifiering: Implementerad Kotlin-adapter med syntetiska automatiska prov. Liveprov med testbot och röstleverantör återstår; se matrisen nedan.
+  [AI-assistenten](ai-assistent.md)
+- Tidigare implementation i React/Kotlin redovisas i verifieringsmatrisen nedan.
 
 ## Problem och mål
 
@@ -96,9 +99,6 @@ resultat från körda funktionstester.
 - Separat aktiverbara privata assistentfrågor återanvänder webbassistentens
   lagfunktionalitet. Varje fråga är fristående. Vid flera lag behövs ett
   entydigt lagval. Förslag hänvisas till webbappen för granskning och åtgärd.
-- M14 planerar flytt av koppling, kallelser och knappsvar till gemensamma
-  applikationstjänster. Privat assistent kan enligt den äldre planen flyttas
-  i en följd-PR. Denna intervju ska precisera den önskade produkten.
 - Den godkända AI-assistentspecen kräver återanvändbar verksamhetslogik för
   Telegram, men lämnar kanalens autentisering, kontext och bekräftelseflöden
   till en separat spec. Beständiga samtal och klubbidentiteter är beslutade
@@ -372,11 +372,11 @@ verifieras för relevanta spelar-, vårdnadshavar- och ledarroller.
   samtal och förslag även vid direkta serveranrop. Återkallad behörighet
   före bekräftelse ska neka ändringen utan privilegierad reservväg.
 
-## Implementation och verifieringsmatris
+## Tidigare implementation och verifieringsmatris
 
 | Acceptanskriterier | Implementation och evidens |
 | --- | --- |
-| AK-001 | Befintlig bot är förlaga; ny adapter i `backend/.../telegram`, delade identitets-/assistent-/aktivitetskommandon och separat aktivering. |
+| AK-001 | Befintlig bot är förlaga; ny Telegram-adapter, delade identitets-/assistent-/aktivitetskommandon och separat aktivering. |
 | AK-002–AK-003 | Privat text ger förslag med namngivna ändringar; endast knapp anropar svar-/närvarokommandot. `ApiTest` verifierar delad assistent, privata dialoger och att chattext inte bekräftar skrivningar. |
 | AK-004–AK-005 | Rollstyrda chattlänkar och inga automatiska närvarokvittenser i grupp. Gruppadapter behandlar enbart koppling och navigation. |
 | AK-006–AK-008 | Svensk transkription, synlig tolkning och samma granskning som text. Ljud över 60 sekunder avvisas före transkribering. Positivt liveprov vid/exakt under gränsen kräver testbot och verifierad leverantör. |
@@ -395,7 +395,7 @@ verifieras för relevanta spelar-, vårdnadshavar- och ledarroller.
 Notifieringsordningen Telegram → push → e-post och faktisk leveranskanal
 provas i `NotificationTest`. `WebPushEncryptionTest` verifierar AES128GCM/VAPID
 utan nätutskick. Migrering från samtliga tidigare Liquibase-baslinjer provas
-separat. Liveaktivering följer [leveransprotokollet](../migration/assistant-telegram.md).
+separat.
 
 ## Bekräftade beslut och motiv
 

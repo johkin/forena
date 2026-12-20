@@ -5,7 +5,6 @@ import { SystemAdminLink } from "./system-admin-link";
 
 import type { ReactNode } from "react";
 import { AppHeaderFrame } from "./app-header-frame";
-import { SessionMenu } from "./session-menu";
 import { ApplicationMenu } from "./application-menu";
 import type { Organization, Team, Workspace } from "@/domain/club";
 import { OrganizationMenu } from "./organization-menu";
@@ -25,7 +24,6 @@ export type AppHeaderProps = {
   loginHref?: string;
   logoutDestination?: string;
   adminHref?: string;
-  accountMenu?: "full" | "session";
 };
 
 const loadMyTeams: LoadMyTeams = async signal => {
@@ -34,19 +32,16 @@ const loadMyTeams: LoadMyTeams = async signal => {
   return myTeamsSchema.parse(await response.json());
 };
 
-export function AppHeader({ homeHref = "/", navigation, organization, team, workspaces, accountEmail, loginHref, logoutDestination = "/", adminHref, sidebarNavigation = false, accountMenu = "full" }: AppHeaderProps) {
+export function AppHeader({ homeHref = "/", navigation, organization, team, workspaces, accountEmail, loginHref, logoutDestination = "/", adminHref, sidebarNavigation = false }: AppHeaderProps) {
   const pathname = usePathname() ?? "/";
-  return <AppHeaderFrame homeHref={homeHref} sidebarNavigation={sidebarNavigation} mobileNavigation={Boolean(accountEmail && accountMenu === "full")}
+  return <AppHeaderFrame homeHref={homeHref} sidebarNavigation={sidebarNavigation} mobileNavigation={Boolean(accountEmail)}
     teamsNavigation={<MyTeamsPanel key={accountEmail} loadTeams={loadMyTeams} pathname={pathname} />}
-    actions={accountEmail ? accountMenu === "full" ? <NotificationSettings /> : null : <a className="secondary" href={loginHref ?? `/login?next=${encodeURIComponent(team && organization ? `/o/${organization.slug}/t/${team.slug}` : homeHref)}`}>Logga in</a>}>
-    <AppMenuContent organization={organization} team={team} workspaces={workspaces} navigation={navigation} accountEmail={accountEmail} loginHref={loginHref} homeHref={homeHref} logoutDestination={logoutDestination} adminHref={adminHref} accountMenu={accountMenu} />
+    actions={accountEmail ? <NotificationSettings /> : <a className="secondary" href={loginHref ?? `/login?next=${encodeURIComponent(team && organization ? `/o/${organization.slug}/t/${team.slug}` : homeHref)}`}>Logga in</a>}>
+    <AppMenuContent organization={organization} team={team} workspaces={workspaces} navigation={navigation} accountEmail={accountEmail} loginHref={loginHref} homeHref={homeHref} logoutDestination={logoutDestination} adminHref={adminHref} />
   </AppHeaderFrame>;
 }
 
-export function AppMenuContent({ organization, team, workspaces, navigation, accountEmail, adminHref, loginHref, homeHref = "/", logoutDestination = "/", accountMenu = "full" }: AppHeaderProps) {
-  if (accountMenu === "session") return <SessionMenu accountEmail={accountEmail} homeHref={homeHref} loginHref={loginHref}
-    navigation={accountEmail ? <NavigationLinks label="Personligt" items={[{ href: homeHref, label: "Familjens kallelser" }]} /> : undefined}
-    logout={<LogoutButton destination={logoutDestination} />} />;
+export function AppMenuContent({ organization, team, workspaces, navigation, accountEmail, adminHref, loginHref, homeHref = "/", logoutDestination = "/" }: AppHeaderProps) {
   return <ApplicationMenu accountEmail={accountEmail}
     personalNavigation={<NavigationLinks label="Personligt" items={[{ href: "/", label: "Min översikt" }]} />}
     workspace={organization && workspaces?.length ? <WorkspaceSwitcher organization={organization} team={team} workspaces={workspaces} /> : undefined}

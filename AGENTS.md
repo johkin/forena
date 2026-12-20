@@ -22,13 +22,8 @@ uppdaterad när ett beslut eller en gemensam princip ändras.
 - [Roadmap](docs/roadmap.md) – planerad utveckling och prioriteringar.
 - [Featurespecar](docs/specs/README.md) – intervjuflöde, sparade krav och specmall.
 
-Next-appen är den kanoniska förlagan för alla befintliga och framtida användarflöden.
-Vid migrering till React/Kotlin ska utseende, layout, navigation, texter och
-interaktioner behållas. Återanvänd Next-appens produktionskomponenter och den
-gemensamma CSS-ingången `src/app/ui-styles.css`; bygg inte förenklade pilotvyer.
-En ännu inte flyttad funktion ska beskrivas som återstående funktionalitet,
-inte ersättas av ett annat arbetsflöde eller en knapp som påstår sig fungera.
-Jämför berörda vyer i båda apparna på mobil och desktop före leverans.
+Återanvänd Next-appens produktionskomponenter och den gemensamma CSS-ingången
+`src/app/ui-styles.css`. Kontrollera berörda vyer på mobil och desktop.
 
 Vid gränssnittsändringar ska både arkitekturen och designreglerna följas.
 Menyer, header och footer ska återanvändas från centrala komponenter; skapa
@@ -78,45 +73,6 @@ För TypeScript: bevara typsäkerheten, använd `unknown` för okända indata oc
 smalna av typer genom validering. Undvik `any`, non-null assertions och
 typkonverteringar som kringgår typkontrollen. Använd discriminated unions när
 de gör alternativa tillstånd tydligare.
-
-## Spring som förstahandsval
-
-- Använd i första hand Springs färdiga komponenter och standardflöden. Kontrollera
-  stödet i den version projektet använder innan motsvarande funktion skrivs själv.
-- Anpassa genom konfiguration och ramverkets avsedda gränssnitt, exempelvis
-  `AuthenticationConverter`, `UserDetailsService`, handlers och repositories.
-  Egna controllers ska inte återskapa autentiseringsflöden som Spring Security äger.
-- Egen kod behövs för Förena-regler och externa integrationer. Dokumentera varför
-  en adapter eller ett eget flöde behövs och vilka säkerhetsegenskaper det bevarar.
-- Ett befintligt API-kontrakt motiverar en tunn transportadapter, inte en parallell
-  implementation av ramverkets autentisering. Ändra inte lagring eller serialisering
-  till osäkra standardval enbart för att minska mängden kod.
-
-## Kotlin-kod
-
-- Följ Kotlin Coding Conventions. Föredra `val`, använd null safety och undvik
-  `!!`. Använd scope functions, extension functions och samlingsoperationer när
-  de gör avsikten tydligare; dela upp kedjor som blir svåra att följa.
-- Prioritera läsbar och konsekvent kod. Deklarera loggare en gång per klass som
-  `private val logger = LoggerFactory.getLogger(Klassnamn::class.java)` och använd
-  `logger.info(...)`/`logger.warn(...)` vid anropen. Använd imports i stället för
-  fullständiga paketnamn i vanlig kod när namnen inte krockar.
-- Använd Kotlin/JVM:s standardundantag för vanliga fel: `IllegalArgumentException`
-  för ogiltiga argument, `IllegalStateException` för otillåtet tillstånd och
-  `NoSuchElementException` när efterfrågade data saknas. Skapa inte egna
-  `RuntimeException`-varianter som `IdentityProblem` eller `InvitationProblem`.
-- Använd ramverkets befintliga undantag för autentisering, nekad åtkomst och
-  transport, exempelvis Spring Securitys undantag och `ResponseStatusException`.
-  Behåll skillnaden mellan 401, 403, 404, 409, 429 och tillfälligt 503; ett
-  tekniskt verifieringsfel får inte behandlas som en avslutad session.
-- Översätt undantag till HTTP i controller advice/filter, inte genom egna
-  domänundantag med statusfält. Exponera inte godtyckliga exceptionmeddelanden.
-- Klasser som mappar databastabeller ska heta `*Entity`, exempelvis `PersonEntity`.
-  Använd inte `*Record`, `*Model` eller osuffigerade namn för tabellmappningar.
-  Sammansatta nycklar får heta `*Key`; läsprojektioner och API-DTO:er är inte
-  entiteter och namnges efter sina resultat, exempelvis `ActivityOverviewRow`.
-- Samla entiteter i respektive moduls `internal/Entities.kt`, repository-interface
-  i `internal/Repositories.kt` och DTO:er separat från tjänstelogik.
 
 ## Brancher och pull requests
 

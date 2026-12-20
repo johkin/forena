@@ -1,8 +1,11 @@
 # Administration – klubbstruktur, roller och inbjudningar
 
+> Uppgifter om React/Kotlin, dess tester och leveranser gäller ett avslutat
+> [migreringsarbete](README.md#historiskt-underlag). Dagens app kör Next.js och Supabase.
+
 - Status: Redo
 - Senast uppdaterad: 2026-10-28
-- Berörda dokument: [Arkitektur](../architecture.md#klubbstruktur-och-onboarding), [Säkerhet](../security-architecture.md), [Designregler](../design-spec.md), [Befintlig Kotlin-administration](../migration/activity-management.md), [Funktionell likvärdighet](../migration/feature-parity.md), [Lagmedlemmar](hantera-trupp.md), [Discipliner](discipliner.md), [AI-assistent](ai-assistent.md)
+- Berörda dokument: [Arkitektur](../architecture.md#klubbstruktur-och-onboarding), [Säkerhet](../security-architecture.md), [Designregler](../design-spec.md), [Lagmedlemmar](hantera-trupp.md), [Discipliner](discipliner.md), [AI-assistent](ai-assistent.md)
 - Implementation och verifiering: Kravspecen och slutlig sammanfattning är godkända. Ingen implementation beställd inom denna intervju. Nuläget nedan är läst i kod och dokumentation, inte funktionstestat här.
 
 ## Problem och mål
@@ -45,21 +48,13 @@ svar 25. Objekt med historik behålls och radering tillåts bara enligt K-030.
 - Next skiljer lagrelation, ansvar (exempelvis tränare) och systembehörighet.
   Befintlig klubbvy kan tilldela målsmän ansvar och behörighetsprofil i ett lag.
   Vyns begränsning till målsmän är nuläge, inte ett beslutat framtida krav.
-- Kotlin har bootstrap av första systemadmin, klubb/sektion/lag,
-  direkt tilldelning till verifierade befintliga konton, återkallning,
-  borttagningsskydd och audit. E-postinbjudningar återstår.
-- Systemrollen ger ingen automatisk verksamhetsåtkomst i Kotlin; en klubbroll
-  tilldelas uttryckligen. Sista systemadmin och sista klubbadmin skyddas.
-- Äldre arkitekturtext och Kotlin-körguiden beskriver delvis olika
-  behörighetsgränser. Målmodell och avsiktliga skillnader måste anges uttryckligen.
 
 Källor: `src/app/system/`, `src/app/setup/`,
 `src/app/o/[organizationSlug]/admin/`,
 `src/app/o/[organizationSlug]/s/[sectionSlug]/admin/teams/`,
 `src/app/system-admin-invite/`, `src/app/club-admin-invite/`,
 `src/components/club-administration.tsx`,
-`src/components/club-administrators.tsx`,
-`backend/src/main/kotlin/se/forena/api/administration/` och länkade dokument.
+`src/components/club-administrators.tsx` och länkade dokument.
 
 ## Användare, roller och flöden
 

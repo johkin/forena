@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
 const load = vi.hoisted(() => vi.fn());
-vi.mock("@/data/personal-dashboard", () => ({ getPersonalDashboard: load }));
+vi.mock("@/data/personal-dashboard", () => ({ getPersonalTeams: load }));
 import { GET } from "./route";
 
 beforeEach(() => { load.mockReset(); });

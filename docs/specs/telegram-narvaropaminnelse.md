@@ -4,7 +4,7 @@
 - Senast uppdaterad: 2026-11-02
 - Berörda dokument: [Telegram-boten](telegram-bot.md),
   [närvaroregistrering](narvaroregistrering.md),
-  [assistent och Telegram](../migration/assistant-telegram.md)
+  [Telegram](../telegram.md)
 - Implementation och verifiering: Ej påbörjad
 
 ## Problem och mål
@@ -50,9 +50,7 @@ Förslag: en knapp startar närvarorapporteringen för aktiviteten.
 
 ## Data, integrationer och kvalitetskrav
 
-Kotlin-boten har redan privata närvaroförslag och knappbekräftelse.
-Det finns en beständig notifieringsarbetare för kallelser; en automatisk
-närvaropåminnelse behöver ett eget underlag och skydd mot dubbla utskick.
+En automatisk närvaropåminnelse behöver ett eget underlag och skydd mot dubbla utskick.
 Den får inte förväxlas med kallelsesvar eller automatisk kvittens i ledarchatten.
 
 ### Föreslaget eventflöde
@@ -65,9 +63,7 @@ Aktivitetsstart behövs inte för denna påminnelse. Eventet initierar en
 påminnelse; själva närvaron sparas först efter ledarens uttryckliga bekräftelse.
 
 Detta är ett tekniskt förslag, inte ett implementerat flöde eller ett
-bekräftat nytt produktbeslut. Nuvarande Kotlin-kod publicerar
-`InvitationNotificationRequested` för kallelsenotifieringar, men har inte
-motsvarande start-/slutevent för aktiviteter eller automatisk närvaropåminnelse.
+bekräftat nytt produktbeslut.
 
 ## Acceptanskriterier
 

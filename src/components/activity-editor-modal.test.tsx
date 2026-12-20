@@ -13,7 +13,7 @@ function elements(node:unknown):ReactElement<Record<string,unknown>>[] {
  if(!node || typeof node!=="object" || !("props" in node))return [];
  const el=node as ReactElement<Record<string,unknown>>;return [el,...elements(el.props.children)];
 }
-const render=()=>elements(ActivityEditorModal({mode:"edit",organization,team,activity:{...activity,seriesId:"series",startsAt:"2030-10-20T16:00:00Z",endsAt:"2030-10-20T17:00:00Z",gatheringAt:"2030-10-20T15:30:00Z"},members:[],source:"database",canManageInvitations:false,onClose:vi.fn(),onNotice:vi.fn()}));
+const render=(canManageInvitations=false)=>elements(ActivityEditorModal({mode:"edit",organization,team,activity:{...activity,seriesId:"series",startsAt:"2030-10-20T16:00:00Z",endsAt:"2030-10-20T17:00:00Z",gatheringAt:"2030-10-20T15:30:00Z"},members:[],source:"database",canManageInvitations,onClose:vi.fn(),onNotice:vi.fn()}));
 beforeEach(()=>{vi.unstubAllGlobals();hooks.index=0;hooks.values=[];hooks.setters=[];vi.stubGlobal("window",{confirm:vi.fn(()=>true),location:{reload:vi.fn()}});});
 it("requires a scope before deletion",()=>{
  const button=render().find(el=>el.type==="button"&&el.props.children==="Ställ in");expect(button?.props.disabled).toBe(true);
@@ -34,6 +34,31 @@ it("confirms exactly the previewed series token",async()=>{
  const button=tree.find(el=>el.type==="button"&&el.props.children==="Bekräfta borttagning");(button!.props.onClick as ()=>void)();
  await vi.waitFor(()=>expect(window.location.reload).toHaveBeenCalled());
  expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({preview:false,token:"preview"});
+});
+
+it("saves a single edit before scheduling its invitations with the previewed timing rules", async () => {
+  const occurrence = { startsAt: "2030-10-20T16:00:00Z", endsAt: "2030-10-20T17:00:00Z" };
+  const timingRules = {
+    duration: "PT60M", gatheringRule: "start", invitationRule: "start-6d", responseDueRule: "start-1d", reminderRules: [],
+  };
+  const invitationSelection = { roles: ["participant"], groupIds: [], responsibilityTypeIds: [] };
+  hooks.values[1] = "single";
+  hooks.values[6] = [{
+    ...occurrence, invitationSendAt: "2030-10-14T16:00:00Z", responseDueAt: "2030-10-19T16:00:00Z", reminderSendAts: [],
+  }];
+  hooks.values[7] = { title: "Lagträning", timingRules, invitationSelection };
+  hooks.values[15] = "schedule";
+  const fetch = vi.fn<(url: string, init: { method: string; body: string }) => Promise<Response>>()
+    .mockImplementation(async () => Response.json({}));
+  vi.stubGlobal("fetch", fetch);
+  const button = render(true).find(el => el.type === "button" && el.props.children === "Spara ändring");
+  if (typeof button?.props.onClick !== "function") throw new Error("Missing save button");
+  button.props.onClick();
+  await vi.waitFor(() => expect(window.location.reload).toHaveBeenCalled());
+  expect(fetch.mock.calls.map(([url, init]) => [url, init.method, JSON.parse(init.body)])).toEqual([
+    [`/api/activities/${activity.id}`, "PUT", { title: "Lagträning", invitationSelection, ...occurrence }],
+    [`/api/activities/${activity.id}/invitations`, "POST", { mode: "schedule", audience: "selection", selection: invitationSelection, timingRules }],
+  ]);
 });
 
 it("uses shared group shortcuts for send-now and invalidates its preview", async () => {

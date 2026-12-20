@@ -1,5 +1,8 @@
 # Spelarutvärdering och lagindelning
 
+> Uppgifter om React/Kotlin, dess tester och leveranser gäller ett avslutat
+> [migreringsarbete](README.md#historiskt-underlag). Dagens app kör Next.js och Supabase.
+
 - Status: Redo
 - Senast uppdaterad: 2026-11-04
 - Berörda dokument: [Discipliner](discipliner.md), [Fotboll](fotboll.md),
@@ -273,10 +276,8 @@ implementation. Exakta API-namn och kodplaceringar är implementationsförslag.
   arkitekturkontroller behöver upprätthålla beroenderiktningen.
 
 Undersökt nuläge: `src/disciplines/ui-registry.tsx` registrerar Next-appens
-disciplinfälteditorer. React/Kotlin använder bland annat de delade
-`src/components/extension-fields.tsx` och `activity-follow-up.tsx` direkt
-från `frontend/src/activity-details.tsx`. Fält och uppföljningsbidrag är
-datadrivna, men ett gemensamt register för capabilityägda aktivitetsflikar
+disciplinfälteditorer. Fält och uppföljningsbidrag i den då granskade
+React/Kotlin-appen var datadrivna, men ett gemensamt register för capabilityägda aktivitetsflikar
 är inte implementerat i de granskade vyerna. Se också avsnittet Frontend
 och kanaler i [disciplinspecen](discipliner.md).
 
@@ -416,7 +417,7 @@ representativa truppstorlekar; inget numeriskt svarstidskrav är beslutat.
   borttagning eller avstängning valideras mot aktuellt tillstånd och får
   inte återskapa raderade värden eller lämna ut avstängd capabilitydata.
 
-## Implementation och verifiering
+## Tidigare implementation och verifiering
 
 Ingången är lagmenyns **Spelarutvärdering**, `/teams/{teamId}/evaluation`,
 i React/Kotlin. Gruppförslag bidras generellt till träningsdetaljerna.
@@ -433,9 +434,6 @@ Next-backenden får ingen parallell implementation eller ny datamodell.
 | K-016, K-026; AK-020, AK-032 | Laglås, förnyad behörighet och nya revisionsreferenser vid varje ändring. Namn-/typbyte bevarar aktuella värden. Borttagning kräver bekräftelse. `ApiTest` verifierar inaktuella skrivningar och mätpunktsändringar; browserproven verifierar bevarat utkast vid 409 och uttrycklig omläsning. |
 | K-018–K-019; AK-023–AK-024 | Spring-registrerade bidrag genom `extensionapi`, generisk aktivitetsvärd och renderare för lista/grupperad lista/tabell/information. `ArchitectureTest`, `extension-read-views.test.tsx`, `evaluation-api.test.ts` och komponentsidans oberoende exempelcapabilities täcker kontrakt, tillåtna läsoperationer och isolering av okänd typ/version. |
 | K-021; AK-026 | Av från början. Bekräftad avstängning kaskadraderar bara capabilityns tre tabeller i en transaktion. Återaktivering får en ny revisionsreferens utan gamla betyg. API- och browserproven täcker avbruten/bekräftad avstängning, bevarade medlemskap/kallelser och nekat gammalt sparande efter återaktivering. |
-
-Verifieringskommandon och browseromfattning redovisas i
-[implementationsunderlaget](../migration/player-evaluation.md).
 
 ## Bekräftade beslut och motiv
 

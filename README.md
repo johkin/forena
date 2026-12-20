@@ -75,6 +75,20 @@ npm run db:reset  # kör om migrationer och seeddata
 npm run db:types  # generera TypeScript-typer från lokalt schema
 ```
 
+### Webbläsarprov
+
+Kör `npm run build` och starta sedan Next med `npm start`. Kör följande i en
+annan terminal från reporoten för att testa komponenterna med exempeldata i
+Chromium på mobil- och skrivbordsbredder.
+
+```bash
+npx playwright install chromium
+(set -e; for test in scripts/browser/*-browser.mjs; do node "$test"; done)
+```
+
+Testerna använder `http://127.0.0.1:3000`. Ange `FORENA_BROWSER_BASE_URL` om
+Next körs på en annan lokal port.
+
 ## Databas
 
 Databasschemat versionshanteras i `supabase/migrations`. Den första migrationen
@@ -87,45 +101,38 @@ demoförening och används tills registreringsflödet kopplas till gränssnittet
 
 ## Driftsättning
 
-Nya Kotlin-sajten har ett separat [Actions-flöde för frontend och backend](docs/migration/actions-deployment.md)
-till `forena-kotlin`. Det väntar på grön CI för samma main-commit, provar en
-stagingdeployment och publicerar därefter båda tjänsterna tillsammans.
-Engångskonfiguration och gränser för den nya miljön finns i körinstruktionen.
-För den nya Kotlin-servern finns även en guide för att
-[ansluta ChatGPT eller Claude till Förena via MCP](docs/mcp-chatgpt.md).
-Produktionsflödet nedan hanterar den delade databasen och Edge-arbetarna.
-Automatisk deploy av den äldre Next-appen är avstängd i Actions
-och Vercels Git-integration, för både `main` och PR-/preview-brancher.
+[Deploy production](.github/workflows/deploy-production.yml) hanterar
+Next-appen på Vercel och Supabase. Vercels egen Git-integration är avstängd.
+För att [ansluta ChatGPT eller Claude till Förena via MCP](docs/mcp-chatgpt.md)
+behövs dessutom OAuth-konfiguration.
 
-Pull requests verifieras av GitHub Actions genom att databasen byggs från
-migrationerna, databastyper kan genereras och appens tester, typkontroll, lint
-och produktionsbygge körs. Appkontrollerna och databaskontrollerna körs i parallella
-jobb; den gemensamma kontrollen `verify` kräver att båda lyckas. Databasjobbet
-startar en ny databas med `supabase db start`, som redan kör migrationer och seed,
-och gör därför ingen extra `db reset`.
+GitHub Actions väljer app- och databaskontroller utifrån ändrade filer.
+Appjobbet kör tester, typkontroll, lint, produktionsbygge och webbläsarprov.
+Databasjobbet startar en ny databas med `supabase db start`, kör säkerhetstester
+och verifierar att databastyper kan genereras. Jobben kan köras parallellt
+och `verify` kräver att alla valda kontroller lyckas.
 
 Supabase Docker-images cachas inte: vid mätning tog återställning, inläsning och
 databasstart 81 sekunder med varm cache jämfört med 70 sekunder utan cache.
 Npm-cachen för appjobbet behålls. Vid byte av CLI-version uppdateras
 `SUPABASE_CLI_VERSION` i CI.
 
-När en ändring landar på `main` kör GitHub Actions databasmigrationer om filer i
-`supabase/migrations` har ändrats. Båda Edge-arbetarna driftsätts efter
-migrationerna från samma verifierade commit. Worker-workflowet kan också startas
-manuellt från `main` via `workflow_dispatch`. Workflowen `Deploy production`
-väntar på grön CI och kör migrationer och Edge-arbetare. Next-appens tester,
-typkontroll, lint och produktionsbygge finns kvar i CI. Håll schemaändringar
-kompatibla med den redan körande webbversionen under driftsättning.
-Det nya Kotlin-flödet använder ett separat projekt-ID.
+Efter grön CI på `main` kör GitHub Actions väntande databasmigrationer och
+driftsätter båda Edge-arbetarna. För Next krävs dessutom att appkontrollerna
+lyckats för den aktuella versionen av `main`. Arbetsflödet bygger webbappen
+från reporoten, testar `/login` och publicerar sedan versionen på Vercel.
+En manuell körning av `Deploy production` från `main` uppdaterar bara databasen
+och arbetarna. Håll schemaändringar kompatibla med den redan körande webbversionen.
 
 Lägg följande secrets i GitHub-miljön `production`:
 
 - `SUPABASE_ACCESS_TOKEN`
 - `SUPABASE_DB_PASSWORD`
 - `SUPABASE_PROJECT_ID`
+- `VERCEL_TOKEN` för webbappen
 
 De två Supabase-workflowen använder den officiella `supabase/setup-cli`-actionen.
-Migrationerna behöver alla tre värdena ovan; worker-workflowet behöver endast
+Migrationerna behöver de tre Supabase-värdena. Worker-workflowet behöver endast
 access token och projekt-id. Konfigurera `RESEND_API_KEY`, `RESEND_FROM_EMAIL`,
 `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` och `VAPID_SUBJECT` som Edge Function
 secrets direkt i Supabase. De behöver inte kopieras till GitHub för en deploy.
@@ -189,20 +196,6 @@ direkt till databasen.
 
 Se [docs/architecture.md](docs/architecture.md) för den första arkitekturen och
 [docs/roadmap.md](docs/roadmap.md) för föreslagen ordning framåt.
-
-
-## Stegvis backendmigrering
-
-Kotlin/Spring Boot finns som en enda kodbas direkt i [`backend/`](backend/README.md).
-Bygg och verifiera från reporoten med `backend/mvnw -f backend/pom.xml verify`
-(Java 25 och lokal Docker). M21/M22-teknikprovet är borttaget; resultaten
-bevaras i migreringsdokumentationen.
-
-Planen för Kotlin, Spring Boot och Google Cloud finns i
-[migreringsunderlaget](docs/migration/README.md), med
-[status](docs/migration/status.md) och [självständiga uppgifter](docs/migration/tasks/README.md).
-Detta är mål och genomförandeplan; nuvarande utvecklings- och driftinstruktioner
-ovan gäller tills respektive flytt är verifierad.
 
 ## Licens
 

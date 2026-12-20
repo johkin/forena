@@ -69,12 +69,6 @@
 .personal-filter-chip:hover { border-color:var(--primary); }
 .personal-filter-chip[aria-pressed="true"] { background:var(--primary); color:var(--on-primary); border-color:var(--primary); }
 .personal-filter-chip:focus-visible { outline:2px solid var(--primary); outline-offset:3px; }
-.overview-back-link { display:inline-flex; align-items:center; gap:8px; min-height:44px; width:fit-content; max-width:100%; margin-bottom:12px; padding:8px 0; color:var(--primary); text-decoration:none; font-weight:600; }
-.overview-back-link:hover { text-decoration:underline; text-underline-offset:4px; }
-.overview-back-link:focus-visible { outline:2px solid var(--primary); outline-offset:4px; border-radius:4px; }
-.activity-details-toolbar { display:flex; justify-content:flex-start; margin-bottom:12px; }
-.activity-details-toolbar:empty, .activity-details-toolbar:has(> .activity-management:empty) { display:none; }
-.activity-edit-button { display:inline-flex; align-items:center; justify-content:center; padding:10px; }
 
 .personal-activity-person[data-read-only] .overview-response-actions button:disabled,
 [data-response-closed] .personal-response button:disabled {

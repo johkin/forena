@@ -1,11 +1,13 @@
 # Närvaroregistrering
 
+> Uppgifter om React/Kotlin, dess tester och leveranser gäller ett avslutat
+> [migreringsarbete](README.md#historiskt-underlag). Dagens app kör Next.js och Supabase.
+
 - Status: Redo
 - Senast uppdaterad: 2026-10-27
 - Berörda dokument: [Designregler](../design-spec.md),
-  [arkitektur](../architecture.md), [säkerhetsarkitektur](../security-architecture.md),
-  [funktionell likvärdighet](../migration/feature-parity.md)
-- Implementation och verifiering: Implementerad i React/Kotlin. Se verifieringsmatrisen nedan.
+  [arkitektur](../architecture.md), [säkerhetsarkitektur](../security-architecture.md)
+- Tidigare implementation i React/Kotlin redovisas i verifieringsmatrisen nedan.
 
 ## Problem och mål
 
@@ -66,8 +68,6 @@ Läst i källkod och dokumentation 2026-10-26, inte verifierat genom körning:
 - UI:t döljer rapportering för inställda aktiviteter, men granskat API
   kontrollerar inte inställningsstatus. Detta är en skillnad mellan UI och
   serverkontroll, inte ett föreslaget produktbeteende.
-- Migreringsmatrisen anger att närvaro återstår i React/Kotlin. Ingen
-  motsvarande närvaroimplementation hittades i de granskade backend-/frontendfilerna.
 
 Källor: `src/components/attendance-modal.tsx`, dess tester,
 `src/components/person-selection-list.tsx`,
@@ -254,7 +254,7 @@ Implementation beställd 2026-10-27. Ingen ny extern integration ingår.
   särskiljas från en rapport med registrerad närvaro/frånvaro i kalenderns
   närvarounderlag. Kallelsesvar får inte ersätta faktisk närvaro.
 
-## Implementation och verifiering
+## Tidigare implementation och verifiering
 
 Integrerad med kalendervyn på aktuell `main` inför PR 2026-10-27. Migration 019
 utökar befintliga `attendance_report`/`attendance_record` utan att ändra
@@ -266,9 +266,9 @@ kalenderadapterns tidigare begränsning till endast lagmedlemmar utan
 
 Implementation beställd 2026-10-27. Produktkravens status är fortsatt `Redo`.
 
-- [AttendanceService](../../backend/src/main/kotlin/se/forena/api/activities/AttendanceService.kt)
+- `AttendanceService`
   äger behörighet, aktivitetslås, versionskontroll och hela transaktionen.
-- [Migration 019](../../backend/src/main/resources/db/attendance.sql) lagrar
+- Migration 019 lagrar
   rapport, bedömt personurval, närvaro och ändringshistorik. Inga nya triggers,
   databasfunktioner eller klientgrants införs. Befintliga installationer
   uppgraderas med Liquibase; ingen återställning av extern databas behövs.
@@ -312,37 +312,8 @@ Implementation beställd 2026-10-27. Produktkravens status är fortsatt `Redo`.
 | AK-022 (K-014) | Implementerat. UI-prov avbryter nollbekräftelsen utan skrivning och med oförändrade val. |
 | AK-023 (K-015, K-002, K-004) | Implementerat. Personligt HTTP-underlag och frontendadapter skiljer `unknown`, `present` och `absent` utan att ändra kallelsesvar. |
 
-Verifieringskällor:
-[API-integration](../../backend/src/test/kotlin/se/forena/api/ApiTest.kt),
-[migrationsprov](../../backend/src/test/kotlin/se/forena/api/MigrationTest.kt),
-[dialogprov](../../src/components/attendance-modal.test.tsx),
-[transportprov](../../frontend/src/api.test.ts),
-[kalenderunderlag](../../frontend/src/personal-overview.test.ts) och
-[browserprov](../../scripts/migration/attendance-browser.mjs).
-Browserprovet jämför riktiga produktionskomponenter i 320, 375, 390, 768 och
-1280 px och provar React-ingången med uttryckligen mockade HTTP-svar.
-API-proven använder verklig Spring-server och lokal PostgreSQL-testcontainer.
-Verifierat 2026-10-27:
-
-- `npm test`: 1 195 godkända tester i 140 testfiler efter integration med
-  kalendervyn på aktuell `main`.
-- `npm run typecheck`, `npm run lint` och `npm run frontend:build`: godkända.
-- `npm run build`: godkänt Next-produktionsbygge även efter den sista
-  kompatibilitetsrättningen.
-- `cd backend && ./mvnw verify`: 144 godkända tester, 3 befintliga browserprov
-  överhoppade eftersom deras uttryckliga browserinställning inte aktiverats.
-  Samtliga 19 migrationsbaslinjer är godkända. Alla närvarons API-prov kördes.
-- `cd backend/contract && npm run generate`: OpenAPI exporterat från den verkliga
-  Spring-servern och TypeScript genererat från exporten.
-- `node scripts/migration/attendance-browser.mjs` (med lokala browser-/appadresser):
-  godkänt i samtliga fem bredder, med strikt bildjämförelse, tangentbord,
-  rullbredd, konflikter, historik och fel. Separat browserprov av Reacts
-  aktivitetsingång/HTTP-transport med mockade svar är godkänt. Även befintliga
-  navigations-/sessionsprov och `ui-parity-browser.mjs` är godkända. Närvaroprovet
-  körs nu i CI och dess skärmbilder sparas som artefakt.
-- `python3 -m unittest discover -s scripts/deploy -p 'test_*.py'`: 39 godkända tester.
-- Databasverifieringen använder lokala PostgreSQL-testcontainrar och Liquibase.
-  Next/Supabase-schemat ändras inte och ingen extern databas återställs.
+I Next finns [dialogprov](../../src/components/attendance-modal.test.tsx) och
+[webbläsarprov](../../scripts/browser/attendance-browser.mjs).
 
 ## Bekräftade beslut och motiv
 

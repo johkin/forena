@@ -1,9 +1,12 @@
 # Arbetspass och bemanning
 
+> Uttrycket ”den nya appen” syftar på ett avslutat
+> [migreringsarbete](README.md#historiskt-underlag). Dagens app kör Next.js och Supabase.
+
 - Status: Redo
 - Senast uppdaterad: 2026-10-27
-- Berörda dokument: [Befintligt bemanningsschema](../activity-duty-schedule.md), [Aktivitetshantering](hantera-aktiviteter.md), [Designregler](../design-spec.md#deltagare-och-arbetsuppgifter), [Arkitektur](../architecture.md), [Säkerhetsarkitektur](../security-architecture.md), [Funktionell likvärdighet](../migration/feature-parity.md), [Kalender](kalender-vy.md), [AI-assistent](ai-assistent.md)
-- Implementation och verifiering: Specen är godkänd. Ingen implementation beställd inom denna spec. Befintligt stöd i äldre appen och godkända krav är inte samma sak som implementerat stöd i React/Kotlin.
+- Berörda dokument: [Befintligt bemanningsschema](../activity-duty-schedule.md), [Aktivitetshantering](hantera-aktiviteter.md), [Designregler](../design-spec.md#deltagare-och-arbetsuppgifter), [Arkitektur](../architecture.md), [Säkerhetsarkitektur](../security-architecture.md), [Kalender](kalender-vy.md), [AI-assistent](ai-assistent.md)
+- Specen är godkänd. Ingen implementation beställd inom denna spec.
 
 ## Problem och mål
 
@@ -76,10 +79,8 @@ intervjuns beslut och har bekräftats av användaren.
 
 Källor: `docs/activity-duty-schedule.md`,
 `src/components/activity-duty-schedule.tsx`, `duty-series-form.tsx`,
-`duty-management.tsx`, `duty-assignment-preview.tsx` och
-`docs/migration/feature-parity.md`. Nuläget är läst, inte nyverifierat genom
-körning inom denna intervju. Migreringsmatrisen anger bemanningsflödet som
-återstående i React/Kotlin.
+`duty-management.tsx` och `duty-assignment-preview.tsx`. Under intervjun
+granskades underlaget utan att köra appen.
 
 ## Krav
 
@@ -444,8 +445,8 @@ Eventuella ytterligare produktkrav ges stabila ID:n från K-054.
 Befintliga begrepp är aktivitet, uppgiftsupplägg, pass, bemanningsplats,
 bokning/tilldelning, ändringsförslag och registrerat genomförande.
 Beroenden är person-/familjeåtkomst, aktivitetsbehörigheter, notifieringar,
-kalenderöversikt, historik och AI-assistent. Teknik från äldre implementation
-är underlag, inte ett beslut att flytta dess databasmekanismer till Kotlin.
+kalenderöversikt, historik och AI-assistent. Produktkraven lämnar valet
+av databasmekanismer öppet.
 Mobil och Safari på iOS behöver ingå i kvalitetskraven för de berörda flödena.
 
 Kontaktvyn ska återanvända registrerade uppgifter som är avsedda för
