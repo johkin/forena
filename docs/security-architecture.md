@@ -769,6 +769,17 @@ Båda kräver samma origin. Databasen härleder ägare från `auth.uid()` och sp
 endast den aktuella länkens SHA-256-hash i `private.calendar_subscriptions`.
 Ett byte ogiltigförklarar tidigare länk. Utloggning påverkar inte en prenumeration.
 
+`GET /api/me/calendar/subscription` använder den inloggade sessionen och
+`has_calendar_subscription()` för att enbart lämna ut om kontot har en länk.
+Profilen behåller en ny länk i komponentens minne. Den kan inte hämtas igen.
+Vid första skapandet skickar profilen `If-None-Match: *`. Databasen infogar
+bara om kontot saknar länk. Konflikt ger HTTP 409 utan att byta ut länken.
+
+Profilen skickar även `X-Forena-Account` vid statuskontroll, skapande, byte
+och avstängning. Om värdet skiljer sig från sessionens konto avvisas anropet
+med HTTP 401 före databasåtgärden. Headern skyddar mot kontobyten i en annan
+flik. Sessionen avgör alltid behörigheten.
+
 `GET /api/me/calendar.ics?token=…` använder enbart länken. Ogiltig eller
 återkallad länk ger 404 även med en giltig sessionscookie. Endast serverns
 `service_role` kan slå upp hashvärdet via `read_calendar_subscription`.

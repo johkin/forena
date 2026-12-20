@@ -386,6 +386,8 @@ export interface Database {
       list_platform_admins: { Args: Record<never, never>; Returns: { user_id: string; email: string | null; created_at: string }[] };
       has_section_role: { Args: { target_section_id: string; allowed_roles: string[]; target_user_id?: string }; Returns: boolean };
       has_team_permission: { Args: { target_team_id: string; target_permission: string }; Returns: boolean };
+      has_calendar_subscription: { Args: Record<never, never>; Returns: boolean };
+      create_calendar_subscription: { Args: { token_hash: string }; Returns: boolean };
       set_calendar_subscription: { Args: { token_hash: string | null }; Returns: undefined };
       read_calendar_subscription: { Args: { token_hash: string }; Returns: Json };
       read_personal_calendar: { Args: Record<never, never>; Returns: Json };

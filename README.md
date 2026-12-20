@@ -62,18 +62,33 @@ Kontona är endast avsedda för lokal utveckling och får inte skapas i produkti
 
 ## Personlig kalender i Next
 
-Hämta `/api/me/calendar.ics` som inloggad för en ögonblicksbild av pågående
-och kommande aktiviteter. För en prenumeration som uppdateras efter kallelser
-och svar använder du följande anrop från den inloggade webbappen.
+1. Öppna **Min profil → Integrationer → Prenumerera på kalender**.
+2. Välj **Skapa kalenderlänk** och kopiera länken direkt. Den visas bara när den
+   skapas. Alla som har länken kan läsa kalendern utan att logga in.
+3. I Google Kalender på datorn väljer du **+** vid **Andra kalendrar** och
+   sedan **Från webbadress**. Klistra in länken och välj **Lägg till kalender**.
+   På profilsidan finns även instruktioner för Apple Kalender och Outlook.
+
+Prenumerationen visar dina och dina barns pågående och kommande lagaktiviteter.
+Svara på kallelser i Förena. Kalenderappen styr hur ofta den hämtar ändringar.
+En importerad fil ger bara en ögonblicksbild.
+
+**Byt länk** gör den gamla länken ogiltig. Lägg till den nya länken i varje
+kalenderapp du använder. **Stäng av** stoppar alla framtida hämtningar.
+Ta även bort prenumerationen i kalenderappen för att rensa hämtade uppgifter.
+
+### Kalender-API
+
+Som inloggad kan du hämta en ögonblicksbild via `GET /api/me/calendar.ics`.
+Följande anrop hanterar en löpande prenumeration.
 
 | Anrop | Resultat |
 | --- | --- |
-| `POST /api/me/calendar/subscription` | Skapar en privat prenumerationslänk i JSON-fältet `url`. En tidigare länk upphör att gälla. |
+| `GET /api/me/calendar/subscription` | Visar enbart om kontot har en länk i JSON-fältet `active`. |
+| `POST /api/me/calendar/subscription` | Skapar en privat länk i JSON-fältet `url`. En tidigare länk upphör att gälla. Med `If-None-Match: *` behålls en befintlig länk och anropet ger 409. |
 | `DELETE /api/me/calendar/subscription` | Återkallar länken och ger 204 vid lyckat anrop. |
 
-Lägg till länken som en kalenderprenumeration i kalenderappen. Den som har
-länken kan läsa kalendern. Svara på kallelser i Förena. Kalenderappen styr
-hur ofta den hämtar ändringar. Se [urval och status](docs/architecture.md#personlig-icalendar-i-next)
+Se [urval och status](docs/architecture.md#personlig-icalendar-i-next)
 och [serverinställningar](docs/security-architecture.md#privata-kalenderlänkar-i-next).
 
 ## Kommandon

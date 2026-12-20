@@ -563,6 +563,21 @@ a.personal-activity-main:hover strong, a.personal-activity-main:focus-visible st
 .profile-organizations a { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 14px; border:1px solid var(--line); border-radius:10px; background:white; color:var(--ink); font-size:14px; font-weight:700; text-decoration:none; }
 .profile-organizations a:hover { background:var(--cream); }
 .profile-organizations span { font-size:20px; font-weight:400; }
+.calendar-settings { min-width:0; margin-block:24px; scroll-margin-top:96px; }
+.calendar-settings p, .calendar-settings ol, .calendar-settings h3 { margin:0; line-height:1.55; }
+.calendar-settings > [role=status]:empty { display:none; }
+.calendar-settings .copy-address-button { padding:0; }
+.calendar-settings .copy-address-status { min-height:0; }
+.calendar-settings .component-example-actions > button { max-width:100%; overflow-wrap:anywhere; }
+.calendar-confirm { display:grid; gap:12px; }
+.calendar-instructions { display:grid; gap:0; font-size:14px; }
+.calendar-instructions h3 { margin-bottom:6px; font-size:16px; }
+.calendar-instructions .form-help { margin-bottom:12px; }
+.calendar-instructions details { border-top:1px solid var(--line); }
+.calendar-instructions summary { display:flex; align-items:center; gap:10px; font-weight:700; }
+.calendar-instructions details > :is(p, ol) { margin-bottom:12px; }
+.calendar-instructions ol { padding-left:22px; }
+.calendar-instructions li + li { margin-top:6px; }
 
 
 .attendance-modal { width:min(620px,calc(100vw - 24px)); }

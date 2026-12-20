@@ -998,6 +998,14 @@ det inloggade kontot och dess barn. Kalenderappar kan i stället prenumerera
 med en [privat länk](security-architecture.md#privata-kalenderlänkar-i-next).
 Båda använder samma databasurval. Klientens lokala filter påverkar inte flödet.
 
+I **Min profil → Integrationer → Prenumerera på kalender** hämtar
+`CalendarSubscriptionSettings` länkens status på `/api/me/calendar/subscription`.
+När användaren väljer **Skapa kalenderlänk** skapar `create_calendar_subscription`
+en länk om kontot saknar en. Kontrollen och skapandet sker i samma databasoperation
+så att en annan flik inte kan skriva över länken av misstag. Byte och avstängning
+använder `set_calendar_subscription` efter bekräftelse. Hanteringen är fristående
+från formuläret för personuppgifter.
+
 En aktivitet ger en `VEVENT` med stabilt UID, start och slut i UTC samt titel
 och plats. Aktiviteten är `TENTATIVE` tills kontot eller ett barn har en
 skickad kallelse. En befintlig kallelse utan utskickstid räknas som skickad

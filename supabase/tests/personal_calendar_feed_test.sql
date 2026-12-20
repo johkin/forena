@@ -1,9 +1,13 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(24);
+select plan(34);
 
 select ok(not has_function_privilege('anon', 'public.set_calendar_subscription(text)', 'EXECUTE'),
   'Anonymous clients cannot create or revoke subscriptions');
+select ok(not has_function_privilege('anon', 'public.has_calendar_subscription()', 'EXECUTE'),
+  'Anonymous clients cannot inspect subscription status');
+select ok(not has_function_privilege('anon', 'public.create_calendar_subscription(text)', 'EXECUTE'),
+  'Anonymous clients cannot issue an initial link');
 select ok(not has_function_privilege('anon', 'public.read_calendar_subscription(text)', 'EXECUTE'),
   'Anonymous clients cannot query subscription data');
 select ok(not has_function_privilege('authenticated', 'public.read_calendar_subscription(text)', 'EXECUTE'),
@@ -68,13 +72,18 @@ select throws_ok($$select public.set_calendar_subscription(repeat('a', 63))$$,
   '23514', null, 'Truncated digests are invalid');
 select is(jsonb_array_length(public.read_personal_calendar()), 4,
   'The signed-in calendar is restricted to the two family members and two published activities');
-select public.set_calendar_subscription(repeat('a', 64));
+select is(public.has_calendar_subscription(), false, 'A new account has no subscription');
+select is(public.create_calendar_subscription(repeat('a', 64)), true, 'An initial link can be issued');
+select is(public.has_calendar_subscription(), true, 'The account sees its own subscription');
+select is(public.create_calendar_subscription(repeat('d', 64)), false, 'A competing initial request cannot replace the link');
 select set_config('request.jwt.claims', '{"sub":"c0000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
+select is(public.has_calendar_subscription(), false, 'Other accounts do not see the first subscription');
 select public.set_calendar_subscription(repeat('b', 64));
 
 set local role service_role;
 select set_config('request.jwt.claims', '{"role":"service_role"}', true);
 select is(public.read_calendar_subscription(repeat('f', 64)), null::jsonb, 'Unknown token has no calendar');
+select is(public.read_calendar_subscription(repeat('d', 64)), null::jsonb, 'The competing token is unusable');
 select results_eq(
   $$select activity_id, person_id, response
     from jsonb_to_recordset(public.read_calendar_subscription(repeat('a', 64)))
@@ -123,6 +132,8 @@ set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"c0000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
 select throws_ok($$select public.set_calendar_subscription(repeat('d', 64))$$,
   '42501', null, 'Unverified accounts cannot create or rotate subscriptions');
+select throws_ok($$select public.create_calendar_subscription(repeat('d', 64))$$,
+  '42501', null, 'Unverified accounts cannot issue an initial link');
 reset role;
 update auth.users set email_confirmed_at = now(), is_anonymous = true where id = 'c0000000-0000-4000-8000-000000000001';
 set local role service_role;
@@ -133,6 +144,7 @@ update auth.users set is_anonymous = false where id = 'c0000000-0000-4000-8000-0
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"c0000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
 select public.set_calendar_subscription(null);
+select is(public.has_calendar_subscription(), false, 'Revocation clears subscription status for the owner');
 set local role service_role;
 select set_config('request.jwt.claims', '{"role":"service_role"}', true);
 select is(public.read_calendar_subscription(repeat('c', 64)), null::jsonb, 'Revocation invalidates the current token');

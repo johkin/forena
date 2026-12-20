@@ -632,6 +632,18 @@ sparande visas i aktuell sektion. Produktionskomponenten visas på
 `/components#section-team-components` med tomt, ändringsbart och
 borttagningsskyddat läge samt lokala interaktioner utan verksamhetsskrivningar.
 
+## Kalenderprenumeration i profilen
+
+Under **Integrationer** leder **Prenumerera på kalender** till
+`/profile#calendar`. Visa vilka aktiviteter som ingår och att den som har
+länken kan läsa kalendern. Visa en ny länk med `CopyAddress` och möjlighet
+att kopiera manuellt. Vid återbesök visas bara om en länk är aktiv.
+Byte och avstängning kräver bekräftelse med synliga konsekvenser och **Avbryt**.
+
+Anvisningar för Google Kalender, Apple Kalender och Outlook samt en förklaring
+av kallelsesvaren går att fälla ut även innan länken skapas. Samma vy finns
+med lokala exempel på `/components#calendar-example`.
+
 ## Telegram i profilen
 
 Telegrams kopplingsstatus hämtas på nytt när profilsidan återfår fokus, blir synlig
