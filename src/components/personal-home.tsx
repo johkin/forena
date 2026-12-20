@@ -1,10 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Activity } from "../domain/club";
-import type { ParticipationFetch } from "./activity-invitation-response";
+import { saveInvitationResponse, type InvitationRequest } from "@/lib/invitation-response";
 import type { OverviewItem, OverviewAnswered } from "./personal-overview-types";
-import type { NavigationLink } from "./navigation-link";
 import { PersonalOverview, overviewNames } from "./personal-overview";
 import { TeamCalendar } from "./team-calendar";
 import { CalendarFiltersView, useCalendarFilters } from "./calendar-filters";
@@ -13,15 +12,12 @@ import { needsInvitationResponse } from "../lib/pending-invitations";
 
 export type HomeOrganization = { id:string; name:string; role?:string; href:string };
 export type HomeTeam = { id:string; organizationId:string; name:string; roles:string[]; href:string };
-export const organizationRoleLabels: Record<string,string> = { owner:"Ägare", admin:"Föreningsadministratör", leader:"Ledare", member:"Medlem" };
-export const teamRoleLabels: Record<string,string> = { guardian:"Målsman", representative:"Ombud", leader:"Ledare", participant:"Spelare", member:"Medlem", team_access:"Lagåtkomst" };
+const organizationRoleLabels: Record<string,string> = { owner:"Ägare", admin:"Föreningsadministratör", leader:"Ledare", member:"Medlem" };
 
-/** Complete personal page shared by Next and the Kotlin browser frontend. */
-export function PersonalHome<T extends OverviewItem>({ items, activities, organizations, teams, referenceTime, onOpenActivity, onAnswered, request, actions, teamContent, linkComponent:Link = "a", title="Min översikt", introduction="Din och barnens vardag – alla lag och föreningar på samma plats.", accountId, calendarScope, loadCalendarMonth }: {
+export function PersonalHome<T extends OverviewItem>({ items, activities, organizations, teams, referenceTime, onOpenActivity, onAnswered, request, accountId, calendarScope, loadCalendarMonth }: {
   accountId?:string; calendarScope?:CalendarScope; loadCalendarMonth?:LoadCalendarMonth<T>;
   items:T[]; activities:Activity[]; organizations:HomeOrganization[]; teams:HomeTeam[]; referenceTime:string;
-  onOpenActivity:(item:T)=>void; onAnswered?:OverviewAnswered; request?:ParticipationFetch; linkComponent?:NavigationLink;
-  title?:string; introduction?:string; actions?:ReactNode; teamContent?:ReactNode;
+  onOpenActivity:(item:T)=>void; onAnswered?:OverviewAnswered; request?:InvitationRequest;
 }) {
   const writing=useRef(new Set<string>());
   const [pendingInvitations,setPendingInvitations]=useState<ReadonlySet<string>>(new Set());
@@ -29,8 +25,7 @@ export function PersonalHome<T extends OverviewItem>({ items, activities, organi
     if(writing.current.has(id))return false;
     writing.current.add(id);setPendingInvitations(new Set(writing.current));
     try {
-      const result=await (request ?? fetch)(`/api/invitations/${encodeURIComponent(id)}/respond`,{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify({response})});
-      if(!result.ok)throw new Error("Svaret kunde inte sparas.");
+      await saveInvitationResponse(id, { response }, request);
       return true;
     } finally {writing.current.delete(id);setPendingInvitations(new Set(writing.current));}
   }
@@ -74,8 +69,7 @@ export function PersonalHome<T extends OverviewItem>({ items, activities, organi
   const loading = Boolean(loadCalendarMonth && !monthData && !failed);
   const emptyMessage = needsReply ? "Inga kallelser i urvalet behöver svar just nu." : "Inga kommande aktiviteter i dina eller barnens lag.";
   return <>
-    <div className="welcome"><div><p className="eyebrow">Förena · Personligt</p><h1>{title}</h1><p>{introduction}</p></div>{actions}</div>
-    {teamContent}
+    <div className="welcome"><div><p className="eyebrow">Förena · Personligt</p><h1>Min översikt</h1><p>Din och barnens vardag – alla lag och föreningar på samma plats.</p></div></div>
     <div className="personal-calendar-section">
       <div className="personal-view-switch segmented-control" role="group" aria-label="Visning av familjens aktiviteter">
         <button type="button" aria-pressed={view==="agenda"} onClick={()=>setView("agenda")}>Agenda</button>
@@ -88,7 +82,7 @@ export function PersonalHome<T extends OverviewItem>({ items, activities, organi
         <CalendarFiltersView scope={scope} teams={selection.teams} value={selection.filters} onChange={saveFilters} />
       </div>
       <p className="sr-only" role="status">{visibleIds.size} aktiviteter visas{needsReply ? " som behöver svar" : ""}.</p>
-      {view==="agenda" ? <PersonalOverview activities={filteredItems} timeZone="Europe/Stockholm" title="Kommande aktiviteter" id="upcoming-activities-title" emptyMessage={emptyMessage} referenceTime={referenceTime} onOpenActivity={onOpenActivity} onAnswered={onAnswered} request={request} onRespond={respond} pendingInvitations={pendingInvitations} personNames={personNames} /> : <>
+      {view==="agenda" ? <PersonalOverview activities={filteredItems} timeZone="Europe/Stockholm" title="Kommande aktiviteter" id="upcoming-activities-title" emptyMessage={emptyMessage} referenceTime={referenceTime} onOpenActivity={onOpenActivity} onAnswered={onAnswered} onRespond={respond} pendingInvitations={pendingInvitations} personNames={personNames} /> : <>
         <p className="personal-calendar-zone">Familjens kalender · tider i svensk tid.</p>
         <TeamCalendar activities={filteredActivities} timeZone="Europe/Stockholm" heading="Familjens kalender" showAllEvents focusToday referenceTime={referenceTime} month={month} onMonthChange={setMonth} busy={loading}
           onSelectActivity={activity=>{const item=byId.get(activity.id);if(item)onOpenActivity(item);}}
@@ -102,9 +96,9 @@ export function PersonalHome<T extends OverviewItem>({ items, activities, organi
     </div>
     <section className="card" aria-labelledby="my-teams-title"><h2 id="my-teams-title">Mina lag och föreningar</h2>
       <div className="personal-workspaces">{organizations.map(organization=><div key={organization.id}>
-        <h3><Link href={organization.href}>{organization.name}</Link></h3>
+        <h3><a href={organization.href}>{organization.name}</a></h3>
         {organization.role ? <p className="personal-organization-role">{organizationRoleLabels[organization.role] ?? organization.role}</p> : null}
-        {teams.filter(team=>team.organizationId===organization.id).map(team=><Link className="personal-team-link" key={team.id} href={team.href}><strong>{team.name}</strong><span>{team.roles.join(" · ")}</span><span aria-hidden="true">→</span></Link>)}
+        {teams.filter(team=>team.organizationId===organization.id).map(team=><a className="personal-team-link" key={team.id} href={team.href}><strong>{team.name}</strong><span>{team.roles.join(" · ")}</span><span aria-hidden="true">→</span></a>)}
       </div>)}</div>
       {!organizations.length ? <p>Du är inte ansluten till någon förening ännu. Be din förening om en ansöknings- eller inbjudningslänk.</p> : null}
     </section>

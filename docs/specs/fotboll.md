@@ -1,13 +1,15 @@
 # Fotboll – migrering, spelaregenskaper och matchuppföljning
 
+> Uppgifter om React/Kotlin, dess tester och leveranser gäller ett avslutat
+> [migreringsarbete](README.md#historiskt-underlag). Dagens app kör Next.js och Supabase.
+
 - Status: Redo
 - Senast uppdaterad: 2026-11-02
 - Berörda dokument: [Generell disciplinspec](discipliner.md),
   [Discipliner](../disciplines.md), [Närvarospec](narvaroregistrering.md),
   [Arkitektur](../architecture.md)
-- Implementation och verifiering: Implementerad 2026-11-02 i React/Kotlin,
-  med separata disciplin-/capabilitypaket, matchuppföljning och rapport.
-  [Kravspårning, avgränsningar och verifiering](../migration/disciplines.md).
+- Den tidigare implementationen i React/Kotlin från 2026-11-02 omfattade
+  separata disciplin- och capabilitypaket, matchuppföljning och rapport.
 
 ## Problem och mål
 

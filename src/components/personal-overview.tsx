@@ -3,10 +3,8 @@
 import { invitationResponseOpen } from "../lib/pending-invitations";
 import { OverviewInvitationResponse } from "./overview-invitation-response";
 import type { OverviewItem, OverviewAnswered, OverviewRespond } from "./personal-overview-types";
-import type { ParticipationFetch } from "./activity-invitation-response";
 import { attendanceNames } from "../lib/attendance-names";
 import { getFormatter } from "../lib/date-time";
-import { ActivityCapacity } from "./activity-capacity";
 
 type Props<T extends OverviewItem> = {
   activities: T[];
@@ -16,7 +14,6 @@ type Props<T extends OverviewItem> = {
   id?: string;
   emptyMessage?: string;
   onAnswered?: OverviewAnswered;
-  request?: ParticipationFetch;
   onRespond?: OverviewRespond;
   pendingInvitations?: ReadonlySet<string>;
   demo?: boolean;
@@ -41,7 +38,7 @@ function when(value: string, timeZone: string) {
   }).format(new Date(value));
 }
 
-export function PersonalOverview<T extends OverviewItem>({ activities, timeZone, onOpenActivity, title = "För mig", id = "personal-overview-title", emptyMessage = "Inga personliga aktiviteter kräver din uppmärksamhet just nu.", onAnswered, demo = false, referenceTime, request, onRespond, pendingInvitations, personNames }: Props<T>) {
+export function PersonalOverview<T extends OverviewItem>({ activities, timeZone, onOpenActivity, title = "För mig", id = "personal-overview-title", emptyMessage = "Inga personliga aktiviteter kräver din uppmärksamhet just nu.", onAnswered, demo = false, referenceTime, onRespond, pendingInvitations, personNames }: Props<T>) {
   const names = personNames ?? overviewNames(activities);
 
   const grouped = new Map<string, T[]>();
@@ -74,16 +71,14 @@ export function PersonalOverview<T extends OverviewItem>({ activities, timeZone,
             </span>
             <b aria-hidden="true">→</b>
           </button>
-          <ActivityCapacity maximum={item.activity.maxParticipants} accepted={item.activity.acceptedParticipants} />
           <div className="personal-activity-people">{people.filter(person => !person.activityOnly).map(person => {
             const currentTime = referenceTime ?? new Date().toISOString();
             const deadlinePassed = person.invitation && person.activity.responseDueAt
               && Date.parse(person.activity.responseDueAt) <= Date.parse(currentTime) && !person.canManageActivity;
             return <OverviewInvitationResponse key={person.member.id} item={person} displayName={names.get(person.member.id)}
               readOnly={!invitationResponseOpen(person, currentTime)}
-              full={item.activity.maxParticipants != null && (item.activity.acceptedParticipants ?? 0) >= item.activity.maxParticipants}
               closedMessage={deadlinePassed ? "Svarstiden har gått ut" : undefined}
-              demo={demo} onAnswered={onAnswered} request={request} onRespond={onRespond}
+              demo={demo} onAnswered={onAnswered} onRespond={onRespond}
               busy={person.invitation ? pendingInvitations?.has(person.invitation.id) : false} />;
           })}</div>
         </div>;

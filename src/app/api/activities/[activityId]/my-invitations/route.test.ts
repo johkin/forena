@@ -7,18 +7,35 @@ it("requires authentication",async()=>{
  createClient.mockResolvedValue({auth:{getUser:async()=>({data:{user:null}})}});
  expect((await GET(new Request("https://test"),{params:Promise.resolve({activityId:"activity"})})).status).toBe(401);
 });
-it("limits invitation query to self and own wards even for a leader",async()=>{
- const filters:unknown[]=[];
- createClient.mockResolvedValue({auth:{getUser:async()=>({data:{user:{id:"user"}}})},from:(table:string)=>({select:()=>({eq:async(column:string,value:string)=>{
- if(table==="people")return {data:[{id:"self"}]};
- if(table==="person_guardians")return {data:[{person_id:"child"}]};
- filters.push([table,column,value]);return {data:[]};
- },in:async()=>({data:[]})})})});
- // Invitations have both eq and in; capture their final authorization filter.
- const client=await createClient();const original=client.from;
- client.from=(table:string)=>table==="activities"?{select:()=>({eq:()=>({maybeSingle:async()=>({data:{invitation_send_at:null},error:null})})})}:table==="invitations"?{select:()=>({eq:(column:string,value:string)=>({in:async(key:string,ids:string[])=>{filters.push([column,value,key,ids]);return {data:[]};}})})}:original(table);
- const response=await GET(new Request("https://test"),{params:Promise.resolve({activityId:"activity"})});
- expect(response.status).toBe(200);expect(filters).toContainEqual(["activity_id","activity","person_id",["self","child"]]);
+it("limits both reads to the user and their wards and matches names by person ID", async () => {
+  const invitations = [
+    { id: "i1", person_id: "child", response: "pending", response_comment: null },
+    { id: "i2", person_id: "self", response: "accepted", response_comment: "På plats" },
+  ];
+  const byPerson = vi.fn().mockResolvedValue({ data: invitations });
+  const byActivity = vi.fn(() => ({ in: byPerson }));
+  const names = vi.fn().mockResolvedValue({ data: [
+    { id: "self", display_name: "Alex" }, { id: "child", display_name: "Robin" },
+  ] });
+  const tables = {
+    activities: { eq: () => ({ maybeSingle: async () => ({ data: { invitation_send_at: null } }) }) },
+    people: { eq: async () => ({ data: [{ id: "self" }] }), in: names },
+    person_guardians: { eq: async () => ({ data: [{ person_id: "child" }] }) },
+    invitations: { eq: byActivity },
+  };
+  createClient.mockResolvedValue({
+    auth: { getUser: async () => ({ data: { user: { id: "user" } } }) },
+    from: (table: keyof typeof tables) => ({ select: () => tables[table] }),
+  });
+
+  const response = await GET(new Request("https://test"), { params: Promise.resolve({ activityId: "activity" }) });
+  expect(byActivity).toHaveBeenCalledWith("activity_id", "activity");
+  expect(byPerson).toHaveBeenCalledWith("person_id", ["self", "child"]);
+  expect(names).toHaveBeenCalledWith("id", ["self", "child"]);
+  expect(response.headers.get("Cache-Control")).toBe("no-store");
+  expect(await response.json()).toEqual({ invitations: [
+    { ...invitations[0], name: "Robin" }, { ...invitations[1], name: "Alex" },
+  ] });
 });
 
 it.each(["2099-01-01T00:00:00Z","invalid"])("does not query or expose responses before a valid send time: %s",async sendAt=>{

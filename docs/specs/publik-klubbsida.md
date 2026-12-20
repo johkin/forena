@@ -2,7 +2,7 @@
 
 - Status: Redo
 - Senast uppdaterad: 2026-10-28
-- Berörda dokument: [Arkitektur](../architecture.md), [Designregler](../design-spec.md), [Säkerhet](../security-architecture.md), [Administration](administration.md), [Lagmedlemmar och ansökningar](hantera-trupp.md), [Funktionell likvärdighet](../migration/feature-parity.md)
+- Berörda dokument: [Arkitektur](../architecture.md), [Designregler](../design-spec.md), [Säkerhet](../security-architecture.md), [Administration](administration.md), [Lagmedlemmar och ansökningar](hantera-trupp.md)
 - Implementation och verifiering: Ej påbörjad. Kravspecen och slutlig sammanfattning är godkända. Ingen implementation beställd.
 
 ## Problem och mål

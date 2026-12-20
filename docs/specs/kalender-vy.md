@@ -2,9 +2,8 @@
 
 - Status: Redo
 - Senast uppdaterad: 2026-10-26
-- Berörda dokument: [Designregler](../design-spec.md), [arkitektur](../architecture.md),
-  [startsidemål](../migration/personal-homepage-target.md)
-- Implementation och verifiering: Implementerad. App-/Kotlin-kontroller godkända; Supabase-integrationsprov återstår enligt begränsningen nedan.
+- Berörda dokument: [Designregler](../design-spec.md), [arkitektur](../architecture.md)
+- Appen verifierades lokalt. Supabase-integrationen verifierades i CI enligt nedan.
 
 ## Problem och mål
 
@@ -189,15 +188,13 @@ tomlägen följer K-030–K-032.
 
 ## Implementation och verifiering
 
-Kalendern har ett separat månads-API i Next och Kotlin. Agendans tidsurval är
-oförändrat. Gränssnitt, flerval och filterminne delas mellan apparna. Kotlin
-återanvänder befintlig närvarodialog genom en adapter; kalendern inför inget
-nytt registreringssätt. Produktkravens status är fortsatt Redo.
+Kalendern har ett separat månads-API i Next. Agendans tidsurval är
+oförändrat. Kalendern inför inget nytt registreringssätt.
 
 | Acceptanskriterium | Krav | Implementation och evidens |
 | --- | --- | --- |
-| AK-001 | K-001, K-013, K-015 | Implementerat och verifierat: historik oberoende av svar/närvaro i `personal-dashboard.test.ts` och `ApiTest` (`calendar reads exactly one Stockholm month…`). |
-| AK-002 | K-002 | Implementerat och verifierat: datumgiltiga medlemsperioder i samma datatester samt befintligt API-test för föreningslokala medlemsgränser. |
+| AK-001 | K-001, K-013, K-015 | Historik oberoende av svar och närvaro i `personal-dashboard.test.ts`. |
+| AK-002 | K-002 | Datumgiltiga medlemsperioder i samma datatester. |
 | AK-003 | K-003 | Implementerat och verifierat: månad i API, halvöppna Stockholmgränser, sommartid och årsskifte i `personal-calendar.test.ts`, route-test och browserbläddring. |
 | AK-004 | K-005–K-007 | Implementerat och verifierat i browser: dagens ram/`aria-current`, öppningsmånad och I dag, även när aktuell månad redan visas. |
 | AK-005 | K-008, K-009 | Implementerat och verifierat: filtertrösklar i `calendar-filters.test.tsx`, egna personer i API-snapshot och gemensamt UI-exempel. |
@@ -206,8 +203,8 @@ nytt registreringssätt. Produktkravens status är fortsatt Redo.
 | AK-008 | K-004, K-018 | Implementerat och verifierat: en aktivitetsknapp med separata personrader, renderer- och browserprov. |
 | AK-009 | K-014, K-015, K-017 | Implementerat och verifierat: Deltog/Deltog inte/Deltagande okänt med text, skilda färger och tillgängligt knappinnehåll; enhetstest och browser. |
 | AK-010 | K-016 | Implementerat och verifierat: framtida aktivitet ger ingen faktisk närvarostatus, oberoende av svar; `personal-calendar.test.ts`. |
-| AK-011 | K-019, K-020 | Implementerat. Kotlin-API verifierat före/efter utskick, även utan svar. Legacy-RPC och pgTAP-prov verifierade i CI-körning 40412604362 på commit `77217df`. |
-| AK-012 | K-021, K-022 | Implementerat. Kotlin verifierar borttagningsmarkering och 404; UI visar Inställd utan närvaro. Legacy-integration verifierad i samma CI-körning. |
+| AK-011 | K-019, K-020 | RPC och pgTAP-prov verifierade i CI-körning 40412604362 på commit `77217df`. |
+| AK-012 | K-021, K-022 | UI visar Inställd utan närvaro. Supabase-integrationen verifierades i samma CI-körning. |
 | AK-013 | K-023, K-011 | Implementerat och verifierat: kombinerade person-/lagurval i `personal-calendar.test.ts`; filterminne i `calendar-filters.test.tsx`. |
 | AK-014 | K-024 | Implementerat och verifierat: gemensamt svarsvillkor bevarat; befintliga översikts-/svarstester och kalenderns browserexempel. |
 | AK-015 | K-025 | Implementerat och verifierat: barnurval utesluter egna och andra barns rader, enhetstest och browser. |
@@ -223,8 +220,7 @@ nytt registreringssätt. Produktkravens status är fortsatt Redo.
 Evidens finns i [urvalstester](../../src/lib/personal-calendar.test.ts),
 [filtertester](../../src/components/calendar-filters.test.tsx),
 [datatester](../../src/data/personal-dashboard.test.ts),
-[route-tester](../../src/app/api/me/calendar/route.test.ts),
-[Kotlin-API-tester](../../backend/src/test/kotlin/se/forena/api/ApiTest.kt) och
+[route-tester](../../src/app/api/me/calendar/route.test.ts) och
 [pgTAP-provet](../../supabase/tests/calendar_lifecycle_test.sql).
 Det gemensamma browserexemplet finns i
 [BrowserFrontendExamples](../../src/components/browser-frontend-examples.tsx).
@@ -236,38 +232,16 @@ on device`). `supabase db reset --local` och `supabase test db` kunde därför
 inte ansluta till en lokal Supabase-databas. Den nya legacy-migrationen och
 dess pgTAP-prov har därefter verifierats i GitHub Actions: jobb `database`
 i [körning 40412604362](https://github.com/johkin/forena/actions/runs/40412604362)
-på commit `77217df` är godkänt. Kotlin använder
-sin egen isolerade PostgreSQL-testdatabas; dess migrations-/API-resultat
-redovisas separat och ersätter inte Supabase-provet.
-
-Kalenderns klienttransport tillåter nu månadsanrop och aktivitetens
-borttagningskontroll med kontobindning. `frontend/src/api.test.ts` verifierar
-att felaktiga månader, andra metoder och tillägg som ändrar personurval nekas.
-Browserprovet verifierar kalenderhämtning genom den riktiga klienttransporten.
-
-PR-granskningens rättningar verifieras i `ApiTest`: raderade aktiviteters
-kallelser ska ge 404 både före och efter den tidigare utskickstiden.
-Närvaroansvariga utan `invitation.manage` får endast lagets datumgiltiga
-medlemmar och inga kallelsesvar; gästers befintliga närvaro bevaras vid
-rapportering. Testet täcker också tillagd och återkallad behörighet.
-Efter rättningarna passerar API-delens 72 tester lokalt mot PostgreSQL 17;
-två webbläsarprov körs separat i CI. Ett äldre medlemskapstest använder nu
-föreningens tidszon även när det skapar morgondagens testdata.
+på commit `77217df` är godkänt.
 
 ### Slutkontroller
 
 - Hela TypeScript-sviten: 140 testfiler, 1 190 godkända tester.
 - Efter sista mobilnavigeringsändringen: 17 riktade UI-/urvalstester godkända.
-- `npm run typecheck`: godkänd för Next och Vite.
+- `npm run typecheck` godkänd.
 - `npm run lint` samt riktad slutlint av ändrade TypeScript-filer: godkända.
-- `npm run build` och `npm run frontend:build`: godkända.
-- OpenAPI/TypeScript-kontrakt genererat från den riktiga Spring-servern;
-  `backend/contract`-kontrollen är godkänd.
-- Slutliga Kotlin-API-/tids-/arkitekturtester: 17 godkända, inklusive
-  kallelsegräns för radering, närvarobehörighet, personåtkomst och dagens
-  månadsurval. Uppgraderingstesternas omkörning gav 18 godkända fall
-  från tom installation och tidigare schemaversioner.
-- Browser: Next och Vite på 390 respektive 1 440 px. Månadsbyte, I dag,
+- `npm run build` godkänd.
+- Webbläsarprov med Next på 390 respektive 1 440 px. Månadsbyte, I dag,
   historik, status per person, laddning, fel/återförsök, tom månad,
   barnurval samt borttagningsknappen före/efter utskick är kontrollerade.
   Inga JavaScript-fel eller horisontell överrinning noterades.

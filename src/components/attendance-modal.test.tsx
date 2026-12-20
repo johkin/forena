@@ -1,9 +1,10 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import type { ReactElement } from "react";
+import type { AttendanceSnapshot } from "@/lib/activity-attendance";
 const hooks = vi.hoisted(() => ({ index:0, values:[] as unknown[] }));
 vi.mock("react", async original => ({ ...await original<typeof import("react")>(),
   useState: (initial:unknown) => { const index=hooks.index++; return [index in hooks.values ? hooks.values[index] : initial, (value:unknown) => { hooks.values[index]=typeof value === "function" ? value(hooks.values[index]) : value; }]; },
-  useRef: () => ({current:null}), useEffect: () => {}, useMemo: (factory:() => unknown) => factory(),
+  useRef: () => ({current:null}), useEffect: () => {},
 }));
 vi.mock("@/lib/use-modal-scroll-lock", () => ({ useModalScrollLock: () => {} }));
 import { PersonSelectionList } from "./person-selection-list";
@@ -20,8 +21,16 @@ const rows = [
   {personId:"two", displayName:"Spelare Två", role:"participant", response:"pending", present:false},
   {personId:"coach", displayName:"Ledare Ett", role:"leader", response:"accepted", present:true},
 ];
+const snapshot: AttendanceSnapshot = {
+  started: true, partial: false, needsReview: false, reportedAt: "2030-01-01T09:00:00Z",
+  rosterVersion: "a".repeat(32), roster: rows, groups: [], groupsError: null,
+};
 function render(onClose=vi.fn()) {hooks.index=0;return elements(AttendanceModal({activityId:"activity",onClose}));}
-beforeEach(() => {vi.restoreAllMocks();vi.stubGlobal("requestAnimationFrame", (callback: () => void) => { callback(); return 1; });hooks.values=[rows,new Set(["one","coach"]),null,"",false,"all","",[],{revision:0,writable:true,roster:rows,candidates:[],groups:[],history:[],status:"scheduled",reportedAt:null},false,false,null,false,"",0];});
+beforeEach(() => {
+  vi.restoreAllMocks();
+  vi.stubGlobal("requestAnimationFrame", (callback: () => void) => { callback(); return 1; });
+  hooks.values = [snapshot, new Set(["one", "coach"]), "", false, "all", "", false, false, null, false, 0];
+});
 it("filters the shared roster without changing the saved attendance or totals", async () => {
   let tree=render();
   const search=tree.find(e=>e.type==="input" && e.props.type==="search")!;
@@ -34,10 +43,12 @@ it("filters the shared roster without changing the saved attendance or totals", 
   const fetch=vi.spyOn(globalThis,"fetch").mockResolvedValue({ok:true,json:async()=>({reportedAt:"2030-01-01"})} as Response);
   const save=tree.find(e=>e.type==="button" && e.props.className==="primary")!;
   await (save.props.onClick as ()=>Promise<void>)();
-  expect(JSON.parse(fetch.mock.calls[0][1]!.body as string).personIds).toEqual(["one","coach"]);
+  expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual({
+    personIds: ["one", "coach"], reportedAt: snapshot.reportedAt, rosterVersion: snapshot.rosterVersion,
+  });
 });
 it("toggles from the filtered shared list and keeps other people selected", () => {
-  hooks.values[5]="absent";
+  hooks.values[4]="absent";
   const mobile=elements(render().find(e=>e.type===PersonSelectionList));
   const people=mobile.filter(e=>e.type==="input" && e.props.type==="checkbox");
   expect(people).toHaveLength(1);
@@ -47,8 +58,8 @@ it("toggles from the filtered shared list and keeps other people selected", () =
 });
 
 it("applies group selection while keeping people hidden by the search", () => {
-  hooks.values[6] = "två";
-  hooks.values[7] = [{id:"green",label:"Grön",personIds:["one","two","outside"]}];
+  hooks.values[5] = "två";
+  hooks.values[0] = { ...snapshot, groups: [{id:"green",label:"Grön",personIds:["one","two","outside"]}] };
   const tree=render();
   const list=tree.find(e=>e.type===PersonSelectionList)!;
   const shortcut=elements(PersonSelectionList(list.props as Parameters<typeof PersonSelectionList>[0])).find(e=>e.type==="button" && elements(e.props.children).some(child=>child.props.children==="Grön"))!;
@@ -57,6 +68,7 @@ it("applies group selection while keeping people hidden by the search", () => {
 });
 
 it("requires explicit zero confirmation and cancelling it never sends a write", async () => {
+  hooks.values[0] = { ...snapshot, reportedAt: null, roster: rows.map(row => ({ ...row, present: null })) };
   hooks.values[1] = new Set();
   const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, {status:204}));
   let tree = render();
@@ -71,7 +83,9 @@ it("requires explicit zero confirmation and cancelling it never sends a write", 
   tree = render();
   await (tree.find(e => e.type === "button" && e.props.children === "Bekräfta 0 närvarande")!.props.onClick as () => Promise<void>)();
   expect(fetch).toHaveBeenCalledTimes(1);
-  expect(JSON.parse(fetch.mock.calls[0][1]!.body as string).personIds).toEqual([]);
+  expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual({
+    personIds: [], reportedAt: null, rosterVersion: snapshot.rosterVersion,
+  });
 });
 
 it("keeps the entire draft on save errors and supports retry", async () => {
@@ -89,7 +103,7 @@ it("keeps the entire draft on save errors and supports retry", async () => {
 });
 
 it("reconciles a timestamp conflict with the current roster and retains the leader's changed marks", async () => {
-  const latest = { reportedAt: "2030-01-01T10:00:00Z", rosterVersion: "b".repeat(32), groups: [],
+  const latest = { ...snapshot, reportedAt: "2030-01-01T10:00:00Z", rosterVersion: "b".repeat(32),
     roster: [{ ...rows[0], present: false }, { ...rows[1], present: false }] };
   // The leader added player two. Another leader removed player one's previous
   // mark, and the coach is no longer in this activity's eligible roster.

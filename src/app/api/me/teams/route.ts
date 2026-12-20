@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
-import { getPersonalDashboard } from "@/data/personal-dashboard";
+import { getPersonalTeams } from "@/data/personal-dashboard";
 
 const headers = { "Cache-Control": "private, no-store" };
 
 /** Reuse the personal overview's caller-session/RLS scope, including represented children. */
 export async function GET() {
   try {
-    const data = await getPersonalDashboard();
+    const data = await getPersonalTeams();
     if (!data) return NextResponse.json({ error: "Du måste logga in." }, { status: 401, headers });
     return NextResponse.json({
       organizations: data.organizations.map(organization => ({

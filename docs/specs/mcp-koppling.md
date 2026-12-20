@@ -1,10 +1,12 @@
 # MCP-koppling
 
+> Uppgifter om React/Kotlin, dess tester och leveranser gäller ett avslutat
+> [migreringsarbete](README.md#historiskt-underlag). Dagens app kör Next.js och Supabase.
+
 - Status: Redo
 - Senast uppdaterad: 2026-12-09
 - Berörda dokument: [MCP](../mcp.md), [arkitektur](../architecture.md),
   [säkerhetsarkitektur](../security-architecture.md),
-  [autentisering](../migration/authentication.md),
   [AI-assistenten](ai-assistent.md), [Mitt konto](mitt-konto.md),
   [Discipliner](discipliner.md)
 - Den godkända kravintervjun skedde i november. Decemberbeställningen för
@@ -74,13 +76,8 @@ verksamhetslogik ska kunna återanvändas av andra kanaler.
   `prepare_activity_draft`. Aktivitetsutkast sparar inga aktiviteter.
 - Next-appens `/connect` är dokumenterad anslutningssida. Förekomst av denna
   sida innebär inte att en extern klientanslutning är verifierad.
-- `docs/mcp.md` beskriver huvudsakligen den äldre Next/Supabase-lösningen;
-  dess installationssteg ska inte förväxlas med den nya Spring-lösningen.
 
-Källor: [MCP-konfiguration](../../backend/src/main/kotlin/se/forena/api/mcp/McpConfiguration.kt),
-[delade läsverktyg](../../backend/src/main/kotlin/se/forena/api/assistant/SharedActivityTools.kt),
-[OAuth-resursmetadata](../../backend/src/main/kotlin/se/forena/api/mcp/McpMetadataController.kt),
-`docs/migration/authentication.md`, `docs/mcp.md` och `docs/specs/ai-assistent.md`.
+Aktuell [MCP-dokumentation](../mcp.md) och [anslutningsguide](../mcp-chatgpt.md).
 
 ## Krav
 

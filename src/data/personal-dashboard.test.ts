@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getPersonalDashboard, createPersonalPageReader } from "./personal-dashboard";
+import { getPersonalDashboard, getPersonalTeams, createPersonalPageReader } from "./personal-dashboard";
+
+const reads: string[] = [];
 
 const state = vi.hoisted(() => ({ user: { id: "user", email: "parent@example.test" } as { id: string; email: string } | null, pageError: null as unknown, tables: {} as Record<string, Record<string, unknown>[]>, calls: [] as { table: string; field: string; value: unknown }[] }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({
@@ -18,7 +20,10 @@ function query(table: string) {
     gt: (field: string, value: string) => { rows = rows.filter(row => String(row[field]) > value); return builder; },
     lt: (field: string, value: string) => { rows = rows.filter(row => String(row[field]) < value); return builder; },
     order: () => builder,
-    range: async (from: number, to: number) => ({ data: rows.slice(from, to + 1), count: rows.length, error: state.pageError }),
+    range: async (from: number, to: number) => {
+      reads.push(table);
+      return { data: rows.slice(from, to + 1), count: rows.length, error: state.pageError };
+    },
   };
   return builder;
 }
@@ -27,6 +32,7 @@ const person = (id: string, org: string, user_id: string | null = null) => ({ id
 const activity = (id: string, org: string, team: string) => ({ id, organization_id: org, team_id: team, title: id, starts_at: "2030-01-01T10:00:00Z", ends_at: "2030-01-01T12:00:00Z", status: "published", location: "Pitch", invitation_send_at: "2020-01-01T10:00:00Z" });
 
 beforeEach(() => {
+  reads.length = 0;
   state.user = { id: "user", email: "parent@example.test" };
   state.calls = [];
   state.pageError = null;
@@ -41,6 +47,33 @@ beforeEach(() => {
     activities: [activity("training", "uik", "football"), activity("match", "aik", "floorball"), activity("uncalled", "uik", "football")],
     duties: [],
   };
+});
+
+describe("personal team navigation", () => {
+  it("matches the dashboard's active teams without reading activities, invitations or duties", async () => {
+    state.tables.team_access_assignments = [{ id: "access", person_id: "parent", team_id: "football", starts_on: "2020-01-01", ends_on: null }];
+    state.tables.memberships.push({ id: "old", person_id: "child2", team_id: "guest", role: "participant", starts_on: "2020-01-01", ends_on: "2021-01-01" });
+    state.tables.activities.push(activity("guest-match", "aik", "guest"));
+    state.tables.duties.push({ organization_id: "aik", person_id: "child2", activity_id: "guest-match", team_id: "guest" });
+    const dashboard = await getPersonalDashboard();
+    reads.length = 0;
+
+    const navigation = await getPersonalTeams();
+    expect(navigation).toEqual({ organizations: dashboard?.organizations, teams: dashboard?.teams });
+    expect(navigation?.teams.map(({ team, roles }) => [team.id, roles])).toEqual([
+      ["floorball", ["Målsman"]],
+      ["football", ["Målsman", "Ledare", "Lagåtkomst"]],
+    ]);
+    expect(reads.sort()).toEqual([
+      "memberships", "organization_members", "organizations", "people", "person_guardians", "team_access_assignments", "teams",
+    ]);
+  });
+
+  it("skips all reads when signed out", async () => {
+    state.user = null;
+    expect(await getPersonalTeams()).toBeNull();
+    expect(reads).toEqual([]);
+  });
 });
 
 describe("personal cross-club dashboard", () => {

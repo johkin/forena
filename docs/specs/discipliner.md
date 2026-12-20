@@ -1,13 +1,14 @@
 # Discipliner – gemensam modell och utökningsarkitektur
 
+> Uppgifter om React/Kotlin, dess tester och leveranser gäller ett avslutat
+> [migreringsarbete](README.md#historiskt-underlag). Dagens app kör Next.js och Supabase.
+
 - Status: Redo
 - Senast uppdaterad: 2026-11-02
 - Berörda dokument: [Fotbollsspec](fotboll.md), [Discipliner](../disciplines.md),
-  [Arkitektur](../architecture.md), [Migreringsbeslut](../migration/decisions.md),
-  [Funktionsparitet](../migration/feature-parity.md)
-- Implementation och verifiering: Implementerad 2026-11-02 i React/Kotlin,
-  med separata disciplin-/capabilitypaket, matchuppföljning och rapport.
-  [Kravspårning, avgränsningar och verifiering](../migration/disciplines.md).
+  [Arkitektur](../architecture.md)
+- Den tidigare implementationen i React/Kotlin från 2026-11-02 omfattade
+  separata disciplin- och capabilitypaket, matchuppföljning och rapport.
 
 ## Problem och mål
 
@@ -72,15 +73,12 @@ befintligt stöd, inte nya beslut i intervjun:
   med begränsade operationer, beständiga jobb och deduplicering.
 - Dynamisk installation av tredjepartskod, generell schemaeditor och
   paketuppgraderingsflöden är inte befintliga levererade funktioner.
-- Fullständiga disciplinpaket och signaler återstår enligt migreringens
-  paritetslista. Befintligt Next-stöd ska inte beskrivas som redan flyttat
-  till React/Kotlin.
 
 Källor: `src/disciplines/football/definition.ts`,
 `src/lib/disciplines/types.ts`, `src/lib/disciplines/common-activities.ts`,
 `src/components/discipline-fields.tsx`, `src/disciplines/football/fields.tsx`,
 `src/components/club-structure-administration.tsx`,
-`src/app/system/disciplines/page.tsx` samt domän- och migreringsdokumenten ovan.
+`src/app/system/disciplines/page.tsx` samt domändokumenten ovan.
 
 ### Relaterade GitHub-issues
 
@@ -306,12 +304,8 @@ Det kräver inte en separat driftsatt tjänst för varje del.
 
 ### Teknisk målbild
 
-Den befintliga backendkoden använder ett Maven-projekt med verksamhetsmoduler
-under `backend/src/main/kotlin/se/forena/api`. `activities`, `identity`,
-`administration` och `notifications` är exempel på faktisk befintlig kod.
-Modulgränser verifieras redan med Spring Modulith i `ArchitectureTest`.
-Disciplinernas fulla utökningslager nedan är målbilden för kommande
-implementation och är bekräftad i den slutliga specgranskningen.
+Den tekniska målbilden bekräftades i den slutliga specgranskningen.
+Modulgränserna kontrollerades då med Spring Modulith i `ArchitectureTest`.
 
 Med core avses systemets basfunktioner med små publika kontrakt. Behåll
 deras sammanhållna verksamhetsmoduler; samla inte alla interna repositories

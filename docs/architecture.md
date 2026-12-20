@@ -1,327 +1,12 @@
 # Arkitektur
 
-## Disciplinpaket i React/Kotlin
-
-Varje disciplin ligger i ett eget paket, exempelvis `disciplines.football`.
-`extensionapi` innehåller de gemensamma kontrakten; `extensions` registrerar
-implementationer genom Spring och äger fältlagring, revisioner och API.
-Aktivitetskärna och administration använder kontrakten utan konkreta
-disciplinimporter. Fotboll komponerar en återanvändbar capability genom dess
-interface. `InformationContributor` samlar versionsbundna eftermatchbidrag,
-`ActivityCapability` utvärderar verifierade fakta utan databasåtkomst.
-Modulith och ArchUnit verifierar beroendegränserna.
-
-Paketkatalogen styr sektionens val, och alla lag ärver disciplinen.
-Fältåtkomst filtreras på servern. Matchens initialvärden kopieras i aktivitetens
-skapandetransaktion. Deltagargränsen är en separat aktivitetsägd regel som
-kontrolleras under samma lås som kallelsesvaret.
-[Implementation, paketinstallation och verifiering](migration/disciplines.md).
-
-### Beslutad utökning: serverbeskrivna capabilityvyer
-
-För framtida capabilityägda läsvyer är målbilden ett versionerat, typat
-vykontrakt från backend: lista, grupperad lista, tabell och informationsmeddelande,
-med typade filter där det behövs. `extensions` samlar bidrag genom kontrakt i
-`extensionapi` och filtrerar efter aktivering, tillämplighet och behörighet.
-Frontendens gemensamma värd väljer produktionskomponent efter vytyp, inte
-capabilitynyckel. Domänberäkningar och kandidatmarkeringar ägs av serverns
-capability; backend skickar data och metadata, inte körbar UI-kod.
-
-Implementerat i React/Kotlin 2026-11-03 genom `ReadViewContributor` och
-`ReadContribution` i `extensionapi`, `ReadViewController` i `extensions` och
-den delade `ExtensionReadViews`-värden. Spring registrerar bidragen, och
-kompositionslagret monterar värden i aktivitetsvyn respektive lagvyn.
-Spelarutvärderingens gruppförslag och lagrapport är första användningen.
-`capabilities.playerevaluation` äger aktuell konfiguration, spelarvärden och
-rena indelningsberäkningar. `EvaluationAccess` lämnar behörighetskontrollerade
-aktivitets-/truppfakta; capabilityn läser inga interna verksamhetsrepositories.
-Capabilityns `CapabilityDefinition` är av från början och justerbar per lag,
-oberoende av disciplin. Dess inställningar och betyg finns på lagets
-Spelarutvärdering-sida. Det separata inställningsflödet krävs för bekräftad
-destruktiv avstängning och ska inte ersättas av en vanlig aktiveringskryssruta.
-Skrivningar serialiseras under laglåset och använder en ogenomskinlig
-revisionsreferens som byts vid varje ändring. Referensen återanvänds aldrig
-efter avstängning/återaktivering. Inga tidigare betyg eller förslag lagras.
-En generell formulärmotor ingår inte genom detta beslut. Se
-[featurespecens kontraktsprinciper](specs/spelarutvardering-och-lagindelning.md#beslutad-målbild-för-serverbeskrivna-läsvyer).
-
-## AI-assistent och Telegram i React/Kotlin
-
-Den nya appen delar kontobundna samtal, behörighetskontrollerade läsningar och
-separat bekräftade förslag mellan webb och Telegram. Klubbprofiler och
-sektionsinstruktioner hålls åtskilda från personliga minnen och andra klubbars
-kontext. Kanaladaptrarna återanvänder aktiviteter/närvaro/kallelsesvar; modellen
-har inga skriv- eller webbverktyg. Webbens skapandefrågor kan lämna ett typat,
-behörighetskontrollerat redigeringsutkast som öppnar den gemensamma aktivitetsredigeraren;
-redigerarens ordinarie granskning och sparkommando gäller. Telegram använder verifierad kontokoppling
-utan Supabase-signering eller browser-sessioner. Se
-[implementation, konfiguration och aktiveringsprov](migration/assistant-telegram.md).
-
-Gemensamma systempromptar ligger i `backend/src/main/resources/prompts/` som
-versionshanterade Markdown-resurser. `AssistantPrompts` läser dem en gång via
-Springs klassvägsresurser med UTF-8. Resurserna ingår i både JAR och native image.
-Rollunderlag hämtas genom en typad Spring Data JDBC-projektion: namngivna CTE:er
-beskriver de olika tilldelningarna och en gemensam fråga avgränsar resultatet.
-Det är ett databasanrop; ingen SQL eller rollauktorisering flyttas till tjänsterna.
-
-Kotlin-assistentens läsverktyg definieras med Spring AI `@Tool`.
-`SharedActivityTools` och `AssistantReadTools` återanvänds av assistentens lokala
-callbacks och MCP-servern genom en gemensam katalog med 14 läsverktyg.
-`AssistantToolCatalog` väljer dessa läsbönor uttryckligen. Verifierad `Actor`
-och aktuell klubb-/lagavgränsning förs i serverägd `ToolContext`, aldrig i
-modellens argument. Tunga dokument-, medlems-, närvaro-, historik-, uppgifts-
-och signalunderlag hämtas när modellen behöver dem. Båda ingångarna använder
-samma domäntjänster och aktuella behörigheter för dokument, medlemsuppdrag,
-kallelsesvar med kommentarer, närvaro och historik. Klubbassistentens servervalda
-klubb-/lagavgränsning gäller utöver kontots vanliga åtkomst. Profil, verifierade
-roller, minnen och avgränsad dialog ligger kvar i assistentens grundkontext;
-samtal och minnen exporteras inte via MCP.
-`AssistantToolAccessService` samlar verktygens behöriga resursuppslag och
-kontroller mot `AssistantToolScope`. Samma scope-predikat används vid
-filtrering i orkestreringen och vid granskning av förslag. Domäntjänsterna
-äger fortfarande verksamhetsbehörigheten för varje operation.
-Spring AI driver verktygsanropen mot befintlig Vercel AI Gateway; MCP-servern
-behöver fortfarande ingen modellleverantör. Förslag granskas och bekräftas
-genom befintliga applikationskommandon, utanför verktygskatalogen.
-
-
-## Kotlin: schemalagda kallelser och e-post
-
-M06/M10 använder Spring Data JDBC, Spring-transaktioner och Moduliths JDBC
-Event Publication Registry. `activities` äger schema, mottagarbeslut och
-oföränderliga meddelandesnapshots; `notifications` äger idempotent överlämning,
-transportförsök, providerkvitton och driftstatus. `identity` lämnar verifierade
-mottagare med aktuell explicit personåtkomst. Resend är ett Spring HTTP Service
-Client-interface registrerat via `@ImportHttpServices` i den befintliga
-`email`-modulen, som också används av auth.
-
-En separat autentiserad HTTP-arbetare driver scheman, återtag och e-post under
-själva begäran. Ingen nödvändig kallelseleverans kräver en in-memory-lyssnare
-efter HTTP-svaret. Kedjan är avstängd som standard och begränsad till
-testmottagare; molnväckning och pilotgrindar återstår i M22G.
-Se [transaktioner, återtag och driftgränser](migration/invitation-delivery.md).
-
-Den nya React/Kotlin-appen använder [Spring-autentisering](migration/authentication.md)
-som enda ordinarie auth-lösning. Backend äger konton, passkeys, mejllänkar,
-OAuth och Spring Session JDBC. Supabase som PostgreSQL-leverantör är separat.
-Den äldre Next-appen behåller sin befintliga Supabase Auth; beskrivningarna
-av den äldre lösningen nedan innebär ingen omkoppling.
-
-
-Den stegvisa målarkitekturen för Kotlin/Spring Boot på Vercel och Supabase finns i
-[migreringsplanen](migration/README.md) och dess [beslut](migration/decisions.md).
-Beskrivningen nedan avser nuvarande lösning och befintliga principer; målteknik
-är inte införd bara för att den dokumenterats.
-
-Spring-komponenter och standardflöden är förstahandsvalet i Kotlin (ADR-025).
-Anpassningar görs via ramverkets gränssnitt; controllers återskapar inte
-Spring Securitys autentiseringsflöden. Appen använder färdiga filter
-för lösenord, passkeys, magic link och logout. Se [genomgången](migration/spring-security.md)
-för kvarvarande kontoregler och sessions-/transportadaptrar.
-
-Repots enda Kotlin/Spring Boot-kodbas finns direkt i `backend` (ADR-019).
-M21/M22-teknikprovet är borttaget. Verksamhets-API:t hanterar
-kallelseläsning och svar genom egen och delegerad personåtkomst med Spring Data JDBC-repositories, Liquibase och åtkomstkontroller i Kotlin (ADR-012). Det använder
-ett nytt tomt `forena`-schema enligt ADR-010, utan gamla projektets testdata.
-Enligt ADR-013 äger en Spring `@Service` med `@Transactional` hela svarslogiken,
-inklusive historik och signalversion; inga verksamhetstriggers eller egna
-procedurer används i det nya API-schemat. Nuvarande Next.js-app är ännu inte omkopplad. Se [API-underlaget](../backend/README.md)
-för säkerhetsgränser, verifiering och återstående aktivering. REST-controllers
-använder typade Kotlin data classes för svar. OpenAPI genereras med springdoc från controller-signaturer, DTO-annoteringar
-och filter-endpointernas gemensamma typade metadata; TypeScript-typer härleds från
-exporten i CI; kontraktsspecen underhålls inte separat för hand.
-Swagger UI ligger på `/api/swagger-ui.html` och specen på `/api/v3/api-docs`.
-UI, resurser och konfiguration ligger under `/api/` och är publika;
-se [körguiden](../backend/README.md#openapi-och-swagger-ui).
-Kotlin-tjänster namnges med suffixet `Service`, exempelvis `InvitationService`.
-Varje moduls interna databasmodeller samlas i `Entities.kt` och repository-
-interface i `Repositories.kt`. DTO:er ligger i separata filer från tjänstelogiken;
-modulen `activities` äger aktiviteter/kallelser och `identity` konto/session och
-personåtkomst. Modulith verifierar beroendet `activities` → `identity` (ADR-015).
-
-Assistentens och Telegrams SQL ligger i modulernas interna repositories. Statiska
-frågor använder Spring Data JDBC med `@Query` och skrivningar med `@Modifying`.
-Samtalsrepositoryt använder `JdbcClient` för sammanhållna persistensoperationer.
-Tjänsterna äger verksamhetsregler och transaktionsgränser.
-Profilens Telegram-status återläses från konto-API:t när användaren återvänder
-från Telegram. Next och Vite delar statusvyn och dess interaktiva exempel på
-`/components`; en lokal utgångstid får inte dölja en redan sparad koppling.
-
-`TeamAccessService` är den gemensamma behörighetskomponenten för lag. Den använder
-`TeamPermission` och aktuell kontokoppling, tilldelning och giltighetsdatum i
-lagets tidszon. Spring Securitys metodskydd anropar komponenten genom
-`@PreAuthorize`. Samma regler används vid filtrering och när ett nytt
-verksamhetskommando godkänns före låsväntan (ADR-026). Se [mönstret och dess säkerhetsgränser](migration/assistant-telegram.md#metodskydd-och-lagbehörigheter).
-
-`TeamPermission` är den gemensamma källan för permissionnycklar, även i
-repositoryts kandidatfråga. Skalär kontroll och samlad rättighetsläsning delar
-samma SQL-predikat. Assistentens lagunderlag återanvänder en färsk uppsättning
-rättigheter inom samma domänanrop, utan cache mellan verktygsanrop eller kommandon.
-`AdministrationAccessService` samlar klubb-, sektions- och lagadministratörsfakta
-och namngivna regler för struktur respektive verksamhet. Administration,
-assistentprofiler och medlemsläsning använder denna komponent. Översikten
-filtrerar med inlästa rollfakta och en gemensam referenstid för att undvika
-behörighetsfrågor per rad. En plattformsroll ger fortsatt ingen automatisk
-verksamhetsåtkomst.
-
-Kotlin-modulen `email` har ett leverantörsoberoende `EmailSender`-gränssnitt.
-Resends REST-adapter och hemlighetskonfiguration är samlade i `email.internal`.
-`identity` äger auth-mallar och krypterad mejlkö och beror bara på mejlmodulens
-publika typer; mejlmodulen har inga beroenden till identitet eller verksamhet.
-Den äldre Next-appens mejlintegration är separat och ändras inte av detta.
-
-Spring-profilen `local` startar PostgreSQL via Spring Boots Docker Compose-stöd,
-med samma schema-bootstrap, separata owner-/runtime-roller och Liquibase som
-övrig Kotlin-runtime. Spring-autentisering och en loggande `EmailSender` gör det möjligt
-att utveckla utan Supabase Auth eller Resend. Data ligger kvar i en lokal volym.
-Gemensamma förval ligger i `application-local.yaml`. Profilen importerar valfritt
-en Git-ignorerad `.env.local` i arbetskatalogen (`backend/`) som Spring properties;
-privata värden hålls utanför classpath och applikationens jar. Miljövariabler och
-kommandoradsargument har fortsatt högre prioritet.
-Se [körinstruktioner](../backend/README.md#lokal-utveckling).
-
-Ett avskilt [browserflöde](migration/browser-participation.md) återanvänder
-inloggning, sidskal och kallelsesvar genom de befintliga Next-rutterna till
-Kotlin. Backend väljs endast i servermiljön och är `legacy` som standard.
-Testläget använder nya seedens ID:n och gör ingen fallback efter ett misslyckat
-Kotlin-anrop. Ordinarie översikt är fortsatt inte omkopplad.
-
-Den separata [browser-frontendens pilot](../frontend/README.md) i `frontend/`
-återanvänder gemensamt sidskal, header, meny, sidfot och kallelsesvar men kör
-React/Vite utan Next-server. Spring hanterar kontoregistrering, e-postverifiering,
-lösenord, passkeys, magic links, återställning och logout. Spring Session JDBC
-äger lagring, cookie och inaktivitet; sessionsinnehållet är strängar med identitet
-och generation. Browsern skickar endast en ogenomskinlig HttpOnly-cookie via
-API-proxyn. Backend äger behörigheter och sessionskontroll. Publik config
-innehåller version och valfri provaktivitet. Se [webbsessioner](migration/web-sessions.md)
-och ADR-026. Spring Authorization Server äger OAuth med separat
-token-/resourcekontroll; Spring AI äger MCP-protokollet och HTTP-transporten.
-
-
-[Actions-deployen för Kotlin-sajten](migration/actions-deployment.md) bygger
-statisk frontend och Java 25-API i en gemensam Vercel Services-deployment.
-Intern navigering i Vite-appen använder React Router och en routeradapter i
-de gemensamma länkkomponenterna. Dokumentet och sidskalet behålls mellan
-aktivitetsvyer; sessionen startas inte om vid varje intern länk.
-Ingen privat frontend → backend-binding behövs i browserpiloten. Bara de nya
-rutterna ändras i detta projekt; gamla sajtens projekt och Next-deploy är
-separata. Den äldre Next → Kotlin-adaptern ligger kvar som historiskt prov.
-
 Förena byggs som en multi-tenant-applikation där varje skrivning går genom ett
 validerat applikationskommando. Gränssnitt och AI-assistent använder samma
 kommandon; AI:n får aldrig direkt databasåtkomst.
 
-Den nya webbens startsida visar **Min översikt** via `GET /api/me/overview`.
-`PersonalHome`, `PersonalOverview` och `TeamCalendar` delas med Next-appen.
-Sidan har Agenda/Kalender, kombinerbara filterchips för Behöver svar, personer och lag,
-en gemensam aktivitetslista och Mina lag och föreningar. Varje berörd person
-har en rad, även utan kallelse. Samma filter används i båda vyerna;
-kalenderns separata månadsurval innehåller även historik och inställda aktiviteter.
-Svarsräknaren räknar aktiviteter inom valt lag, inte personer.
-`needsInvitationResponse` delar urvalsvillkoret med kallelsesidan och
-`invitationResponseOpen` styr svarsknapparna. Sista svarstid stänger vanliga
-svar; verifierad `activity.manage` för just laget ger undantag fram till slutet.
-Snapshotens `can_manage_activities` kommer från samma behörighetskälla som
-redigeraren. `InvitationService` godkänner rättigheterna före radlås;
-personåtkomst krävs separat och inställda/avslutade aktiviteter förblir låsta.
-Lag identifieras
-med ID från aktivitetsunderlaget, även för gästkallelser utan laggenväg.
-Bekräftade svar uppdaterar urval och räknare; ett gemensamt skrivlås hindrar
-samtidiga svar för samma kallelse.
-
-`PersonAccessService` härleder egen och delegerad personåtkomst; familj är inte
-ett backendbegrepp. `team_membership` ger datumgiltig aktivitetsläsning för
-behöriga personer. `team_access_assignment` används bara för kontots egna
-personer, inte som en ärvd fullmakt genom delegation. `organization_member`
-ger föreningsroller i genvägarna. Inget av detta utökar personens svarsrätt.
-Datum jämförs med aktivitetens start i föreningens `time_zone`.
-
-En read-only repeatable-read-transaktion ger aktiviteter, personrader,
-kallelser och genvägar från samma behöriga snapshot. Det finns ingen
-90-dagarsgräns eller 50-postersräknare i den nya översikten. Fler än 20 000
-aktiviteter ger 503 i stället för missvisande deldata. Metadata och relationer
-läses i gemensamma repository-frågor, utan per-aktivitet-anrop. Bara skickade
-personliga kallelser lämnas ut. `GET /api/activities/{id}` separerar rätt att
-läsa detaljer från rätt att svara och fungerar även utan en kallelse.
-
-Förenings-/laglänkar öppnar en avgränsad personlig aktivitetsvy i Kotlin-webben.
-Lagets sida komponerar dessutom `ActivityManagement` med sidans lag-ID;
-serverns hanterbara lag avgör om administrativa aktiviteter och skapande visas.
-Den personliga kalendern behåller sitt personurval. Headerns klocka öppnar aktuella kallelser, inte en ny push-
-leverans. AI/MCP-anslutning, extern notifiering och arbetspass återstår i sina
-migreringsuppgifter. Det gamla `/api/me/activities` finns kvar för kompatibilitet.
-
-Kotlin-reglerna i AGENTS.md och ADR-022 gäller gemensamt: standardundantag för
-vanliga fel, ramverkets undantag för Auth/transport och `*Entity` för alla
-klassmappningar av tabeller. HTTP översätts i advice/filter med fasta, säkra
-feltexter. Läsprojektioner är inte tabellentiteter.
-
-ADR-021 inför en gemensam dataroll för befintliga/framtida datatabeller.
-ADR-023 låter Liquibase köra korta migreringar som owner före HTTP-start, med
-separat anslutning från runtime-kontots pool. Runtime saknar DDL och
-migrationsmetadata. Rättigheter och sessionsschema verifieras en gång efter
-Liquibase; fel stoppar start. Löpande DB-health använder Spring Boots
-anslutningskontroll. Tunga dataflyttar körs separat i återupptagbara batcher.
-
-## Truppen i React/Kotlin
-
-`/teams/{id}/members` använder samma `TeamRosterWorkspace`, `TeamRoster` och
-`GroupEditor` som Next-appens medlemsadministration. Listan, profilerna och
-undergrupperna delar markup och CSS. Profilens fotbollsfält är anslutna till
-Kotlin genom `ExtensionFields` och det behörighetskontrollerade fält-API:t.
-Direktregistrering och personliga inloggningsinbjudningar finns också i Kotlin.
-`RosterRegistration`, `RosterLogin` och `RosterInvitationAcceptance` är gemensamma
-produktionskomponenter med interaktiva exempel på båda apparnas `/components`.
-Next behåller sina tidigare kontoflöden; den nya serverintegrationen är i React/Kotlin.
-
-`POST /api/teams/{id}/roster/members` återanvänder en person från samma förening
-eller skapar en ny person och ett datumgiltigt spelar-/ledarmedlemskap. Möjliga
-dubbletter söks på namn eller exakt e-post och kräver uttryckligt val av befintlig
-person eller bekräftelse före nyregistrering. Ett klientgenererat request-ID gör
-omförsök efter osäkert nätverksresultat idempotenta inom samma lag och konto.
-Startdatum är idag i `Europe/Stockholm` som förval; framtida datum stöds.
-
-Medlemskap, konto och inbjudan är separata. Inbjudan sparas atomärt med medlemskapet
-och den befintliga krypterade auth-mejlkön. Leveransfel ändrar inte medlemskapet.
-Profilen visar köad, accepterat utskick, leveransfel, utgången eller accepterad
-inbjudan. Ett accepterat utskick betyder leverantörens acceptans, inte bevisad
-inkorgsleverans. För redan kopplade konton är inloggningsadressen låst.
-
-Inbjudningslänken gäller i sju dagar och ersätts vid nytt utskick, tidigast efter
-en minut och inom den gemensamma klient-/adress-/globalbudgeten. Endast en HMAC av
-länkhemligheten lagras på inbjudan. Den råa länken finns krypterad i mejlkön tills
-leverantören accepterar den. Skickade roster-körader behålls till inbjudans utgång
-för beständig leveransstatus. `/join-team` tar bort koden ur adressfältet och låter
-mottagaren uttryckligen förbereda inbjudan. Serverns session sparar inbjudans ID
-som en sträng genom registrering, browserbunden e-postverifiering och login.
-
-`POST /api/me/roster-invitation` kräver uttrycklig acceptans från ett aktivt konto
-med exakt den verifierade mottagaradressen. Aktuell inbjudan, utskick, medlemskap
-och inbjudarens aktiva konto och `roster.manage` kontrolleras igen under lag- och
-personlås. Först därefter skapas egen personåtkomst. Namn- eller e-postlikhet
-kopplar aldrig konton automatiskt och ledarmedlemskap ger inga adminrättigheter.
-Migration 026 använder samma privata schema och owner-/runtime-grants.
-
-`TeamRosterService` äger läsning och transaktionella kommandon under
-`/api/teams/{id}/roster`. `roster.manage` kontrolleras separat från medlemsroller,
-`activity.manage` och delegerad personåtkomst. Klubb-, sektions- och lagadmin
-följer samma befintliga verksamhetsgränser som aktivitetsadministrationen;
-systemadmin ger ingen automatisk åtkomst. Lagets datum beräknas i föreningens
-tidszon. Skrivningar godkänner session och behörighet före laglåset och
-återläser därefter aktuell verksamhetsdata.
-
-Undergrupper återanvänder `team_audience_group` med `kind=group` och
-`team_audience_member`, så schemalagda kallelser använder samma sparade urval.
-Ansvarsgrupper är separata och får inte ändras genom grupp-API:t. Gruppnamn är
-unika per lag utan hänsyn till versaler. Versionskontroll avvisar gamla utkast;
-namn, medlemsval och revisionslogg sparas i samma transaktion. Gruppborttagning
-raderar bara gruppen och dess personval, aldrig medlemskap eller personer.
-
-`RosterDirectory` lämnar identitetsfakta till den behörighetskontrollerade
-tjänsten. Registrerade målsmän är aktiva explicita `person_access`-kopplingar
-med `kind=guardian`; kontaktfält finns på kopplingen. Barn i profilen begränsas
-till aktiva medlemmar i det aktuella laget. Namnredigering ändrar bara personens
-namn och ger aldrig nya roller, ansvar eller personåtkomst.
+Webbappen och API:erna körs i Next.js. Supabase hanterar inloggning och
+PostgreSQL. Kallelsesvar och närvaro använder samma sessions- och
+behörighetskontroller som övriga anrop från webbappen.
 
 ## Lager
 
@@ -376,13 +61,10 @@ skrivning och fel är avgränsade till personens rad.
 (Min översikt, Mina lag, Meny). Samma menyinnehåll öppnas som en nedre panel,
 och Mina lag öppnar `MyTeamsPanel` ovanför bottenmenyn. Panelen hämtar
 lag och föreningar vid öppning, avbryter vid stängning och visar laddning,
-tomt läge eller hämtfel. Nexts `/api/me/teams` återanvänder
-`getPersonalDashboard` med anroparens session/RLS och lämnar endast
-navigationsdata utan cache. React/Kotlin mappar motsvarande listor från
-befintliga `/api/me/overview` genom den kontobundna transporten. Ingen separat
-lagkatalog eller behörighetsregel införs.
-Router-/authadaptrarna aktiverar varianten i både Next och React/Kotlin.
-
+tomt läge eller hämtfel. `/api/me/teams` använder `getPersonalTeams` och
+delar översiktens sessions-, medlemskaps- och rollkontroller med RLS.
+Anropet hämtar bara navigationsdata, utan att läsa kallelser, aktiviteter
+eller bemanningsuppdrag. Svaret cachas inte.
 
 Menyer, header och footer ska implementeras som centrala, återanvändbara
 komponenter under `src/components`. Ett gemensamt sidskal komponerar dem i
@@ -563,24 +245,14 @@ dubblerade verktygsspecifika behörighetsregler. Discipliner och capabilities
 ska kunna bidra med verktyg till registret; ägande paket härleds från
 registreringen och kontrolleras tillsammans med aktuell lagaktivering och
 resursbehörighet. Delning med webbassistenten innebär inte automatisk
-MCP-exponering. Följande stycken beskriver befintlig implementation.
+MCP-exponering.
 
-Kotlin-backenden använder Spring AI:s stateless WebMVC-server på `/api/mcp`.
-Spring AI hanterar MCP-protokollet; Spring Authorization Server och Resource
-Server hanterar OAuth och tokenkontroll. Samma katalog med 14 `@Tool`-annoterade
-läsverktyg används av MCP och assistentens lokala callbacks, med aktuella
-domänbehörigheter för varje läsning. Samtal, minnen och skrivkommandon ingår
-inte i MCP-katalogen. Ingen AI-modell eller modellleverantör behövs i MCP-servern.
-
-Den äldre Next-serverns `src/app/api/mcp/route.ts` är HTTP-adapter till en
-stateless MCP-server.
-`src/lib/mcp/auth.ts` verifierar explicit användar-token och skapar en
-request-lokal Supabase-klient utan service role eller browser-cookies.
-`src/lib/mcp/server.ts` registrerar typade verktyg som återanvänder
-lagassistentens kontext och aktivitetsutkastens validering. Läsningar kräver
-applikationsbehörighet och omfattas dessutom av RLS. MCP-svar är dataminimerade;
-privata kommentarer och assistentminnen exporteras inte. Verktygsanrop loggas
-på metadata-nivå. Första versionen läser och förbereder utkast utan skrivningar.
+`src/app/api/mcp/route.ts` tar emot MCP-anrop i Next. `src/lib/chatgpt/entry.mjs`
+kontrollerar värd och origin. `src/lib/chatgpt/resource.mjs` verifierar
+OAuth-token och samtycke, skapar en Supabase-klient för användaren och
+registrerar verktygen. Varje operation kräver aktuell verksamhetsbehörighet.
+Aktivitetsändringar granskas i Förena. Intern närvaro kan sparas direkt
+på uttrycklig begäran med separat samtycke. MCP-klienten står för AI:n.
 Se [MCP-server och anslutning](mcp.md) för verktyg, autentisering och nästa steg.
 
 Lagdashboarden och truppen använder `AppShell`. Den komponerar `AppHeader`
@@ -784,7 +456,8 @@ befintliga verksamhetsmoduler. Aktivitetskärnan äger maxantal deltagare och
 transaktionen för ja-svar/kapacitetskontroll. En orkestrerande tjänst i
 utökningslagret äger atomär närvaro-/utfallsrättning genom publika kommandon.
 Synkrona kontroller skiljs från beständiga händelser och informationsförfrågningar.
-Denna målbild är implementerad i Kotlin enligt dokumentets inledning.
+Målbilden för serverbeskrivna läsvyer finns i
+[specen för spelarutvärdering och lagindelning](specs/spelarutvardering-och-lagindelning.md#beslutad-målbild-för-serverbeskrivna-läsvyer).
 Befintliga regler mot cykler och korsvis intern repositoryåtkomst gäller fortsatt.
 
 Fotboll har ett versionshanterat paket med separata schemastrukturer för sektion,
@@ -1016,10 +689,9 @@ krävs, första lag är valfritt och hela strukturen granskas och sparas atomär
 Första klubbadmin tillsätts separat; initial avsaknad av klubbadmin tillåts och
 ska framgå tydligt i systemvyn. Skyddet mot återkallning av sista klubbadmin kvarstår.
 
-Målbeslut 2026-10-28 för React/Kotlin: endast systemadministratörer får skapa
-klubbar; klubbadministratör tilldelas eller bjuds in separat. Självregistreringen
-i Next-beskrivningen nedan ska inte migreras till första versionen. Detta är
-ett specbeslut, inte en genomförd kodändring. Se
+Enligt målbeslutet 2026-10-28 ska endast systemadministratörer få skapa
+klubbar. Klubbadministratörer tilldelas eller bjuds in separat. I dag finns
+även självregistrering enligt beskrivningen nedan. Se
 [administrationsspecen, K-007](specs/administration.md#krav).
 
 Målbeslut i samma intervju, K-008: systemadmin får hantera klubbuppgifter,
@@ -1030,15 +702,14 @@ klubbroll. Enligt K-019 får systemadmin tilldela sig själv klubbadminrollen i
 en vald klubb via **Bli klubbadministratör**, med uttrycklig bekräftelse och
 loggning. Ingen inbjudan från befintlig klubbadmin krävs.
 
-Målbeslut K-020: React/Kotlin ska ha en gemensam klubbadminroll utan separat
-klubbägare. Alla klubbadministratörer har samma mandat; skaparen eller den
-först utsedda får inga särskilda rättigheter. Nexts ägarroll i beskrivningen
-nedan är nuläge i den äldre appen och ska inte införas i målappen.
+K-020 anger en gemensam klubbadminroll utan separat klubbägare.
+Alla klubbadministratörer ska ha samma mandat. Skaparen eller den först
+utsedda får inga särskilda rättigheter. Dagens ägarroll beskrivs nedan.
 
 Målbeslut K-009: klubbadministratörer får inom sin klubb bjuda in och återkalla
 andra klubbadministratörer samt utse sektions- och lagadministratörer. Sista
-klubbadministratören får inte återkallas. Detta mål ersätter vid migreringen
-Next-regeln nedan som tillåter systemadmin att ta bort sista klubbadministratören.
+klubbadministratören får inte återkallas. I dag tillåts systemadmin att
+ta bort sista klubbadministratören.
 
 Målbeslut K-010–K-011: sektionsadmin får utse och återkalla lagadmin inom sin
 sektion; klubbadmin hanterar sektionsadmin. Lagadmin får tilldela avgränsade
@@ -1127,11 +798,6 @@ sker automatiskt. Kontrollen stannar när notifieringen visas och städar timers
 lyssnare och pågående anrop vid avmontering. Utvecklingsservern kontrollerar inte
 versioner. Bygg alltid via `npm run build`, även vid egen drift.
 
-React/Vite-appen använder samma `AppUpdateNotice` och monitor. Den får sitt
-ursprungliga frontend-ID från den publika konfigurationen vid uppstart och
-monteras utanför appens routade innehåll, så att navigation inte startar om
-kontrollen. Vite-utvecklingsservern aktiverar inte versionskontrollen.
-
 Stängning av notisen startar en separat entimmestimer med en absolut
 tidsgräns i komponentens lokala tillstånd. Vid återgång till fliken kontrolleras
 tidsgränsen också genom `visibilitychange`; en pausad bakgrundstimer förlänger
@@ -1197,22 +863,6 @@ Borttagningskontrollen hämtar alltid aktuella referenser på nytt; ingen
 beständig cache kan missa kopplingar från senare migrationer eller tillägg.
 Hjälpfunktionerna är privata och tar inte emot referenslistor från klienter.
 
-## Spelaruppgifter och prioriterade lagärenden
-
-React/Kotlin visar `TeamAttention` i `PersonalHome` före kalender/agendalistan.
-Den personliga sidan hämtar signaler och uppföljning för samtliga relevanta
-lag; arbetsytor begränsar urvalet. Respektive API kontrollerar aktuell
-kallelse-/ledarbehörighet. Spelaruppgifter kompletterar medlemsprofilen i
-Truppen via `memberExtraDetails`, utan att ersätta dess grunduppgifter.
-
-Disciplinpaketets `initialParticipationValues` äger förval till matchdeltagande.
-Fotboll kopierar `shirtNumber` från samma lags medlemsvärden. Runtime laddar
-befintliga deltagarvärden och medlemsvärden samlat och skapar bara saknade
-ögonblicksbilder, även tomma sådana. Direkta och schemalagda kallelser använder
-samma initialisering i kallelsens transaktion under aktivitetslås. Befintliga
-matchvärden och manuella ändringar skrivs inte över. Ingen retroaktiv
-massuppdatering av äldre matcher görs.
-
 ## Telegram-prototyp
 
 Telegram skapar frysta meddelanden per mottagare och kallad person i samma
@@ -1256,69 +906,11 @@ internt kortlivat användar-JWT och en klient med vanlig RLS. Service-klienten
 ingen verifierad komplett publik; därför körs inte assistenten i grupper.
 Konfiguration, begränsningar och granskningsflöde finns i [Telegram](telegram.md).
 
-## M09: struktur, roller och enstaka aktiviteter i React/Kotlin
-
-Den nya appen har nu modulen `administration` för bootstrap, klubb-/sektions-/lagstruktur och administrativa roller. Den använder identitetsmodulens publika katalog för verifierade konton och uttryckliga egna personkopplingar. `activities` äger aktivitetens kommandon, typer, förval, schemaposter, audit och signalversion. Inga interna repositories anropas över modulgränser och inga modulcykler införs.
-
-Alla administrativa skrivningar godkänner session och rättigheter före låsväntan och serialiseras sedan mot en gemensam låsrad. Strukturens invariantskontroller görs efter låset. Aktivitetsskrivningar använder samma livscykellås som kallelsesvar. Struktur och rollfakta lagras i det privata Liquibase-schemat; äldre Next-appens databas och auth är separata. [Flöden och gränser](migration/activity-management.md).
-
-### Aktivitetsserier och ledarens översikt i React/Kotlin
-
-Den samlade kravbilden för vidareutvecklingen finns i
-[Skapa och redigera aktiviteter](specs/hantera-aktiviteter.md). Specens status
-anger om kraven är godkända, inte att funktionerna nedan har utökats eller
-verifierats. Den omfattar bland annat framtida serieändringar, nya svarskrav,
-bemanningsval och samlade ändringsmeddelanden. Befintlig implementation
-beskrivs fortsatt här och i migreringsunderlaget.
-
-Aktivitetshanteringen skapar veckoserier i en transaktion via
-`POST /api/activity-series`. Kotlin beräknar lokala datum och tider, validerar
-hela urvalet och sparar tillfällen med gemensamt `series_id`. Individuell
-redigering kan uttryckligen lägga till kallelser eller ersätta väntande schema
-i samma transaktion. Befintliga svar och kommentarer bevaras.
-
-Översiktens läsurval omfattar även lag där kontot har `activity.manage`,
-kontrollerat genom samma aktuella rättighetskälla som aktivitetskommandona.
-Personrader och svarsrätt behåller sitt separata urval. Kort utan personlig
-deltagare visar enbart aktivitetsuppgifter; ingen låtsasdeltagare visas.
-Redigeraren öppnas från aktivitetsdetaljer och Ny aktivitet ligger i lagrubriken.
-
-### Gemensam Next/React-Kotlin-design
-
-Next-appen är den kanoniska förlagan även när en funktion flyttas till Kotlin.
-Båda browseringångarna importerar `src/app/ui-styles.css`, med samma stilmallar
-i samma ordning. `ApplicationMenu`, `NavigationLinksView`,
-`SystemAdministrationHome` och `ClubStructureAdministration` delar menyer,
-översikt och klubb-/sektionsformulär. Routrarnas egna länkadaptrar och
-server-/API-kommandon tillför transport utan att återskapa markup eller CSS.
-
-React/Kotlin samlar administrationsåtkomst i en kontobunden
-`AdministrationProvider`. Meny och sidor använder samma verifierade snapshot,
-som laddas om vid administrativ navigation, fokus och synlighetsbyte. Kontobyte
-avmonterar cachen. Läsfel döljer tidigare administrativt underlag. Backend
-kontrollerar fortfarande varje skrivning och inga rättigheter härleds från menyn.
-
-`/system` visar samma översikt som Next. Klubblista, klubbdetaljer och
-systemadministratörer har separata sidor. Föreningsadministratörer går genom
-`/administration` och sina förenings-/sektionsrutter, utan systemroll. Lag öppnas
-via **Hantera lag**. `/administration` är fortsatt kompatibel ingång.
-Katalogadministration, assistentminnen, full profil, assistentens klubbnamn och
-mejlbaserade administratörsinbjudningar är ännu inte flyttade; sådant ska inte
-presenteras som fungerande Kotlin-funktioner.
-
-Den gemensamma aktivitetsdialogen jämförs visuellt mellan Next och Vite vid
-320, 390, 768 och 1280 px. CI sparar skärmbilder. Klockslag får inte radbrytas;
-de smalaste skärmarna staplar tidsmodulerna i båda apparna.
-Layoutkontrollen skiljer stängda panelers innehåll från synliga boxar, så
-webbläsarens layoutcache inte ger falska skillnader. Datumfältet jämförs
-även med panelen öppen; pixelgränserna är oförändrade.
-
 ## Kalenderns månadsurval
 
 Familjekalendern har ett separat autentiserat `GET /api/me/calendar?month=YYYY-MM`.
-Next använder användarens Supabase-session; Vite använder sin kontobundna
-Spring-transport. Båda återanvänder `PersonalHome`, `TeamCalendar` och samma
-filterkomponent. Agendans befintliga kommande urval ändras inte.
+Next använder användarens Supabase-session. `PersonalHome` och `TeamCalendar`
+delar filter med agendan, som behåller sitt kommande urval.
 
 Månadsgränserna är halvöppna i `Europe/Stockholm`; överlappande flerdagarsaktiviteter
 inkluderas. Medlemskap prövas mot aktivitetens startdatum i föreningens tidszon,
@@ -1332,10 +924,12 @@ används i båda vyerna. Ingen synkronisering mellan enheter införs. Månadsanr
 avbryts vid byte; en äldre månad får inte ersätta den valda månadens resultat.
 Ett misslyckat anrop ger fel och återförsök, inte en tom kalender.
 
-Faktisk närvaro kommer från närvarorapporten och personposterna. I Kotlin finns
-motsvarande beständiga `attendance_report`/`attendance_record` samt en adapter
-till samma befintliga `AttendanceModal` som Next använder. Rapportering kräver
-`attendance.manage` före aktivitetslåset och sparas atomärt efter kontroll av aktuell data.
+Faktisk närvaro kommer från närvarorapporten och personposterna.
+API-rutten och `AttendanceModal` delar svarsschemat i
+`src/lib/activity-attendance.ts`. Vid en delrapport eller en återöppnad
+rapport visar dialogen vilka personer som har okänd närvaro. Ledaren går
+igenom hela listan före sparande.
+
 En saknad rapport betyder okänt. Kalenderläsningen lämnar endast närvaro för
 kontots aktuellt tillgängliga personer. Supabase-hjälparen för målgrupp lämnar
 endast aktivitets-ID och klassificering inom aktuell föreningsåtkomst, aldrig
@@ -1343,47 +937,5 @@ andra familjers kallelser.
 
 Borttagning och inställning är separata kommandon. Skickade kallelser skyddas
 även utan svar; servern kontrollerar detta under samma aktivitetslås som
-utskick. Kotlin använder en borttagningsmarkering för att behålla auditens
-referenser, men filtrerar bort aktiviteten från listor, kalender och detaljer.
-Nexts befintliga serie-/assistentanrop behåller sitt kontrakt men använder
+utskick. Befintliga serie- och assistentanrop behåller sitt kontrakt men använder
 samma skärpta regel. Se [kalenderspecen](specs/kalender-vy.md).
-
-## Närvaroregistrering i React/Kotlin
-
-`AttendanceService` äger `/api/activities/{id}/attendance`. En repeatable-read-
-snapshot samlar personurval, rapport, kandidater, undergrupper och historik.
-`AttendanceModal` och `PersonSelectionList` är samma produktionskomponenter i
-Next och React. React använder det genererade OpenAPI-kontraktet och den
-kontobundna transporten; Next använder fortsatt sitt äldre API.
-
-Första urvalet bygger på medlemskapets giltighet på aktivitetens lokala datum
-samt alla kallade personer. Senare inaktivering tar inte bort historiska
-medlemskap. Rapporten sparar hela det bedömda urvalet inklusive frånvarande.
-Tillägg kräver befintligt medlemskap i ett lag i samma klubb och sektion.
-Tillägget skapar ingen medlems-/kallelserelation.
-
-Aktivitetslås och rapportrevision 0 före första rapporten serialiserar både
-första registrering, korrigering och inställning. Session och `attendance.manage`
-för det faktiska laget kontrolleras innan kommandot väntar på låset. Aktuell
-revision, livscykel och personurval kontrolleras efter låset. Rapport, personposter och
-historik skrivs i samma Spring-transaktion. Historikens namn är snapshots;
-`identity` lämnar rapportörens visningsnamn genom `RosterDirectory`.
-Saknas en aktiv egen person används ”Användare utan visningsnamn”; kontots
-e-postadress används aldrig som reservnamn. Kontots ID bevaras separat för
-spårbarhet. Importerad historik använder konto-ID när visningsnamn saknas.
-
-Personligt aktivitetsunderlag läser enbart redan behöriga personers sparade
-närvaro i ett batchanrop. `unknown` betyder okänd, `absent` bedömd frånvaro och
-`present` närvaro. Kalenderns befintliga statuskontrakt bevaras. Se [spec och verifiering](specs/narvaroregistrering.md).
-
-## Mitt konto i React/Kotlin
-
-Den gemensamma kontoplatsen `/account` och säkerhetsplatsen `/account/security`
-återanvänder gemensamma profil-/formulärkomponenter och CSS från Next-förlagan.
-`identity` äger atomära kontoprofilkommandon, personrevisioner, uttryckliga
-barnlänkar, separat följaråtkomst, säkerhetskommandon och kontolivscykel.
-`activities` komponerar klubbens befintliga truppmandat med identity-kommandon
-för vårdnadshavarförslag, födelsedatumsrättelse och profilhistorik. Spring
-Security äger fortsatt autentisering och passkeyfiltren; kontospecifika
-säkerhetsregler ligger i `AccountSecurityService`. Se
-[implementation, datagränser, driftvillkor och återstående resultatkälla](migration/account-profile.md).

@@ -2,8 +2,8 @@
 
 - Status: Redo
 - Senast uppdaterad: 2026-11-03
-- Berörda dokument: [Telegram-boten](telegram-bot.md), [Mitt konto](mitt-konto.md), [Aktiviteter](hantera-aktiviteter.md), [Arkitektur](../architecture.md), [Roadmap](../roadmap.md), [M15A](../migration/tasks/m15a-web-push.md)
-- Implementation och verifiering: Befintligt stöd finns i Next och React/Kotlin. Produktintervjun är slutförd; ingen implementation av kompletteringarna är beställd. Ingen liveleverans eller appkod har verifierats inom denna dokumentationsändring.
+- Berörda dokument: [Telegram-boten](telegram-bot.md), [Mitt konto](mitt-konto.md), [Aktiviteter](hantera-aktiviteter.md), [Arkitektur](../architecture.md), [Roadmap](../roadmap.md)
+- Intervjun är slutförd. Ingen implementation av kompletteringarna är beställd.
 
 ## Problem och mål
 
@@ -46,23 +46,13 @@ mål, efter inloggning vid behov. Samlade ändringar öppnar en sammanställning
   konto och kanal, inklusive både mejl och push när båda är aktiverade.
   Detta har ändrats genom intervjuomgång 2: samma kanalordning gäller nu
   samtliga händelser som omfattas här. Inventeringen beskriver tidigare regel.
-- Next har en notisdialog med status och installationshjälp. Den gemensamma
-  React/Kotlin-inställningskomponenten erbjuder aktivering och avstängning
-  på aktuell enhet, men har enklare statuspresentation.
-- Kotlin-kallelsens push har generell text och länkar till `/notifications`;
-  M15A:s acceptanskriterium anger att rätt aktivitet ska öppnas.
+- Next har en notisdialog med status och installationshjälp.
 - Service workern visar notisen även när en appflik är öppen och öppnar eller
   återanvänder en flik vid klick. Appflikar får också en uppdateringssignal.
-- Kotlin skickar till aktiva prenumerationer och räknar minst ett accepterat
-  anrop som framgång. Det bevisar inte att användaren sett notisen.
-- Kotlin spärrar övertagande av en endpoint som redan tillhör ett annat konto.
-  Önskat beteende preciseras i K-008/K-017; det innebär inte att hela
-  flödet är implementerat eller verifierat.
 
 Källor: `src/components/notification-settings.tsx`,
-`src/components/push-notification-settings.tsx`, `public/sw.js`,
-`backend/src/main/kotlin/se/forena/api/notifications/PushService.kt` samt
-dokumentlänkarna ovan. Ingen liveleverans har verifierats i inventeringen.
+`public/sw.js` samt dokumentlänkarna ovan. Ingen liveleverans har verifierats
+i inventeringen.
 
 ## Krav
 

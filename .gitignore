@@ -3,7 +3,6 @@ node_modules
 out
 coverage
 /work/
-backend/scripts/__pycache__/
 .env
 .env.local
 .env.*.local
@@ -18,19 +17,5 @@ supabase/.temp
 # Generated once per production build
 public/app-version.json
 
-# Staged Kotlin frontend container contents
-/deploy/frontend/app/
-/deploy/frontend/public/
 .vercel/
 scripts/deploy/__pycache__/
-
-# Separate static browser application
-/frontend/dist/
-/frontend/public/config.json
-/frontend/public/app-version.json
-/frontend/.evidence/
-
-# Shared service worker assets copied by the frontend build
-/frontend/public/sw.js
-/frontend/public/offline.html
-/frontend/public/icon.svg

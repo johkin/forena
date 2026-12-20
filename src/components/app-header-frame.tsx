@@ -1,11 +1,11 @@
 "use client";
-import type { NavigationLink } from "./navigation-link";
+import Link from "next/link";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useModalScrollLock } from "../lib/use-modal-scroll-lock";
 
 /** Shared responsive header, drawer and focus behavior, independent of routing/auth. */
-export function AppHeaderFrame({ homeHref = "/", sidebarNavigation = false, mobileNavigation = false, teamsNavigation, actions, children, linkComponent: Link = "a" }: {
-  homeHref?: string; sidebarNavigation?: boolean; mobileNavigation?: boolean; teamsNavigation?: ReactNode; actions?: ReactNode; children: ReactNode; linkComponent?: NavigationLink;
+export function AppHeaderFrame({ homeHref = "/", sidebarNavigation = false, mobileNavigation = false, teamsNavigation, actions, children }: {
+  homeHref?: string; sidebarNavigation?: boolean; mobileNavigation?: boolean; teamsNavigation?: ReactNode; actions?: ReactNode; children: ReactNode;
 }) {
   const [panel, setPanel] = useState<"menu" | "teams" | null>(null);
   const open = panel !== null;
@@ -45,12 +45,12 @@ export function AppHeaderFrame({ homeHref = "/", sidebarNavigation = false, mobi
   }, [open, panel]);
 
   return <header className={`topbar${mobileNavigation ? " has-mobile-navigation" : ""}`}>
-    <Link className="brand" href={homeHref} aria-label="Förena startsida"><span className="brand-mark">F</span><span>Förena</span></Link>
+    <a className="brand" href={homeHref} aria-label="Förena startsida"><span className="brand-mark">F</span><span>Förena</span></a>
     <div className="topbar-actions">
       {actions}
       <nav className={mobileNavigation ? "mobile-bottom-navigation" : undefined} aria-label="Huvudnavigation">
         {mobileNavigation ? <>
-          <Link className="mobile-navigation-link" href="/" onClick={() => setPanel(null)}><NavigationIcon kind="home" /><span>Min översikt</span></Link>
+          <Link className="mobile-navigation-link" href="/" prefetch={false} onClick={() => setPanel(null)}><NavigationIcon kind="home" /><span>Min översikt</span></Link>
           <button ref={teamsTriggerRef} className="mobile-navigation-link" type="button" aria-expanded={panel === "teams"} aria-controls={menuId} onClick={() => setPanel(value => value === "teams" ? null : "teams")}>
             <NavigationIcon kind="teams" /><span>Mina lag</span>
           </button>

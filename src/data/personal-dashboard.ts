@@ -59,8 +59,7 @@ async function readIds<T>(ids: string[], read: (ids: string[]) => Promise<T[]>):
   return rows;
 }
 
-export async function getPersonalDashboard(month?: string): Promise<PersonalDashboardData | null> {
-  const bounds = month ? calendarMonthBounds(month) : undefined;
+async function getPersonalScope() {
   const supabase = await createClient(); // Caller session, never service role.
   const { data: auth, error: authError } = await supabase.auth.getUser();
   if (authError || !auth.user) return null;
@@ -68,24 +67,76 @@ export async function getPersonalDashboard(month?: string): Promise<PersonalDash
   const referenceTime = new Date().toISOString();
   const readPersonalPages = createPersonalPageReader();
   const [ownPeople, guardians, organizationMemberships] = await Promise.all([
-    readPersonalPages((from, to) => supabase.from("people").select("id, organization_id, display_name", { count: "exact" }).eq("user_id", userId).order("id").range(from, to)),
+    readPersonalPages((from, to) => supabase.from("people").select("id, organization_id", { count: "exact" }).eq("user_id", userId).order("id").range(from, to)),
     readPersonalPages((from, to) => supabase.from("person_guardians").select("person_id, organization_id", { count: "exact" }).eq("guardian_user_id", userId).order("person_id").range(from, to)),
     readPersonalPages((from, to) => supabase.from("organization_members").select("organization_id, role", { count: "exact" }).eq("user_id", userId).order("organization_id").range(from, to)),
   ]);
   const ownIds = new Set(ownPeople.map(person => person.id));
   const personIds = [...new Set([...ownIds, ...guardians.map(link => link.person_id)])];
   const organizationIds = [...new Set([...organizationMemberships.map(m => m.organization_id), ...ownPeople.map(p => p.organization_id), ...guardians.map(g => g.organization_id)])];
-  const organizations = await readIds(organizationIds, ids => readPersonalPages((from, to) => supabase.from("organizations").select("id, slug, name, assistant_name, time_zone", { count: "exact" }).in("id", ids).order("id").range(from, to)));
-  const organizationById = new Map<string, Organization>(organizations.map(o => [o.id, { id: o.id, slug: o.slug, name: o.name, assistantName: o.assistant_name, timeZone: o.time_zone }]));
-  const [people, memberships, access, invitations, dutyLinks] = await Promise.all([
-    readIds(personIds, ids => readPersonalPages((from, to) => supabase.from("people").select("id, organization_id, display_name", { count: "exact" }).in("id", ids).order("id").range(from, to))),
+  return { supabase, readPersonalPages, user: auth.user, referenceTime, ownIds, personIds, organizationIds, organizationMemberships };
+}
+
+type PersonalScope = NonNullable<Awaited<ReturnType<typeof getPersonalScope>>>;
+
+async function readMemberships(scope: PersonalScope) {
+  const { supabase, readPersonalPages, ownIds, personIds, organizationIds, organizationMemberships } = scope;
+  const [organizations, memberships, access] = await Promise.all([
+    readIds(organizationIds, ids => readPersonalPages((from, to) => supabase.from("organizations").select("id, slug, name, assistant_name, time_zone", { count: "exact" }).in("id", ids).order("id").range(from, to))),
     readIds(personIds, ids => readPersonalPages((from, to) => supabase.from("memberships").select("id, person_id, team_id, role, starts_on, ends_on", { count: "exact" }).in("person_id", ids).order("id").range(from, to))),
     readIds([...ownIds], ids => readPersonalPages((from, to) => supabase.from("team_access_assignments").select("id, team_id, person_id, starts_on, ends_on", { count: "exact" }).in("person_id", ids).order("id").range(from, to))),
+  ]);
+  const organizationById = new Map<string, Organization>(organizations.map(o => [o.id, { id: o.id, slug: o.slug, name: o.name, assistantName: o.assistant_name, timeZone: o.time_zone }]));
+  const organizationRoleById = new Map(organizationMemberships.map(membership => [membership.organization_id, membership.role]));
+  const personalOrganizations: PersonalOrganization[] = [...organizationById.values()].map(organization => ({ ...organization, role: organizationRoleById.get(organization.id) }));
+  personalOrganizations.sort((a, b) => a.name.localeCompare(b.name, "sv"));
+  const relatedTeamIds = [...memberships.flatMap(m => m.team_id ? [m.team_id] : []), ...access.map(a => a.team_id)];
+  return { organizationById, organizations: personalOrganizations, memberships, access, relatedTeamIds };
+}
+
+async function readTeams(scope: PersonalScope, relations: Awaited<ReturnType<typeof readMemberships>>, activityTeamIds: string[] = []) {
+  const { supabase, readPersonalPages, referenceTime, ownIds } = scope;
+  const { organizationById, memberships, access, relatedTeamIds } = relations;
+  const teamIds = [...relatedTeamIds, ...activityTeamIds];
+  const teamRows = await readIds(teamIds, ids => readPersonalPages((from, to) => supabase.from("teams").select("id, organization_id, section_id, slug, name, season", { count: "exact" }).in("id", ids).order("id").range(from, to)));
+  const teamById = new Map<string, Team>(teamRows.map(t => [t.id, { id: t.id, organizationId: t.organization_id, sectionId: t.section_id, slug: t.slug, name: t.name, season: t.season }]));
+  const teams: PersonalTeam[] = [...teamById.values()].flatMap(team => {
+    const organization = organizationById.get(team.organizationId);
+    if (!organization) return [];
+    const today = activityDateKey(referenceTime, organization.timeZone ?? "Europe/Stockholm");
+    const active = (row: { starts_on: string; ends_on: string | null }) => row.starts_on <= today && (!row.ends_on || row.ends_on >= today);
+    const roles = new Set<string>();
+    for (const membership of memberships.filter(m => m.team_id === team.id && active(m))) {
+      if (!ownIds.has(membership.person_id)) roles.add("Målsman");
+      else roles.add(membership.role === "leader" ? "Ledare" : membership.role === "participant" ? "Spelare" : "Medlem");
+    }
+    if (access.some(a => a.team_id === team.id && active(a))) roles.add("Lagåtkomst");
+    return roles.size ? [{ team, organization, roles: [...roles] }] : [];
+  }).sort((a, b) => a.organization.name.localeCompare(b.organization.name, "sv") || a.team.name.localeCompare(b.team.name, "sv"));
+  return { teamById, teams };
+}
+
+export async function getPersonalTeams() {
+  const scope = await getPersonalScope();
+  if (!scope) return null;
+  const relations = await readMemberships(scope);
+  const { teams } = await readTeams(scope, relations);
+  return { organizations: relations.organizations, teams };
+}
+
+export async function getPersonalDashboard(month?: string): Promise<PersonalDashboardData | null> {
+  const bounds = month ? calendarMonthBounds(month) : undefined;
+  const scope = await getPersonalScope();
+  if (!scope) return null;
+  const { supabase, readPersonalPages, user, referenceTime, ownIds, personIds, organizationIds } = scope;
+  const [relations, people, invitations, dutyLinks] = await Promise.all([
+    readMemberships(scope),
+    readIds(personIds, ids => readPersonalPages((from, to) => supabase.from("people").select("id, organization_id, display_name", { count: "exact" }).in("id", ids).order("id").range(from, to))),
     readIds(personIds, ids => readPersonalPages((from, to) => supabase.from("invitations").select("id, organization_id, activity_id, person_id, response", { count: "exact" }).in("person_id", ids).order("id").range(from, to))),
     Promise.all(organizationIds.map(id => readPersonalPages((from, to) => supabase.rpc("my_activity_duty_links", { target_organization_id: id }, { count: "exact" }).order("activity_id").order("person_id").range(from, to)))).then(groups => groups.flat()),
   ]);
+  const { organizationById, organizations, memberships, access, relatedTeamIds } = relations;
   const activityIds = [...invitations.map(i => i.activity_id), ...dutyLinks.map(d => d.activity_id)];
-  const relatedTeamIds = [...memberships.flatMap(m => m.team_id ? [m.team_id] : []), ...access.map(a => a.team_id)];
   const activityColumns = "id, organization_id, team_id, activity_type_id, title, description_markdown, gathering_at, starts_at, ends_at, location, status, series_id, invitation_send_at, response_due_at, invitation_audience_kind, invitation_audience_roles, invitation_audience_group_ids, invitation_audience_responsibility_type_ids" as const;
   // Caller RLS remains in force. Team membership broadens the calendar, never the reply roster.
   const readActivities = (field: "id" | "team_id", ids: string[]) => readPersonalPages((from, to) => {
@@ -101,9 +152,8 @@ export async function getPersonalDashboard(month?: string): Promise<PersonalDash
   const activityRows = [...new Map([...linkedActivities, ...teamActivities].map(a => [a.id, a])).values()];
   const audiences = month ? await readIds(activityRows.map(a => a.id), ids => readPersonalPages((from, to) => supabase.rpc("calendar_activity_audiences", { target_activity_ids: ids }, { count: "exact" }).order("activity_id").range(from, to))) : [];
   const leaderActivityIds = new Set(audiences.filter(row => row.leaders_only).map(row => row.activity_id));
-  const teamIds = [...memberships.flatMap(m => m.team_id ? [m.team_id] : []), ...access.map(a => a.team_id), ...activityRows.flatMap(a => a.team_id ? [a.team_id] : [])];
-  const teamRows = await readIds(teamIds, ids => readPersonalPages((from, to) => supabase.from("teams").select("id, organization_id, section_id, slug, name, season", { count: "exact" }).in("id", ids).order("id").range(from, to)));
-  const teamById = new Map<string, Team>(teamRows.map(t => [t.id, { id: t.id, organizationId: t.organization_id, sectionId: t.section_id, slug: t.slug, name: t.name, season: t.season }]));
+  const activityTeamIds = activityRows.flatMap(a => a.team_id ? [a.team_id] : []);
+  const { teamById, teams } = await readTeams(scope, relations, activityTeamIds);
   const peopleById = new Map(people.map(p => [p.id, p]));
   const invitationByKey = new Map(invitations.map(i => [`${i.activity_id}:${i.person_id}`, i]));
   const dutyKeys = new Set(dutyLinks.map(d => `${d.activity_id}:${d.person_id}`));
@@ -134,21 +184,6 @@ export async function getPersonalDashboard(month?: string): Promise<PersonalDash
       }];
     });
   }).sort((a, b) => Date.parse(a.activity.startsAt) - Date.parse(b.activity.startsAt) || a.activity.id.localeCompare(b.activity.id));
-  const teams: PersonalTeam[] = [...teamById.values()].flatMap(team => {
-    const organization = organizationById.get(team.organizationId);
-    if (!organization) return [];
-    const today = activityDateKey(referenceTime, organization.timeZone ?? "Europe/Stockholm");
-    const active = (row: { starts_on: string; ends_on: string | null }) => row.starts_on <= today && (!row.ends_on || row.ends_on >= today);
-    const roles = new Set<string>();
-    for (const membership of memberships.filter(m => m.team_id === team.id && active(m))) {
-      if (!ownIds.has(membership.person_id)) roles.add("Målsman");
-      else roles.add(membership.role === "leader" ? "Ledare" : membership.role === "participant" ? "Spelare" : "Medlem");
-    }
-    if (access.some(a => a.team_id === team.id && active(a))) roles.add("Lagåtkomst");
-    return roles.size ? [{ team, organization, roles: [...roles] }] : [];
-  }).sort((a, b) => a.organization.name.localeCompare(b.organization.name, "sv") || a.team.name.localeCompare(b.team.name, "sv"));
-  const organizationRoleById = new Map(organizationMemberships.map(membership => [membership.organization_id, membership.role]));
-  const personalOrganizations: PersonalOrganization[] = [...organizationById.values()].map(organization => ({ ...organization, role: organizationRoleById.get(organization.id) }));
   const calendarScope: CalendarScope = {
     people: people.filter(person => !ownIds.has(person.id) || memberships.some(m => {
       const today = activityDateKey(referenceTime, organizationById.get(person.organization_id)?.timeZone ?? "Europe/Stockholm");
@@ -173,5 +208,5 @@ export async function getPersonalDashboard(month?: string): Promise<PersonalDash
       item.attendance = !report ? "unknown" : present.has(key) ? "present" : marked.get(key) ?? (report.partial ? "unknown" : "absent");
     }
   }
-  return { accountId: userId, calendarScope, accountEmail: auth.user.email, activities, teams, organizations: personalOrganizations.sort((a, b) => a.name.localeCompare(b.name, "sv")), referenceTime };
+  return { accountId: user.id, calendarScope, accountEmail: user.email, activities, teams, organizations, referenceTime };
 }

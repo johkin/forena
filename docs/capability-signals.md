@@ -128,8 +128,8 @@ supabase stop --workdir "$pilot_dir" --no-backup
 
 Sedan #265 publicerar kallelsesvaret en domänhändelse och den beständiga kön
 leder vidare till `scheduled-task-worker`, som använder TypeScript-regeln i
-`_shared/target-team-size.ts`. Precis som i Kotlins `TargetTeamSizeCapability`
-avgör målantal, antal ja och passerad kontrolltid om spelarbrist föreligger.
+`_shared/target-team-size.ts`. Målantal, antal ja och passerad kontrolltid
+avgör om det saknas spelare.
 Webbens **För laget** läser det sparade resultatet via `read_team_signals`.
 
 Det nya läsverktyget `get_capability_signals` på `/api/mcp` läser samma

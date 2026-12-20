@@ -7,26 +7,16 @@ För lokala protokollprov av **DCR med Supabase-webbinloggning** finns en separa
 avstängd testvärd för ett syntetiskt lag. Där kan ChatGPT efter samtycke läsa
 de syntetiska lagmedlemmarnas visningsnamn. [Konfiguration och anslutningsprov för testvärden](../tools/mcp-issuer/README.md#separat-testvärd-för-chatgpt).
 
-Avsnitten fram till Vercel-anvisningarna gäller Förenas **Kotlin/Spring-server**. AI-klienten ansluter via MCP och
-hämtar uppgifter med det Förena-konto som användaren loggar in med. Förena
-behöver ingen OpenAI-nyckel eller egen AI-modell för anslutningen.
+AI-klienten hämtar uppgifter med det Förena-konto som användaren loggar in med.
+Förena behöver ingen OpenAI-nyckel eller egen AI-modell för anslutningen.
+Granska klientens returadress och godkänn bara de behörigheter som behövs.
+Uppgifter som hämtas lämnas till den anslutna AI-tjänsten.
 
-Instruktionerna är kontrollerade mot koden och leverantörernas dokumentation
-2026-11-10. Verkliga ChatGPT- och Claude-anslutningar har ännu inte provkörts. Genomför
-[anslutningsprovet](#prova-anslutningen) i avsedd testmiljö innan anslutningen
-används med medlemsdata.
-
-## Vad får AI-klienten tillgång till?
-
-Servern erbjuder 14 läsverktyg för bland annat aktiviteter, lag, kallelsesvar,
-närvaro och dokument. Även svarskommentarer och medlemsuppdrag kan ingå när
-kontot har behörighet. Varje anrop kontrollerar kontots aktuella åtkomst i
-Förena. Godkännandet ger inga ytterligare verksamhetsbehörigheter.
-
-Verktygen kan bara läsa. De kan inte skapa aktiviteter, svara på kallelser eller
-ändra medlemmar. Förenas assistentsamtal och assistentminnen exporteras inte.
-Uppgifter som hämtas lämnas till den anslutna AI-tjänsten för att besvara frågan. Fullständig
-verktygslista och resultatgränser finns i [MCP-dokumentationen](mcp.md).
+Servern kontrollerar kontots aktuella åtkomst vid varje anrop.
+Aktivitetsändringar kräver godkännande i Förena. Intern närvaro kan sparas
+direkt efter uttrycklig begäran med särskild skrivbehörighet. Se
+[MCP-dokumentationen](mcp.md) för verktyg och behörigheter. Prova
+anslutningen med syntetiska data innan medlemsuppgifter används.
 
 ## Anslut i ChatGPT
 
@@ -45,10 +35,10 @@ installera den och gå direkt till inloggningen.
    **DCR** eller automatisk registrering. Förena annonserar registreringsadressen
    genom OAuth-discovery. CIMD stöds ännu inte.
 4. Granska ChatGPT:s varning och välj **Create as a plugin**. När
-   inloggningen öppnas: logga in på Förena, granska samtycket och välj
-   **Godkänn läsåtkomst**. Granska sedan verktygslistan och installera pluginen.
-5. Starta en ny konversation, skriv **@** och välj **Förena**. Prova till
-   exempel: ”Visa mina kommande aktiviteter i Förena.”
+   inloggningen öppnas loggar du in på Förena, väljer behörigheter och godkänner
+   anslutningen. Granska sedan verktygslistan och installera pluginen.
+5. Starta en ny konversation, skriv **@** och välj **Förena**. Med behörigheten
+   **Läs** (`user.read`) kan du be ChatGPT visa dina lag i Förena.
 
 Menytexter kan skilja sig mellan konton. I den äldre appvyn används
 **Settings → Apps → Create**, följt av **Scan Tools** och **Create**.
@@ -56,171 +46,19 @@ OpenAI beskriver aktuell navigation och åtkomstkrav i
 [sin anslutningsguide](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt).
 OAuth och DCR beskrivs i [OpenAI:s autentiseringsguide](https://developers.openai.com/plugins/build/auth).
 
-Om automatisk registrering inte finns i klienten kan administratören använda
-[en förregistrerad klient](#alternativ-förregistrerad-klient).
-
 ## Anslut i Claude och andra klienter
 
 I Claude öppnar du **Customize → Connectors** och lägger till en egen anslutning
 med samma MCP-adress. Välj OAuth-inloggning och **Register automatically** under
-**OAuth client**. Följ inloggningen till Förena och godkänn läsåtkomsten. I en
-Team- eller Enterprise-arbetsyta behöver en behörig administratör först lägga
+**OAuth client**. Följ inloggningen till Förena och granska behörigheterna.
+I en Team- eller Enterprise-arbetsyta behöver en behörig administratör först lägga
 till anslutningen. Se [Anthropics guide](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp).
 
 Samma server kan användas av andra klienter som stöder Streamable HTTP och
-OAuth med DCR eller förregistrering. Varje klient får en separat OAuth-identitet;
+OAuth med DCR. Varje klient får en separat OAuth-identitet och
 användarens Förena-konto bestämmer dataåtkomsten. En egen app som använder
 [Claude API:s MCP-connector](https://platform.claude.com/docs/en/agents-and-tools/mcp-connector#authentication)
 behöver själv sköta OAuth-inloggning och tokenförnyelse.
-
-## För Förena-administratören
-
-### Publik adress och routing
-
-Använd en publik HTTPS-installation av Kotlin-appen. Webb, OAuth och MCP använder
-samma origin, exempelvis `https://forena.example`. `FORENA_WEB_ORIGIN` anger
-denna adress; annars används `SITE_URL`. Ange ingen sökväg eller avslutande
-snedstreck. MCP-adressen blir origin följt av `/api/mcp`.
-
-Kontrollera att `/api/*`, `/oauth2/*` och `/.well-known/*` når backend, medan
-`/login` och `/oauth/consent` når React-appen. ChatGPT kan inte nå datorns
-`localhost` genom en vanlig publik anslutning. En lokal testinstallation behöver
-en separat lösning för extern åtkomst och samma kanoniska origin i konfigurationen.
-
-### Automatisk klientregistrering
-
-Spring Security hanterar RFC 7591 på `POST /oauth2/register`. OAuth-metadata
-annonserar `registration_endpoint`; klienten skickar sina callback-adresser
-och får klient-id och eventuell klienthemlighet direkt. Registrering kräver
-ingen inloggning och ger i sig ingen åtkomst till medlemsdata. Användaren måste
-fortfarande logga in och godkänna OAuth-åtkomsten.
-
-Registreringen tillåter endast `mcp:read`, Authorization Code och auth-metoderna
-`none`, `client_secret_basic` eller `client_secret_post`. Utelämnat scope blir
-`mcp:read`. PKCE med `S256` och samtycke krävs alltid. Förena registrerar
-`authorization_code` och `refresh_token` för både publika klienter (`none`)
-och klienter med hemlighet. Det är serverns policy även om klienten utelämnar
-`grant_types` eller bara begär `authorization_code`. Registreringssvaret anger
-båda grants uttryckligen. Refresh utan Authorization Code och andra granttyper
-nekas.
-
-Callback-adresser valideras vid registrering och auktorisering. Fjärr-HTTPS
-matchas exakt. Lokal HTTP tillåts för `localhost`, `127.0.0.1` och `[::1]`.
-Springs loopbackundantag tillåter ändrad port för IP-litteralerna med både HTTP
-och HTTPS; host, schema, sökväg och övriga URI-delar måste fortfarande matcha.
-För `localhost` är även porten exakt. Använd vid behov en fast callback-port
-i CLI-klienter.
-
-Endpointen har en gräns på 16 KiB JSON och högst tio callback-adresser med
-sammanlagt högst 1 000 tecken inklusive lagringens separatorer. Råa kommatecken
-och ogiltiga portnummer nekas; registrerade URI-strängar normaliseras inte.
-Registrering begränsas av samma PostgreSQL-baserade klient-/globalbudget som
-övrig autentisering, med egen klientnyckel. Den laddar eller skapar ingen
-webbsession. Klientregistret gallras inte automatiskt: övervaka antalet
-registreringar och hantera borttagning separat utan att radera aktiva grants.
-Klientens uppgivna namn är inte en verifierad leverantörsidentitet.
-
-Övriga anslutningsvärden hämtas normalt från discovery:
-
-| Inställning | Värde för exempelinstallationen |
-| --- | --- |
-| Transport och MCP-adress | Streamable HTTP, `https://forena.example/api/mcp` |
-| OAuth-flöde | Authorization Code med PKCE `S256` |
-| Scope | `mcp:read` |
-| Resource | Exakt `https://forena.example/api/mcp`, utan avslutande snedstreck |
-| Authorization server / issuer | `https://forena.example` |
-| Authorization endpoint | `https://forena.example/oauth2/authorize` |
-| Token endpoint | `https://forena.example/oauth2/token` |
-| Registration endpoint | `https://forena.example/oauth2/register` |
-| Token endpoint auth method | DCR: `client_secret_basic`, `client_secret_post` eller `none` enligt registreringen |
-
-Förena erbjuder OAuth utan OpenID Connect. Lägg inte till `openid`, `profile`,
-`email` eller `offline_access` som scopes. Om klienten har ett OIDC-val ska det
-vara avstängt. `resource` måste skickas på både authorization- och tokenanrop.
-Samma värden gäller andra MCP-klienter som stöder detta OAuth-flöde.
-
-Access-token gäller i 15 minuter. Klienter med refresh-grant får roterande
-refresh-token som gäller i 24 timmar från utfärdandet. Varje lyckad förnyelse
-ger en ny refresh-token med ett nytt 24-timmarsfönster och gör den gamla ogiltig.
-Detta gäller även publika klienter med `none` efter Authorization Code med PKCE.
-Klienten måste spara den nya tokenen och samordna förnyelsen så att samma token
-inte används flera gånger. Återanvändning återkallar alla token för samma
-OAuth-grant och kräver ny auktorisering. Webbsessionens livslängd är separat.
-ChatGPT:s faktiska förnyelse behöver verifieras i anslutningsprovet för respektive
-klient.
-
-Befintliga MCP-klienter med PKCE uppgraderas till refresh-stöd vid
-databasmigreringen. En äldre anslutning som aldrig fick en refresh-token behöver
-auktoriseras igen efter uppdateringen. Samma klient-id kan återanvändas;
-migreringen skapar ingen refresh-token för en redan utfärdad access-token.
-Redan utfärdade token behåller sina utgångstider. Det nya 24-timmarsfönstret
-gäller refresh-token som utfärdas efter uppdateringen, även vid lyckad förnyelse.
-
-### Alternativ: förregistrerad klient
-
-Klienter utan DCR-stöd kan fortfarande registreras av administratören. Kopiera
-exakt den callback-adress som klienten visar och sätt följande variabler för
-Kotlin-backend innan den startas om:
-
-| Variabel | Värde |
-| --- | --- |
-| `FORENA_OAUTH_CLIENT_ID` | Ett valt klient-id, högst 100 tecken utan blanksteg |
-| `FORENA_OAUTH_CLIENT_REDIRECT` | Klientens exakta callback-adress |
-| `FORENA_OAUTH_CLIENT_SECRET` | Slumpad hemlighet på 32–72 UTF-8-byte, eller tomt för en publik klient |
-
-Förregistrerade klienter använder `client_secret_basic` med hemlighet, annars
-`none`. Ange värdena i klientens avsedda OAuth-fält och lägg hemligheten i driftens
-hemlighetshantering. Samma klient-id med ändrad callback eller hemlighet stoppar
-uppstarten. Ett nytt klient-id skapar en ny registrering, men tar inte bort den
-gamla eller dess grants. Tomma variabler återkallar inte befintliga anslutningar.
-Variablerna behövs inte för DCR-klienter.
-
-### Kontrollera discovery
-
-Byt ut exempeladressen och kontrollera de publika dokumenten:
-
-```sh
-curl --fail --silent --show-error --max-time 10 \
-  https://forena.example/.well-known/oauth-authorization-server
-curl --fail --silent --show-error --max-time 10 \
-  https://forena.example/.well-known/oauth-protected-resource/api/mcp
-```
-
-Förvänta JSON med rätt issuer respektive resource, inte en inloggningssida eller
-frontend-HTML. Resource-dokumentet ska ange installationens origin som
-`authorization_servers` och `mcp:read` i `scopes_supported`. Authorization-serverns
-metadata ska ange `registration_endpoint` som `<origin>/oauth2/register`.
-Anrop till `/api/mcp`
-utan giltig token ska däremot få HTTP 401 med `WWW-Authenticate` och en
-`resource_metadata`-adress. Även initialisering och verktygslistning kräver token.
-
-Den äldre Next/Supabase-serverns `/connect` och `FORENA_MCP_OAUTH_*`-variabler
-konfigurerar inte Kotlin-servern. Spring-konfigurationen beskrivs vidare i
-[autentiseringsguiden](migration/authentication.md#oauth-och-mcp).
-
-## Prova anslutningen
-
-Använd en testmiljö med syntetiska uppgifter. Detta manuella prov är ännu
-**inte genomfört** med ChatGPT eller Claude:
-
-- Anslut med automatisk registrering utan manuella klientvariabler eller callback.
-  Logga in och godkänn läsåtkomst. Kontrollera att klienten hittar de
-  14 aktuella läsverktygen från [verktygslistan](mcp.md).
-- Fråga ”Visa mina kommande aktiviteter” och ”Vilka lag kan jag läsa?”. Jämför
-  resultaten med samma konto i Förena. Be därefter om kallelsesvar för en aktivitet
-  där kontot har relevant behörighet.
-- Prova ett andra konto utan den behörigheten och ett lag utanför kontots
-  åtkomst. Kontrollera att skyddade uppgifter inte lämnas ut.
-- Prova igen efter att access-token gått ut efter 15 minuter. Kontrollera att
-  klienten använder refresh-grant och sparar den nya refresh-tokenen. Prova
-  också ny auktorisering efter mer än 24 timmar utan lyckad förnyelse.
-- Koppla från i klienten och prova återanslutning. Verifiera separat att en token
-  som återkallats via OAuth inte kan användas mot MCP. Utloggning från webbappen
-  är inte en återkallning av alla MCP-anslutningar. Förena har ännu ingen
-  användarmeny för att lista och återkalla OAuth-klienter.
-
-Automatiska OAuth- och MCP-tester verifierar serverns flöden, men ersätter inte
-detta prov med den faktiska klienten.
 
 ## Felsökning
 
@@ -229,15 +67,11 @@ detta prov med den faktiska klienten.
 | Meny för egen MCP-server saknas | Kontrollera ChatGPT-plan och arbetsytans behörighet att skapa egna MCP-anslutningar. |
 | Servern kan inte nås | Kontrollera publik HTTPS, routing och att discovery ger JSON. En webbinloggning som fungerar lokalt visar inte att ChatGPT når servern. |
 | `invalid_client` eller fel returadress | Jämför klient-id, hemlighet, auth-metod och exakt callback med den registrerade klienten. |
-| Registreringen misslyckas | Välj DCR, kontrollera att discovery annonserar `/oauth2/register` och att klienten begär enbart `mcp:read` och tillåtna grants/auth-metoder. CIMD stöds inte. |
-| HTTP 429 vid registrering | Respektera `Retry-After`; samma klient ska återanvända sin registrering. |
-| Fel scope eller resource | Använd bara `mcp:read` och exakt installationens `/api/mcp`-adress på båda OAuth-anropen. |
+| Registreringen misslyckas | Välj DCR och kontrollera att discovery annonserar en registreringsadress. |
+| HTTP 429 vid registrering | Respektera `Retry-After` och återanvänd klientens registrering. |
 | Samtyckesförfrågan är ogiltig eller har gått ut | Starta anslutningen igen från ChatGPT. |
-| HTTP 401 eller anslutningen upphör efter en stund | Anslut på nytt och kontrollera tokenförnyelsen och kontots status. Browsercookies och Supabase-token fungerar inte som Kotlin-MCP-token. |
-| `invalid_grant` vid förnyelse | Använd den senaste refresh-tokenen inom dess 24-timmarsfönster och gör en förnyelse åt gången. Efter återanvändning eller en äldre anslutning utan refresh-token krävs ny auktorisering; nytt klient-id behövs inte. |
-| `Uppgifterna kunde inte hämtas.` | Kontrollera aktuell Förena-behörighet och begärt lag eller aktivitet. Detta kan vara ett verktygsfel även om HTTP-svaret är 200. |
+| HTTP 401 eller anslutningen upphör | Kontrollera samtycke och tokenförnyelse. Auktorisera på nytt om webbens session har löpt ut. |
 | Verktygslista eller argument verkar inaktuella | Uppdatera anslutningens verktygsdefinitioner i ChatGPT och jämför med serverns aktuella katalog. |
-| Svaret visar bara en del av uppgifterna | Kontrollera `truncated`; för paginerad laglistning ska klienten följa `nextOffset` tills det är `null`. |
 
 ## Den befintliga Next-installationen på Vercel
 
@@ -338,9 +172,7 @@ En pg_cron-körning rensar utgångna poster var tionde minut.
 OAuth-biblioteket tar Nodes IncomingMessage och ServerResponse. Next Pages API
 ger det gränssnittet med avstängd body-parser. App Router hanterar fortfarande
 MCP med SDK 2.4.0 och visar samtyckeskomponenten. Om denna kombination inte
-fungerar i den publicerade runtimen, återställ den tidigare granskade leveransen. Alternativen för separat
-beslut är projektets Spring Authorization Server eller en förvaltad OAuth-issuer
-med verifierat stöd för DCR, resursaudiens och Förena-samtycke.
+fungerar i den publicerade runtimen, återställ den tidigare granskade leveransen.
 
 För lokalt webbläsarprov, använd repoets disponibla Supabase-seed med
 `tools/mcp-issuer/smoke-team.sql`, migrerad lokal Supabase och dess PostgREST. Använd lokala testnycklar,

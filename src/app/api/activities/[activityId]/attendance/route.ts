@@ -1,9 +1,23 @@
 import { z } from "zod";
+import { attendanceSnapshotSchema, type AttendanceSnapshot } from "@/lib/activity-attendance";
 import { loadTeamSelectionGroups } from "@/lib/team-selection-groups";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
 type Props = { params: Promise<{ activityId: string }> };
+
+const pageSchema = attendanceSnapshotSchema.pick({
+  partial: true, needsReview: true, rosterVersion: true, reportedAt: true,
+}).extend({
+  nextOffset: z.number().nullable(),
+  roster: z.array(z.object({
+    personId: z.string(), displayName: z.string(), role: z.string(),
+    rsvp: z.string().nullable(), attendance: z.enum(["present", "absent", "unknown"]),
+  })),
+});
+
+const saveSchema = attendanceSnapshotSchema.pick({ reportedAt: true, rosterVersion: true })
+  .partial().extend({ personIds: z.array(z.guid()) });
 
 async function managedActivity(activityId: string) {
   const supabase = await createClient();
@@ -23,12 +37,7 @@ export async function GET(_request: Request, { params }: Props) {
   if (context.error) return context.error;
   const { supabase, activity } = context;
 
-  const pageSchema = z.object({
-    partial: z.boolean(), needsReview: z.boolean(), rosterVersion: z.string(), reportedAt: z.string().nullable(), nextOffset: z.number().nullable(),
-    roster: z.array(z.object({ personId: z.string(), displayName: z.string(), role: z.string(),
-      rsvp: z.string().nullable(), attendance: z.enum(["present", "absent", "unknown"]) })),
-  });
-  const roster: Array<{ personId: string; displayName: string; role: string; response: string | null; present: boolean | null }> = [];
+  const roster: AttendanceSnapshot["roster"] = [];
   let offset: number | null = 0;
   let reportedAt: string | null = null;
   let partial = false;
@@ -60,15 +69,14 @@ export async function GET(_request: Request, { params }: Props) {
     groups: groupResult.groups.map(group => ({ id: group.id, label: group.name, personIds: group.personIds.filter(id => personIds.has(id)) })),
     started: new Date(activity.starts_at).getTime() <= Date.now(), reportedAt, partial, needsReview, rosterVersion,
     roster: roster.sort((a, b) => a.displayName.localeCompare(b.displayName, "sv")),
-  });
+  } satisfies AttendanceSnapshot);
 }
 
 export async function PUT(request: Request, { params }: Props) {
   const { activityId } = await params;
   const context = await managedActivity(activityId);
   if (context.error) return context.error;
-  const body = z.object({ personIds: z.array(z.guid()), rosterVersion: z.string().regex(/^[a-f0-9]{32}$/).optional(), reportedAt: z.iso.datetime({ offset: true }).nullable().optional() })
-    .safeParse(await request.json().catch(() => null));
+  const body = saveSchema.safeParse(await request.json().catch(() => null));
   if (!body.success) return NextResponse.json({ error: "Ogiltigt personurval" }, { status: 400 });
   const { data, error } = await context.supabase.rpc("replace_activity_attendance", {
     target_team_id: context.activity.team_id, target_activity_id: activityId, person_ids: [...new Set(body.data.personIds)],

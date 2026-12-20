@@ -1,24 +1,24 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
-import type { NavigationLink } from "./navigation-link";
 
-/** Canonical full menu shared by Next and React/Kotlin; slots contain authorized links. */
+/** Slots contain the links authorized for the current user. */
 export function ApplicationMenu({ accountEmail, personalNavigation, workspace, navigation, assistantNavigation,
-  organizationNavigation, accountLinks, logout, loginHref = "/login", connectHref, linkComponent: Link = "a",
+  organizationNavigation, accountLinks, logout, loginHref = "/login", connectHref,
 }: {
   accountEmail?: string; personalNavigation?: ReactNode; workspace?: ReactNode; navigation?: ReactNode;
   assistantNavigation?: ReactNode; organizationNavigation?: ReactNode; accountLinks?: ReactNode;
-  logout?: ReactNode; loginHref?: string; connectHref?: string; linkComponent?: NavigationLink;
+  logout?: ReactNode; loginHref?: string; connectHref?: string;
 }) {
   return <>
-    {accountEmail ? <div className="header-menu-section">{personalNavigation ?? <nav aria-label="Personligt"><Link href="/">Min översikt</Link></nav>}</div> : null}
+    {accountEmail ? <div className="header-menu-section">{personalNavigation ?? <nav aria-label="Personligt"><Link href="/" prefetch={false}>Min översikt</Link></nav>}</div> : null}
     {workspace ? <div className="header-menu-section"><p className="eyebrow">Arbetsyta</p>{workspace}</div> : null}
     {navigation ? <div className="header-menu-section header-menu-navigation">{navigation}</div> : null}
     {assistantNavigation ? <div className="header-menu-section header-menu-account"><p className="eyebrow">Assistent</p>{assistantNavigation}</div> : null}
     {organizationNavigation ? <div className="header-menu-section header-menu-account"><p className="eyebrow">Förening</p>{organizationNavigation}</div> : null}
     <div className="header-menu-section header-menu-account">
-      {accountEmail ? <><p className="eyebrow">Konto</p><small className="header-menu-email">{accountEmail}</small>{accountLinks}{logout}</> : <Link href={loginHref}>Logga in</Link>}
-      {connectHref ? <Link href={connectHref}>Anslut AI</Link> : null}
-      <Link href="/components">Komponenter</Link>
+      {accountEmail ? <><p className="eyebrow">Konto</p><small className="header-menu-email">{accountEmail}</small>{accountLinks}{logout}</> : <a href={loginHref}>Logga in</a>}
+      {connectHref ? <a href={connectHref}>Anslut AI</a> : null}
+      <a href="/components">Komponenter</a>
     </div>
   </>;
 }

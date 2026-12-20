@@ -49,13 +49,11 @@ referera till `deadline`. Cirkulära regler kan inte uttryckas.
 
 ## Tidszon och sommartid
 
-Målbeslut för React/Kotlin 2026-10-28: alla klubbar ska använda
+Enligt målbeslutet 2026-10-28 ska alla klubbar använda
 `Europe/Stockholm` utan tidszonsval i administrationen. Aktiviteters klockslag
 ska visas i svensk tid oavsett enhetens tidszon, med automatisk sommar-/vintertid.
-Se [administrationsspecen, K-029](specs/administration.md#krav). Beslutet är
-specificerat men inte implementerat inom specintervjun. Den äldre appens
-konfigurerbara föreningstidszon beskrivs nedan; reglerna för kalenderaritmetik
-och faktisk tid gäller fortsatt med den uttryckliga zonen i målappen.
+Se [administrationsspecen, K-029](specs/administration.md#krav). I dag är
+föreningens tidszon konfigurerbar.
 
 Alla kalenderoperationer använder den uttryckligt angivna IANA-tidszonen för
 föreningen. Serverns eller webbläsarens tidszon ska aldrig användas implicit.
@@ -262,9 +260,3 @@ serietillfällen. Arbetaren fyller aldrig i regler retroaktivt. Vid disciplinbyt
 ignoreras överstyrningar med tidigare `discipline_id`; historiska aktiviteter och
 fasta tidsstämplar skrivs inte om. Den tidigare tabellen `activity_defaults` tas
 bort före drift utan kopiering av värden.
-
-## Kotlin-kommandon i M09
-
-Den nya backendens `ActivityTimes` använder samma begränsade tidsgrammatik, tidszon och skillnad mellan kalenderdagar och förflutna timmar som TypeScript. Gemensamma förval och sektion-/lagöverstyrningar används med explicit version; ett uttryckligt utkast bevarar sina tider. Samtliga framtida påminnelser sparas atomärt med aktivitet, audit och signalversion.
-
-Redigering räknar inte om kallelseschemat. Ny start får inte hamna före en bevarad sista svarstid. Omedelbara personval skapar besvarbara kallelser i appen, medan schemalagd materialisering och extern leverans hör till M06/M10. [Omfattning och verifiering](migration/activity-management.md).

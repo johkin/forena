@@ -4,11 +4,8 @@
 - Senast uppdaterad: 2026-11-03
 - Berörda dokument: [Designregler](../design-spec.md#ny-appversion),
   [versionskontroll i öppna sidor](../architecture.md#versionskontroll-i-öppna-sidor)
-- Implementation och verifiering: Gemensam versionsnotis med stängning och
-  entimmespåminnelse implementerad och verifierad för Next och React/Vite.
-  Alla 1 244 enhetstester, typkontroll, lint och båda produktionsbyggena
-  passerar. Browserflödet har verifierats mot lokala produktionsbyggen med
-  simulerade versionssvar på 320, 390 och 1 280 px. Ingen driftsättning ingår.
+- Versionsnotisen med stängning och entimmespåminnelse verifierades i Next
+  med simulerade versionssvar på 320, 390 och 1 280 px.
 
 ## Problem och mål
 
@@ -57,8 +54,7 @@ påminnelsen om den nya versionen fortfarande inte har laddats.
 ## Data, integrationer och kvalitetskrav
 
 Next jämför klientens inbäddade bygg-ID med `/app-version.json`.
-React/Vite använder sitt frontend-ID från startkonfigurationen. Båda använder
-samma `AppUpdateNotice` och monitor. Monitorn stannar efter upptäckt av en
+Versionskontrollen i `AppUpdateNotice` stannar när den hittar en
 avvikande version. Stängning sparar en tidsgräns i komponentens lokala tillstånd
 och startar en separat timer på en timme. Återgång till fliken kontrollerar också
 tidsgränsen, eftersom bakgrundsflikar kan pausa timers. Avmontering städar timers
@@ -126,32 +122,27 @@ Gemensam produktionskod: [AppUpdateNotice](../../src/components/app-update-notic
 Automatiska kontroller:
 [enhetstester för notisen](../../src/components/app-update-notice.test.tsx),
 [monitortester](../../src/lib/app-version-monitor.test.ts) och
-[browsertest](../../scripts/migration/app-update-browser.mjs).
+[browsertest](../../scripts/browser/app-update-browser.mjs).
 
 | Krav / acceptanskriterium | Resultat och evidens |
 | --- | --- |
-| K-001 / AK-001 | Implementerat och verifierat: notis efter ändrat frontend-ID, båda apparna och alla tre skärmbredder. |
+| K-001 / AK-001 | Notis efter ändrat frontend-ID i alla tre skärmbredder. |
 | K-002 / AK-002 | Implementerat och verifierat: uttryckligt klick gör full omladdning av aktuell adress inklusive query; notisen försvinner när laddat ID och versionssvaret matchar. Versionssvaren simuleras i browsertestet. |
 | K-003 / AK-003 | Implementerat och verifierat: stängning utan omladdning, kvarvarande formulärvärde och fortsatt navigation. |
 | K-004 / AK-004 | Implementerat och verifierat: dold vid 59:59.999, synlig vid 60:00.000, samma gräns efter nästa stängning. Även återgång efter pausad timer samt oberoende flikar verifieras. |
 | K-005 / AK-005 | Implementerat och verifierat: oförändrat frontend-ID ger ingen notis före eller efter omladdning; avvikande ID utlöser notisen. |
 | K-006 / AK-006 | Implementerat och verifierat: ingen automatisk omladdning eller omladdning vid stängning. Oförändrad frontendversion ger ingen notis; monitorn läser enbart frontendens statiska versionsfil och har ingen koppling till backendversion. |
 
-Kör browsertestet med båda produktionsbyggena på port 3000 respektive 3001:
-`node scripts/migration/app-update-browser.mjs`. Andra lokala adresser anges med
-`FORENA_APP_UPDATE_ORIGINS`; vid behov anges Chromium-sökväg med
-`FORENA_BROWSER_EXECUTABLE`. Visuell jämförelse har också gjorts på mobil och desktop.
-Nexts vanliga länkar gör fulla sidladdningar; testet använder History API för
-Nexts navigation utan omladdning och ordinarie routerlänk i React/Vite.
+Kör `node scripts/browser/app-update-browser.mjs` mot Nexts produktionsbygge
+på `http://127.0.0.1:3000`. Ange en annan adress med `FORENA_BROWSER_BASE_URL`
+och vid behov sökvägen till Chromium med `FORENA_BROWSER_EXECUTABLE`.
 
 ## Ändringshistorik
 
 - 2026-11-03: Öppna produktfrågor bekräftade och status ändrad till Redo.
   Implementerat stängning, entimmespåminnelse och gemensamt interaktivt exempel
-  på `/components` i båda apparna. Verifiering per krav redovisas ovan.
-- 2026-11-03: Implementation beställd. Kopplat den gemensamma
-  `AppUpdateNotice` till React/Vite-appens frontendversion; Next skickar sitt
-  befintliga bygg-ID explicit till samma komponent.
+  på `/components`. Verifiering per krav redovisas ovan.
+- 2026-11-03: Next skickar sitt bygg-ID explicit till `AppUpdateNotice`.
 - 2026-11-03: Sparat dialogens beslut i repoets specmall, med stabila
   krav-ID:n och kopplade acceptanskriterier. Rättat tidigare felaktig
   placering i en ChatGPT Page och skilt befintligt beteende från nya krav.

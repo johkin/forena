@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { z } from "zod";
-import type { NavigationLink } from "./navigation-link";
 
 const localDestination = z.string().startsWith("/").refine(value => !value.startsWith("//") && !value.startsWith("/\\"));
 export const myTeamsSchema = z.object({
@@ -17,9 +16,9 @@ export type LoadMyTeams = (signal: AbortSignal) => Promise<MyTeams>;
 
 type TeamsState = { status: "loading" } | { status: "error" } | { status: "ready"; data: MyTeams };
 
-/** Loaded on opening, using the host application's authenticated personal overview. */
-export function MyTeamsPanel({ loadTeams, linkComponent: Link = "a", pathname }: {
-  loadTeams: LoadMyTeams; linkComponent?: NavigationLink; pathname?: string;
+/** Load the signed-in user’s teams only when the panel opens. */
+export function MyTeamsPanel({ loadTeams, pathname }: {
+  loadTeams: LoadMyTeams; pathname?: string;
 }) {
   const [state, setState] = useState<TeamsState>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
@@ -47,11 +46,11 @@ export function MyTeamsPanel({ loadTeams, linkComponent: Link = "a", pathname }:
       const teams = state.data.teams.filter(team => team.organizationId === organization.id);
       if (!teams.length) return null;
       return <section key={organization.id}>
-        <h3><Link href={organization.href}>{organization.name}</Link></h3>
-        {teams.map(team => <Link key={team.id} href={team.href} className="my-teams-panel-link" aria-current={pathname === team.href ? "page" : undefined}>
+        <h3><a href={organization.href}>{organization.name}</a></h3>
+        {teams.map(team => <a key={team.id} href={team.href} className="my-teams-panel-link" aria-current={pathname === team.href ? "page" : undefined}>
           <span><strong>{team.name}</strong>{team.roles.length ? <small>{team.roles.join(" · ")}</small> : null}</span>
           <span aria-hidden="true">→</span>
-        </Link>)}
+        </a>)}
       </section>;
     })}
   </nav>;

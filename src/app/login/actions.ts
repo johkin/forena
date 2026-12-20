@@ -4,12 +4,10 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getSiteUrl } from "@/lib/site-url";
 import { createClient } from "@/lib/supabase/server";
-import { kotlinParticipationSelected } from "@/lib/kotlin-participation";
 
 export async function requestMagicLink(formData: FormData) {
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
-  const requestedNext = String(formData.get("next") ?? "");
-  const next = requestedNext.startsWith("/") && !requestedNext.startsWith("//") && !requestedNext.startsWith("/\\") ? requestedNext : "/passkey/setup";
+  const next = getSafeNext(formData, "/passkey/setup");
 
   if (!email || !email.includes("@")) {
     redirect(`/login?error=Ange+en+giltig+e-postadress&next=${encodeURIComponent(next)}`);
@@ -35,9 +33,14 @@ export async function requestMagicLink(formData: FormData) {
   redirect(`/login?sent=1&next=${encodeURIComponent(next)}`);
 }
 
-function getSafeNext(formData: FormData) {
+function getSafeNext(formData: FormData, fallback = "/") {
   const requestedNext = String(formData.get("next") ?? "");
-  return requestedNext.startsWith("/") && !requestedNext.startsWith("//") && !requestedNext.startsWith("/\\") ? requestedNext : "/";
+  return requestedNext.startsWith("/") && !requestedNext.startsWith("//") && !requestedNext.startsWith("/\\") ? requestedNext : fallback;
+}
+
+async function claimPersonAccount(supabase: Awaited<ReturnType<typeof createClient>>) {
+  const { error } = await supabase.rpc("claim_person_account");
+  if (error) console.error("[auth] player account claim failed", { message: error.message });
 }
 
 export async function signInWithPassword(formData: FormData) {
@@ -52,10 +55,7 @@ export async function signInWithPassword(formData: FormData) {
     redirect(`/login?mode=password&next=${encodeURIComponent(next)}&error=${encodeURIComponent("Fel e-postadress eller lösenord")}`);
   }
 
-  if (!kotlinParticipationSelected()) {
-    const { error: claimError } = await supabase.rpc("claim_person_account");
-    if (claimError) console.error("[auth] player account claim failed", { message: claimError.message });
-  }
+  await claimPersonAccount(supabase);
   redirect(next);
 }
 
@@ -82,10 +82,7 @@ export async function signUpWithPassword(formData: FormData) {
   }
 
   if (data.session) {
-    if (!kotlinParticipationSelected()) {
-      const { error: claimError } = await supabase.rpc("claim_person_account");
-      if (claimError) console.error("[auth] player account claim failed", { message: claimError.message });
-    }
+    await claimPersonAccount(supabase);
     redirect(next);
   }
 

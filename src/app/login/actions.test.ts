@@ -1,15 +1,42 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ signInWithPassword: vi.fn(), rpc: vi.fn() }));
-vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ auth: { signInWithPassword: mocks.signInWithPassword }, rpc: mocks.rpc }) }));
+import { beforeEach, expect, it, vi } from "vitest";
+import { signInWithPassword, signUpWithPassword } from "./actions";
+
+const mocks = vi.hoisted(() => ({ signInWithPassword: vi.fn(), signUp: vi.fn(), rpc: vi.fn() }));
+
+vi.mock("@/lib/supabase/server", () => ({
+  createClient: async () => ({ auth: mocks, rpc: mocks.rpc }),
+}));
 vi.mock("next/navigation", () => ({ redirect: (url: string) => { throw new Error("redirect:" + url); } }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
-import { signInWithPassword } from "./actions";
-beforeEach(() => { vi.clearAllMocks(); mocks.signInWithPassword.mockResolvedValue({ error: null }); mocks.rpc.mockResolvedValue({ error: null }); });
-afterEach(() => vi.unstubAllEnvs());
-it.each(["legacy", "kotlin"])("uses real Auth and only claims legacy people in %s mode", async mode => {
-  vi.stubEnv("FORENA_PARTICIPATION_BACKEND", mode);
-  const form = new FormData(); form.set("email", "family@example.invalid"); form.set("password", "synthetic-password"); form.set("next", "/migration/participation");
-  await expect(signInWithPassword(form)).rejects.toThrow("redirect:/migration/participation");
+
+function credentials() {
+  const form = new FormData();
+  form.set("email", "family@example.invalid");
+  form.set("password", "synthetic-password");
+  form.set("next", "/profile");
+  return form;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.rpc.mockResolvedValue({ error: null });
+});
+
+it("claims the person account after successful password authentication", async () => {
+  mocks.signInWithPassword.mockResolvedValue({ error: null });
+  await expect(signInWithPassword(credentials())).rejects.toThrow("redirect:/profile");
   expect(mocks.signInWithPassword).toHaveBeenCalledWith({ email: "family@example.invalid", password: "synthetic-password" });
-  expect(mocks.rpc).toHaveBeenCalledTimes(mode === "legacy" ? 1 : 0);
+  expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("claim_person_account");
+});
+
+it("claims a new account when signup starts a session", async () => {
+  mocks.signUp.mockResolvedValue({ data: { session: {} }, error: null });
+  await expect(signUpWithPassword(credentials())).rejects.toThrow("redirect:/profile");
+  expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("claim_person_account");
+});
+
+it("waits for email confirmation when signup returns no session", async () => {
+  mocks.signUp.mockResolvedValue({ data: { session: null }, error: null });
+  await expect(signUpWithPassword(credentials())).rejects.toThrow("redirect:/login?mode=create&sent=signup");
+  expect(mocks.rpc).not.toHaveBeenCalled();
 });

@@ -1,242 +1,5 @@
 # Säkerhetsarkitektur
 
-## Spelarutvärdering och serverbeskrivna läsbidrag
-
-`EvaluationAccess` kräver aktiv session och aktuell ledaråtkomst eller
-administrationsrätt för laget. Spelar-/vårdnadshavaråtkomst räcker inte.
-Endast administratörer får ändra mätpunkter, tröskel, gruppförval och aktivering.
-Låsning använder samma lagrad som annan lagadministration, med förnyad
-behörighetskontroll efter väntan. En färsk revisionsreferens krävs vid varje
-skrivning, även efter typbyte eller återaktivering. Radering av mätpunkter
-eller avstängning kräver uttrycklig bekräftelse och sker atomärt i transaktionen.
-Endast capabilityns egna tabeller berörs av kaskadradering.
-
-Läsbidraget kontrollerar aktivering och åtkomst vid varje anrop. Servern
-beräknar grupper och markeringar och validerar manuellt urval mot lagets
-aktuella spelartrupp och träningens inbjudna spelare. Inlånade får inga
-automatiskt hämtade betyg från andra lag. Rapporten använder endast aktuell
-trupp. Läsvyn skriver aldrig kallelsesvar, närvaro eller gruppindelningar.
-Alla svar är `no-store`. Frontend validerar schemaversion, vytyper, filter
-och celler och isolerar inkompatibla bidrag. Text renderas som text, aldrig
-som HTML, kod eller serverdefinierade URL:er.
-
-## Kotlin: kallelsearbetare och testleverans
-
-`/internal/notifications/**` har en egen stateless Spring Security Resource
-Server-kedja med separat Bearer-hemlighet. Browsercookies, MCP-token och
-query-token ger ingen arbetarbehörighet. Arbetaren är avstängd som standard;
-aktivering kräver en uttrycklig testmottagarlista. Adresser utanför listan
-spärras före HTTP, och produktionsmedlemmars mejl omdirigeras inte till en sink.
-
-Mottagarbeslut kräver aktiv explicit personåtkomst samt verifierat, aktiverat
-konto. Snapshoten sparas i det privata Liquibase-schemat utan Data API-grants;
-händelseregistret innehåller endast ID/version. Transporten sparar försöket före
-HTTP och använder samma idempotensnyckel vid återförsök. Efter högst fem försök
-eller 23 timmar kräver okänd provideraccept operatörsutredning. Inga provider-
-felkroppar eller tokens loggas. Statusvägen lämnar endast aggregat och heartbeat.
-Se [körguide och scheduler-tillitsgräns](migration/invitation-delivery.md).
-
-Den nya React/Kotlin-appen använder [Spring-autentisering](migration/authentication.md)
-som enda ordinarie auth-lösning. Backend äger konton, passkeys, mejllänkar,
-OAuth och Spring Session JDBC. Supabase som PostgreSQL-leverantör är separat.
-Den äldre Next-appen behåller sin befintliga Supabase Auth; beskrivningarna
-av den äldre lösningen nedan innebär ingen omkoppling.
-
-
-Auth-mejl använder mejlmodulens Resend REST-adapter med fast HTTPS-endpoint,
-nekade redirects, begränsade tidsgränser och backendlagrad API-nyckel. Den
-krypterade outboxens stabila idempotensnyckel återanvänds vid återförsök.
-Leverantörssvar, credentials och transportundantag får inte exponeras i loggar
-eller API-fel.
-
-
-Spring-profilen `local` är ett uttryckligt utvecklingsundantag: en loggsändare
-ersätter Resend och skriver hela mejlet inklusive engångslänk till loggen.
-Profilen använder publika fixture-credentials/sessionsnyckel och loopback-portar;
-den får endast användas med lokala testdata. Utanför `local` registreras inte
-loggsändaren och Docker Compose är avstängt. Se [lokala körinstruktioner](../backend/README.md#lokal-utveckling).
-
-Spring-flödets inloggning och logout använder nu Springs färdiga filter och
-providers enligt ADR-025. React/Vite följer Springs formulär-/WebAuthn-format.
-Kontoregler och smala repository-/tokenservice-adaptrar bevarar kontospärr,
-generation, browserbindning och säker sessionslagring. Se
-[genomgång och verifiering](migration/spring-security.md).
-
-OAuth-authorization begränsas före sessionsskapande, även för anrop utan cookie.
-Den befintliga PostgreSQL-baserade klient-/globalbudgeten gäller över instanser
-och omstarter. Authorization har en separat klientbudget för att ett normalt
-login-/consent-/tokenflöde ska rymmas, men samma globala tak. Avvisade anrop
-skapar inga sessioner; databasfel stoppar anropet med 503. React validerar
-OAuth-fortsättning separat från vanliga sidbyten och tillåter bara den fasta
-samma-origin-sökvägen `/oauth2/authorize?`.
-
-MCP-klienter kan registreras genom Spring Securitys publika RFC 7591-endpoint
-`POST /oauth2/register`. Registreringen är stateless och begränsas före JSON-
-parsning av befintliga distribuerade auth-budgetar, en kropp på högst 16 KiB
-och högst tio callback-adresser inom JDBC-lagringens gräns på 1 000 tecken.
-Endast `mcp:read` och Authorization Code med refresh
-tillåts; PKCE `S256` och samtycke krävs alltid. Serverpolicyn registrerar
-`authorization_code` och `refresh_token` för både publika klienter med `none`
-och klienter med hemlighet, även när `grant_types` utelämnas eller bara anger
-Authorization Code. Svaret anger båda grants; refresh utan Authorization Code
-och andra granttyper nekas. Registrering
-ger ingen användar- eller verksamhetsåtkomst. Fjärr-HTTPS-callback valideras
-exakt; Springs loopbackundantag låter enbart porten variera för HTTP/HTTPS till
-IP-litteraler. Övriga URI-delar och hela `localhost`-adressen måste matcha.
-Klientnamn är självuppgivna och får inte betraktas som verifierade leverantörer.
-Onödig klientmetadata används inte för externa nätanrop. Registret gallras
-inte automatiskt; driften behöver bevaka tillväxt och hantera klienter separat
-från användarnas grants. Statiskt registrerade klienter fungerar fortsatt.
-
-OAuth-access-token gäller i 15 minuter. Refresh-token roteras vid varje lyckad
-förnyelse och gäller då i ytterligare 24 timmar. Förnyelse får varken utöka
-scope eller byta resource. Publika klienter binds till registrerat klient-id
-och ett ursprungligt Authorization Code-flöde med PKCE; rotation och
-återanvändningsdetektering skyddar refresh-flödet enligt
-[RFC 9700 avsnitt 4.14.2](https://www.rfc-editor.org/rfc/rfc9700.html#section-4.14.2).
-Rotationen och bokföringen av konsumerad token sker atomiskt under ett gemensamt
-databasradlås per grant. Historiken lagrar endast SHA-256 av gamla refresh-token
-och binder dem till rätt grant och klient. Återanvändning för den registrerade
-klienten återkallar hela granten, så även senast utfärdade access- och refresh-token
-blir ogiltiga. Hashkopplingarna behålls under hela grantens livslängd och
-tas bort med granten. Tekniska lagringsfel får inte ge ett lyckat tokensvar.
-Utgångna grants och deras hashhistorik gallras inte automatiskt; driftens
-schemaägare hanterar borttagning separat. Främmande nycklar raderar historiken
-när granten tas bort.
-Webbsessionens giltighet och OAuth-grantens livslängd hanteras separat.
-
-I Supabase-lägets magic-link-adapter konsumeras PKCE-verifieraren atomiskt under
-databasens sessionslås, innan leverantören anropas. Även samtidiga bekräftelser
-över flera instanser får bara göra ett kodutbyte.
-
-## Publik API-dokumentation
-
-GET till `/api/swagger-ui.html`, `/api/swagger-ui/**`, `/api/v3/api-docs`,
-`/api/v3/api-docs.yaml` och `/api/v3/api-docs/**` är publikt. Undantaget omfattar
-endast dokumentationen; verksamhets-API:ts session, Origin, kontobindning och
-behörighetskontroller gäller fortsatt. Swagger UI använder ingen extern validator.
-
-## Runtime och migrationsägare
-
-ADR-021 ersätter tabellspecifika runtime-grants med gemensam datarätt i det
-privata `forena`-schemat: SELECT/INSERT/UPDATE/DELETE och sekvensåtkomst, även
-för framtida owner-skapade tabeller. Detta omfattar även konto-/personåtkomst-
-och historikdata. Backendrollen är betrodd; användarbehörighet och historikregler
-kontrolleras i Kotlin. Runtime får inte skapa/ändra struktur, äga tabeller,
-ärva owner eller läsa/ändra Liquibase-metadata. Klientroller får ingen ny åtkomst.
-Enligt ADR-023 får backendprocessen separata owner-credentials för Liquibase
-vid start. Verksamhetens DataSource använder alltid runtime-kontot. Owner-
-credentials får aldrig exponeras i frontend eller byggartefakter.
-
-## Personåtkomst i Kotlin
-
-Godkänd målbild 2026-10-30, ännu inte implementerad genom specarbetet:
-[Mitt konto](specs/mitt-konto.md) reglerar självservice för godkända
-vårdnadshavare före 18 år och separat, återkallelig följaråtkomst efter
-den myndigas godkännande per klubb. Följaråtkomst ger endast läsning av
-publicerade lagmatchers tid, plats och resultat, inte personens kallelser,
-svar, kommentarer, närvarohistorik eller skrivåtgärder. Förlorad
-vårdnadshavaråtkomst tillåter inga fortsatta ändringar av barnuppgifter.
-Sammankoppling av klubbarnas barnposter ger inte nya rättigheter och
-ska inte härledas automatiskt från namn, födelsedatum eller e-post.
-
-`PersonAccessService` använder aktiva `person_access`-tilldelningar för det
-verifierade kontot, överensstämmande person och organisation. Egen åtkomst och
-delegation kontrolleras på samma sätt vid läsning och skrivning. Sociala
-relationer och tokenmetadata ger inga rättigheter i sig. Dagens tilldelningar
-har underlagen `self` och `guardian`; ombud/stödperson kräver egna beslut om
-rättigheter och livscykel innan de kan införas. Se ADR-020.
-
-## Medlemskap, lagåtkomst och personliga läsvyer
-
-Migration 011 vidgar aktivitetens läsurval med datumgiltiga lagmedlemskap och
-kontots egna lagåtkomsttilldelningar. Delegerad personåtkomst innebär inte att
-kontot ärver en annan persons fristående lagåtkomst. Aktivitetens lokala datum
-avgör medlemskapets giltighet; organisationerna binds med sammansatta FK:er.
-Kontots organisation-/lagroller visas i genvägar men utökar inte rätt att svara
-för andra personer. Samma `InvitationService` kontrollerar varje skrivning.
-
-`/api/me/overview` läser metadata, relationer och kallelser i en behörig,
-read-only repeatable-read-snapshot. Endast behöriga personer lämnas ut, även
-när kallelsen saknas; framtida kallelser döljs. Främmande aktivitets-ID ger 404.
-Snapshoten är no-store och sparas inte beständigt i browsern. Föregående kontos
-underlag avmonteras vid kontobyte. En gammal GET får inte återställa ett äldre
-svar efter bekräftad PUT. Två representationer av samma kallelse delar skrivlås.
-
-## Separat browserpilot mot Kotlin
-
-`frontend/` hanterar UI och WebAuthn-dialogen. Kotlin hanterar Auth-anrop och
-serverlagrade sessioner; bara ett slumpmässigt sessions-ID skickas till browsern
-i en HttpOnly/Secure/SameSite=Lax-cookie utan Domain. Spring Session JDBC äger session och cookie. Provider-tokens lagras
-AES-256-GCM-krypterat i `forena.spring_session_attributes`; livscykeln lagras i
-`forena.spring_session`. En CookieSerializer-adapter krypterar Spring Sessions
-ID i cookien så att ett läst databas-ID inte kan användas direkt som credential.
-Nyckeln tillhör runtime-hemlighetshanteringen, inte databasen eller bygget.
-Cookieanrop går till samma origins `/api/*` utan redirects. Skrivningar kräver
-kanonisk Origin och `X-Forena-Request: 1`; CORS öppnas inte. Verksamhetsanrop
-binder också UI:ts konto till serversessionens konto med `X-Forena-Account`.
-Det är ett likhetskrav mot verifierad identitet, aldrig en behörighetskälla.
-Publika statiska sidor och health är öppna. Login/logout/passkey är publika
-API-rutter med CSRF-skydd. Skyddade API:er kräver fortsatt session och rättigheter.
-Passkey-registrering kräver aktiv inloggning och binder challenge till konto och
-serversession. Magic link för befintliga konton använder PKCE med krypterad
-serverlagrad verifierare och generisk bekräftelse. Kodutbyte kräver samma
-browserprofil och POST med CSRF-skydd; ett nytt sessions-ID skapas efter login.
-Vercels skyddscookie är separat från appens autentisering.
-Ett 401-svar från plattformen raderar inte appsessionen; gränssnittet reagerar
-på Kotlin-API:ts uttryckliga JSON-svar om ogiltig session.
-Fel vid hämtning av JWT-signeringens publika nycklar ger 503/no-store och
-bevarar appsessionen; signatur- och claimfel ger fortsatt 401. Ingen begäran
-släpps igenom när nycklar inte kan verifieras. Auth-diagnostik loggar bara fasta
-felkategorier för TLS, timeout, HTTP/transport, token/claims och saknad Bearer,
-aldrig tokens, claims, URL:er, exceptiontext eller stacktraces.
-Auth-klientens truststore förenar Java-rötter, containerns system-CA och
-plattformens uttryckliga CA-fil. Samma klient används för JWKS och `/user`;
-värdnamnsverifiering och certifikatkedjekontroll behålls. Saknad/felaktig
-uttrycklig CA-konfiguration stoppar start. Release-health kontrollerar också
-hämtningen av publika Auth-nycklar, utan detaljer i det publika svaret.
-Klientens sessionsdata är ingen behörighetskälla;
-Kotlin verifierar JWT, aktuell Auth-session, lokala spärrar och personåtkomst.
-Auth-user_metadata används inte för behörighet. Runtimekonfigurationen är
-strikt publik och avgränsad till det nya projektet. Privata vyer avmonteras
-vid utloggning, nekad session och kontoändring; ingen verksamhetsdata cachas i
-service worker. Gamla pilotens localStorage-session rensas vid start; användaren
-loggar in på nytt. Inga tokens sparas i browserlagring. Sessionen varar högst
-24 timmar från inloggningen med högst 24 timmars inaktivitet som standard.
-Sessionscookien är beständig i samma 24 timmar så att webbläsaren kan stängas.
-Delade PostgreSQL-radlås serialiserar förnyelse över instanser; utgångna rader städas
-varje minut när runtime kör. [Detaljer och driftskrav](migration/web-sessions.md).
-Separata Bearer-integrationer behåller sin befintliga verifiering och får inte
-kombineras med appens sessionscookie. Den gamla
-Next-appens autentisering och kanaler har fortsatt sin befintliga modell.
-
-
-Det separata Kotlin-API:t för familjens kallelsesvar finns i `backend` och
-är ännu inte aktiverat i webben. Det använder ett nytt privat schema enligt
-[ADR-010](migration/decisions.md). Enligt ADR-012 ligger dess behörighet i Kotlin:
-konto/session, aktiva familjekopplingar samt organisationsgränser kontrolleras
-för läsning och skrivning. Ingen RLS används i detta privata schema. Det får
-inte exponeras i Data API och klientroller har inga grants. Enligt ADR-013
-äger `@Service`/`@Transactional` hela svarsflödet: inga egna databasfunktioner,
-procedurer eller verksamhetstriggers används. Historiken får verifierat konto-ID;
-ADR-014 tar bort inloggningssessionen från affärsdata. Sessions-ID finns fortsatt
-i verifierad token och används för lokal sessionsspärr. Runtime får aldrig schemaägar- eller service-role-credentials.
-Se [API:ts säkerhetsgränser](../backend/README.md), särskilt begränsningen
-kring extern Auth-revokering före pilot. ADR-016 tillför onlinekontroll via
-Supabase `/user` utan adminnyckel eller Auth-tabellgrants. Lokala prov och
-[verkligt Auth-only-prov samt hela Kotlin-/databasprovet](migration/target-auth-lifecycle.md)
-är gröna i målprojektet. Browser, övriga Auth-metoder och driftsatt runtime
-är fortsatt separata aktiveringsgrindar.
-Det avskilda [Next-/browserprovet](migration/browser-participation.md) använder
-aktuellt `getUser()` och samma SSR-sessions bearer-token. Kotlin kontrollerar
-identitet och familj igen. Backendval och API-origin kommer enbart från
-servermiljön; browserns headers kan inte välja mål eller identitet. Skrivningens
-Origin jämförs med kanonisk `SITE_URL`. Inga cookies, adminnycklar eller
-databascredentials vidarebefordras. Tekniska fel ger 503/no-store utan retry
-eller legacy-fallback; ordinarie routing är fortsatt oförändrad.
-Gamla appens kontroller nedan gäller
-fortsatt dess befintliga databas och kanaler.
-
 Förena hanterar uppgifter om barn, vårdnadshavare, ledare och andra medlemmar.
 Det kan även finnas personer med skyddade personuppgifter. Säkerhet och
 integritet är därför en del av domänarkitekturen och inte enbart ett lager runt
@@ -251,8 +14,8 @@ innebära att information exponeras.
 - Ge varje användare minsta nödvändiga behörighet.
 - Härled organisation och åtkomst från den autentiserade användaren; lita inte
   på ett organization-, team- eller person-id enbart för att klienten skickar det.
-- Kontrollera behörighet i applikationslagret. Gamla appens direktåtkomst via
-  Supabase skyddas också av RLS; det privata Spring Boot-API:t följer ADR-012.
+- Kontrollera behörighet i applikationslagret. RLS skyddar även direktåtkomst
+  via Supabase.
 - Logga säkerhetsrelevanta läsningar, inte bara ändringar.
 - Använd inte produktionsdata i utvecklings- eller testmiljöer.
 - Skicka minsta möjliga mängd persondata till externa tjänster, inklusive LLM.
@@ -315,6 +78,18 @@ när den aktuella funktionen och användarens behörighet kräver det.
 Det bör utredas om Identity Vault ska vara en logisk säkerhetsgräns i samma
 databas eller en starkare fysisk separation. RESTRICTED-data ska inte spridas
 till den vanliga domänmodellen.
+
+### Personåtkomst
+
+Godkänd målbild 2026-10-30, ännu inte implementerad genom specarbetet:
+[Mitt konto](specs/mitt-konto.md) reglerar självservice för godkända
+vårdnadshavare före 18 år och separat, återkallelig följaråtkomst efter
+den myndigas godkännande per klubb. Följaråtkomst ger endast läsning av
+publicerade lagmatchers tid, plats och resultat, inte personens kallelser,
+svar, kommentarer, närvarohistorik eller skrivåtgärder. Förlorad
+vårdnadshavaråtkomst tillåter inga fortsatta ändringar av barnuppgifter.
+Sammankoppling av klubbarnas barnposter ger inte nya rättigheter och
+ska inte härledas automatiskt från namn, födelsedatum eller e-post.
 
 ## Skyddade personuppgifter
 
@@ -553,76 +328,20 @@ ska styra listfilter och anropsauktorisering med befintliga domänkontroller
 bevarade. Paketverktyg kräver dessutom rätt disciplin och effektivt aktiverad
 capability för samma behöriga lag. Utan lagavgränsning räcker minst ett sådant
 lag för listning; varje anrop kontrollerar sitt konkreta mål på nytt även efter
-återkallning eller inaktivering. Befintlig gemensam katalog nedan är nuläge,
-inte målmodellens tillåtna MCP-exponering.
+återkallning eller inaktivering.
 
-I Kotlin-backenden hanterar Spring AI MCP-protokollet genom en stateless
-WebMVC-transport på `/api/mcp`. Spring Securitys Resource Server kräver en opak
-OAuth-token med `mcp:read`; Spring Authorization Server äger samtycke och grants.
-Tokenkontrollen verifierar aktuell grant, konto, sessionsversion och exakt
-resource. Browsercookies ger ingen MCP-åtkomst. `list_my_activities` återanvänder
-personöversiktens behörighetskontroller och lämnar högst 50 aktiviteter utan
-personnamn, kontaktuppgifter eller svarskommentarer. MCP-SDK:ns
-`DefaultServerTransportSecurityValidator` kontrollerar `Origin` mot appens
-konfigurerade origin; saknad eller blank `Origin` tillåts. Ett servletfilter
-behåller gränsen på 64 KiB och `Cache-Control: no-store`. Servern anropar ingen
-AI-modell.
+På `/api/mcp` kontrollerar Next värd och origin samt OAuth-tokenens
+signatur, giltighet, utfärdare och resurs. Token måste stämma med ett
+lagrat samtycke för användaren och klienten. En webbkaka eller en
+Supabase-token ensam ger ingen MCP-åtkomst. Verktygen använder den
+inloggades Supabase-session och kontrollerar aktuell behörighet för
+den begärda operationen. Ett tidigare sökresultat ger ingen åtkomst.
 
-MCP och klubbassistenten delar samtliga 14 läsverktyg från `SharedActivityTools`
-och `AssistantReadTools` genom en gemensam `AssistantToolCatalog`. Det omfattar
-laglista, lag- och redigeringsunderlag, aktiviteter, behörighetsskyddade
-namnlistor, dokument, medlemsuppdrag, kallelsesvar med kommentarer, närvaro,
-historik, arbetspassunderlag och verksamhetssignaler. Alla läsningar använder
-domäntjänsternas aktuella åtkomstkontroller; `mcp:read` ersätter ingen
-verksamhetsbehörighet. Kallelsesvar gäller egna personer eller hela aktiviteten
-vid aktuell `invitation.manage`. Närvarolistor kräver `attendance.manage`;
-historikens närvaro- och arbetsdelar kräver respektive behörighet. Dokument
-filtreras efter klubb, lag/sektion och tillämplig målgrupp; medlemsuppdrag kräver
-klubb-/sektionsadministration eller aktuell `roster.manage` för valt lag.
-Lagmedlemmars namn kräver aktuell `roster.manage`; ja-svarens namn kräver
-`invitation.manage` för aktivitetens verkliga lag. Samtal och assistentminnen
-exporteras inte och inga skrivverktyg registreras. OAuth-samtycket beskriver
-den samlade läsåtkomsten. Båda vägarna använder en
-serverägd `AssistantToolScope` med verifierad aktör. Klubbassistentens scope
-begränsar dessutom klubb och eventuellt lag utöver kontots vanliga behörighet;
-modellens argument kan inte bredda den avgränsningen. Aktör och token skickas
-aldrig till modellen som verktygsargument eller schema.
-
-Verktygens resurs- och scopekontroller samlas i `AssistantToolAccessService`;
-filtrering och nekande kontroll utgår från samma `AssistantToolScope`-predikat.
-Verksamhetsreglerna ligger kvar i domäntjänsterna. Klubb-/sektions- och
-lagadministratörsfakta samlas i `AdministrationAccessService`, med separata
-beslut för struktur och verksamhet. Samlad lagbehörighet och enskild kontroll
-använder samma SQL-predikat och permissionnycklar från `TeamPermission`.
-Återanvändning av rättighetsunderlag gäller bara den pågående operationen;
-återkallning kontrolleras på nytt vid nästa kommando eller verktygsanrop.
-
-Modellens verktygsflöde har gränser för antal anrop, argument, resultat och
-samlad kontext. Okända verktyg kan inte slås upp utanför den erbjudna katalogen.
-Gateway-transporten följer inga omdirigeringar och läser högst 256 KiB per svar.
-SDK-loggning och Spring-adapterns promptloggning är avstängda; tekniska fel
-översätts till neutrala svar utan modellunderlag, token eller databasdetaljer.
-
-Den äldre Next-serverns MCP-adapter verifierar explicit bearer-token för en
-användare och använder en request-lokal Supabase-klient med publishable key och
-samma token. Cookie-auth
-eller service role accepteras inte. Verktygen kontrollerar aktuell lagbehörighet
-och RLS gäller för samtliga läsningar. Familjer får endast egna kallelsesvar;
-trupp- och deltagarnamn kräver särskilda lagbehörigheter. Privata kommentarer,
-kontaktuppgifter, personnummer och assistentminnen exporteras inte. Verktygen
-skriver inte verksamhetsdata och aktivitetsförslag kräver granskning i appen.
-
-MCP-anrop loggas med verktygsnamn, användar-id, utfall och latens utan token,
-argument eller medlemsdata. Origin begränsas till appens konfigurerade URL och
-svar får inte cachas. OAuth-discovery och samtycke är opt-in med en klientlista
-och exakt resource-audience. `FORENA_MCP_RESOURCE_URL` och
-`FORENA_MCP_OAUTH_ISSUER_URL` är uttryckliga serverinställningar för separata
-publika adresser. HTTPS krävs i produktion; credentials, query och fragment
-nekas. Issuer-värdet bevaras exakt. Ingen inkommande Host används för
-OAuth-identiteterna och issuer-inställningen byter inte betrodd Auth-backend.
-Produktions-OAuth kräver separat konfiguration och RLS-granskning; omedelbar
-sessionsåterkallning återstår. Se [MCP](mcp.md).
-
+För aktivitetsändringar krävs granskning och ett uttryckligt godkännande
+i Förena. Intern närvaro kan sparas på uttrycklig begäran med separat
+skrivbehörighet och `attendance.manage`. Se [MCP-servern](mcp.md)
+för regler per operation och [anslutningsguiden](mcp-chatgpt.md) för
+konfiguration, samtycke och lagring.
 
 ## Aktivitetsdeltagare över laggränser
 
@@ -644,14 +363,12 @@ familjeidentiteter, verifierar rätt att boka för personen och låser aktivitet
 under varje ändring. Förslag gäller specifika platsrevisioner och kan inte
 återanvändas mot senare tilldelningar. Se [bemanningsschema](activity-duty-schedule.md).
 
-Den planerade namn- och kontaktvisningen i React/Kotlin preciseras i
+Den planerade namn- och kontaktvisningen preciseras i
 [Arbetspass och bemanning](specs/arbetspass-och-bemanning.md). Specen skiljer
 aktiva lagmedlemmar och deras registrerade målsmän/ombud samt behöriga ledare
 från personligt kallade gäster utan lagrelation. De senare ska fortsatt inte
 få andra familjers namn eller kontaktuppgifter. Den beslutade läsinsynen ger
-inte rätt att ändra andra familjers bokningar. Detta beskriver kravbilden;
-äldre appens anonymisering och faktisk migrationsstatus ändras inte genom
-specarbetet.
+inte rätt att ändra andra familjers bokningar. I dag anonymiserar appen uppgifterna.
 
 Assistentens uppgiftsverktyg har bara läsning och förhandsgranskning. Masskapande
 bekräftas via autentiserat serveranrop; databasen verifierar `invitation.manage`,
@@ -981,79 +698,6 @@ Grupproll är en explicit konfiguration, inget bevis för deltagarnas rättighet
 grupptext och gruppkommandot `/ask` skickas därför inte till modellen.
 Utkast bekräftas i Förena. Se [Telegram](telegram.md) för aktivering och gränser.
 
-## React/Kotlin: första administratören och rollkedjan
-
-M09:s bootstrap kräver en aktiv, verifierad Spring-identitet vars e-postadress uttryckligen anges i `FORENA_INITIAL_SYSTEM_ADMIN_EMAIL`. En bekräftad, transaktionell engångsaktivering är tillåten bara innan bootstrap har förbrukats och när plattformsroller saknas. Ett konfigurerat namn, ett klientfält eller det första registrerade kontot ger aldrig i sig en roll.
-
-Systemrollen ger strukturadministration och plattforms-/klubbrollhantering, inte automatiska verksamhetsrättigheter. Klubb-, sektions- och lagbehörighet är skilda, kontrolleras mot aktuell databas och är avgränsade till rätt mål. Lagrollen har egna giltighetsdatum och egen personkoppling; målsmansåtkomst och vanlig läsning ger inte skrivrätt. Rollens egen lästilldelning kan återkallas utan att oberoende läsåtkomst påverkas.
-
-Lagets metodskydd använder `@PreAuthorize` och den gemensamma komponenten
-`TeamAccessService`, med typade `TeamPermission`-värden. Kontrollerna görs för
-den serverhärledda aktören och den verkliga lag-/aktivitetskopplingen. Samma
-komponent används för webb, MCP och Telegram när respektive nytt kommando
-godkänns före låsväntan (ADR-026). Proxygränser och kanalidentitet beskrivs i
-[implementationsguiden](migration/assistant-telegram.md#metodskydd-och-lagbehörigheter).
-
-Rolländringar sparar aktör, operation, mål, berört konto, kanal, tid och korrelations-ID utan lösenord, token eller privata kommentarer. Sista administratören skyddas och beroenden hindrar strukturradering. Befintliga verifierade konton kan tilldelas roller efter uttrycklig bekräftelse; e-post används för att identifiera det valda kontot, aldrig för automatisk sammanslagning med befintliga personer. [Körguide](migration/activity-management.md).
-
-## Svarstid och ledarundantag i Kotlin
-
-`InvitationService` stoppar svar och kommentarsändringar vid sista svarstid.
-Aktuell `activity.manage` för aktivitetens lag ger ett undantag. Behörigheten
-kontrolleras genom `ActivityManagementService` före väntan på aktivitetslåset,
-med samma person-/lag-/datumregler som redigeraren. En guardianship-koppling
-eller en visad Ledare-etikett är inte en behörighetskälla.
-
-Undantaget vidgar aldrig vilka personer kontot får svara för. Personåtkomst,
-aktiv session, skickad kallelse och aktivitetens livscykel kontrolleras fortsatt;
-inställda eller avslutade aktiviteter är låsta även för ledare. Läsmodellens
-`can_manage_activities` styr UI men ersätter ingen serverkontroll.
-
-## Kotlin: administration av truppen
-
-API:t för `/api/teams/{id}/roster` kräver aktiv session och serverkontrollerad
-`roster.manage` för det valda laget. En ledar-/spelar-/målsmansroll och
-`activity.manage` ger inte i sig rättigheten. Personbundna tilldelningar kräver
-aktuell egen personkoppling; delegation är ingen administrativ fullmakt.
-Systemadmin ger ingen automatisk verksamhetsåtkomst. Skrivningar kontrollerar
-session och rättighet före lagets radlås. Därefter återläses gruppens data och revision.
-
-Alla personval verifieras mot lagets datumgiltiga aktiva trupp. Grupp-ID,
-organisation och `kind=group` kontrolleras på servern. Grupprevision och ett
-transaktionsgemensamt laglås hindrar förlorade uppdateringar; namn, urval och
-revisionspost återställs tillsammans vid fel. Gruppborttagning lämnar
-medlemskap orörda. Kontaktuppgifter och barn lämnas bara genom den behöriga
-truppsnapshoten; barn i andra lag följer inte med. Alla svar är `no-store`.
-Migration 017 behåller befintliga separata owner-/runtime-roller och gör inga
-klientgrants eller nya RLS-policyer. Browsertransporten tillåter bara exakta
-API-rutter och binder varje skrivning till den inloggade kontots identitet.
-
-### Direktregistrering och personliga kontoinbjudningar i Kotlin
-
-Direktregistrering och utskick kräver `roster.manage`, aktiv session, strikt
-Origin och kontobunden skrivning. Personval begränsas till samma förening och
-sökresultat till namn, ID och födelsedatum. Dubblettkontroll sker även på servern;
-roll tillåts bara som `participant` eller `leader` och ger inga adminrättigheter.
-Lag- och personlås samt beständigt request-ID skyddar samtidiga kommandon.
-Retroaktiva medlemsstarter nekas och framtida start ger ingen tidig lagåtkomst.
-
-Den sjudagars inbjudan binds till person, lag, e-post och inbjudare. Nytt utskick
-återkallar tidigare oaccepterade länkar för personen. Rå länk lagras bara krypterad
-i auth-mejlkön; HMAC lagras på inbjudan. Publik förberedelse begränsas av samma
-beständiga anropsbudget som auth och sparar bara inbjudans ID i serverns session.
-Läsning/förberedelse ger aldrig åtkomst och förbrukar inte inbjudan.
-
-Acceptans är en separat autentiserad, kontobunden POST. Kontots egen verifierade
-adress måste matcha mottagaren. Inbjudarens konto och tilldelningsrätt, aktuell
-inbjudan, beständigt skickat utskick och medlemskapet kontrolleras under lås.
-Egen personåtkomst och acceptans sparas atomärt. Ett redan kopplat konto får
-inte tas över eller få adressen ändrad av en lagadministratör. En accepterad
-inbjudan får inte senare återaktivera borttagen personåtkomst. Ett barn använder
-egen verifierad adress för eget konto; en förälders adress är ingen ersättning.
-
-Migration 026 ger inga publika klientgrants. Auth-länkar, inbjudningskoder och
-persondata får inte loggas utanför den befintliga lokala testmejladaptern.
-
 ## Kalenderns historik och närvaro
 
 Månadsurvalet kräver samma aktuella session och personåtkomst som översikten.
@@ -1065,91 +709,17 @@ Supabase-läsningen använder användarens klient, RLS och personavgränsade
 närvarofrågor; ingen service-nyckel används. Målgruppshjälparen lämnar endast
 aktivitets-ID och ledarklassificering inom autentiserad föreningsåtkomst.
 
-Kotlin återanvänder närvarodialogen genom en kontobunden transport.
-`attendance.manage` kontrolleras separat från aktivitets-/kallelserätt;
-rapportering godkänner session och behörighet före låsväntan, låser aktiviteten,
-validerar personurvalet och sparar rapport och närvaro i en transaktion.
-Närvarospecens K-003, K-006 och K-012 utökar detta tidigare begränsade urval:
-`attendance.manage` ger den fullständiga närvarolistan med kallade gäster och
-separata kallelsesvar, utan krav på `invitation.manage`. Den ger ingen rätt att
-skapa kallelser eller ändra svar. Hela det bedömda urvalet sparas tillsammans
-med revisionshistoriken enligt K-004 och K-013.
-
 Borttagning efter kallelseutskick stoppas under aktivitetslåset, oberoende av
 om någon svarat. Inställning bevarar kallelser, svar och historik.
-Raderade aktiviteter ger 404 även i personens kallelse-API, oberoende av
-den tidigare planerade utskickstiden. Tillåtna åtgärder från läs-API:t är
-endast UI-underlag; mutationen kontrollerar alltid
-aktuell utskicksstatus och behörighet på nytt. Kontoseparerade filter i
-localStorage innehåller endast person-/lag-ID:n och ger ingen dataåtkomst.
+Servern kontrollerar aktuell utskicksstatus och behörighet vid varje
+ändring. Kontoseparerade filter i localStorage innehåller endast person-
+och lag-ID:n och ger ingen dataåtkomst.
 
-## Kotlin: närvaroregistrering
-
-Närvarolista, medlemskandidater, korrigering och historik kräver aktuell
-`attendance.manage` för aktivitetens faktiska lag, både vid GET och PUT.
-Kallelsens aktivitetsroll och egen/delegerad personåtkomst ger ingen sådan
-rättighet. Klubb-, sektions- och lagadministration följer samma behörighetskälla
-som övriga verksamhetskommandon; systemrollen ger ingen automatisk åtkomst.
-
-Skrivningar godkänner session och rättighet före aktivitetslåset. Ett godkänt
-kommando får slutföras även om åtkomsten återkallas under väntan; nästa
-kommando kräver ny kontroll enligt ADR-026.
-Starttid, inställningsstatus, personurval och rapportrevision kontrolleras på
-servern. Revision 0 betyder att ingen rapport har lästs; den kan inte skriva
-över en redan skapad rapport. Tom närvaro kräver uttrycklig bekräftelse.
-Hela sparandet inklusive historik återställs vid databasfel. Fel lämnar inte
-ut SQL eller interna undantagsmeddelanden.
-
-Tillägg tillåts bara för befintlig person i samma organisation och med aktivt,
-datumgiltigt medlemskap i ett lag i aktivitetens sektion. Redan kallade gäster
-behålls separat i grundurvalet. Godtyckliga klient-ID:n valideras på nytt;
-inget medlemskap eller kallelsesvar skapas/ändras genom närvarokommandot.
-Migration 019 bevarar privata schema-/runtimegränser och inför inga klientgrants.
-
-Historiken visar rapportörens aktiva personnamn inom organisationen, annars
-”Användare utan visningsnamn”. Varken nya historikposter eller migrationens
-baslinje hämtar kontots e-postadress som reservnamn. Rapportörens konto-ID
-bevaras för spårbarhet; importerade poster kan använda detta ID som reservnamn.
-
-Personligt kalenderunderlag lämnar bara närvarostatus för personer som kontot
-redan får företräda, utan ledarens personlista eller historik. Alla API-svar
-är `no-store`; React binder transporten till exakt API-rutt och aktuellt konto.
-
-## Mitt konto: transaktioner och säkerhetsändringar
-
-Personrevisioner och lås skyddar kontots och barnets uppdateringar mellan
-klubbar. Aktuell relation, ålder och session kontrolleras efter låsväntan.
-Följaråtkomst efter 18 år har en egen tabell och en begränsad matchprojektion;
-den är aldrig en `person_access`-fullmakt. Kontaktändringar påverkar inte
-barnets autentisering.
-
-Följarförfrågningar kräver en kvarvarande aktiv vårdnadshavarlänk; en
-åldersgräns och en uttryckligt återkallad relation är olika tillstånd.
-Följarbeslut och klubbens profilkommandon kontrollerar session och aktuellt
-mandat efter sina skrivlås. Klubbrättelser nekar framtida födelsedatum enligt
-klubbens tidszon. En ännu behörig förälder får enligt Mitt konto K-028 ändra
-födelsedatum; ändringen loggas och åldersgränsen räknas om direkt. Efter
-åtkomstförlust krävs klubbens rättelse.
-
-Profil- och förslagskommandon har separata globala, klient- och kontobudgetar.
-Samma väntande vårdnadshavarförslag återanvänds och databasen tillåter högst en
-väntande rad per person, e-postadress och operation. Servicen begränsar antalet
-väntande förslag till 100 per person under personlåset. Historik och klubbens
-väntande förslag hämtas i sidor om högst 100 rader; äldre historik bevaras.
-
-Säkerhetsändringar använder fem minuters lösenords-/passkeyverifiering, aktuell
-session och kontolås. E-postlänkar är HMAC-skyddade, kontobundna,
-sessionsbundna, ersättbara och engångsgiltiga i 30 minuter. Andra sessioner
-återkallas vid e-post-/lösenordsbyte; återställning ändrar generationen för
-alla sessioner. Passkeyfiltren behåller Spring-ägarprövningen och delar
-kontolåset med övriga säkerhetskommandon.
-
-Automatisk kontorensning behåller klubbarnas personposter och delade historik.
-En tömd/inaktiverad UUID-rad möjliggör historikens referenser utan giltig
-inloggning. Ny registrering får inte dessa rättigheter. Se
-[detaljer, inventerade beroenden och driftvillkor](migration/account-profile.md).
-En utgången frist som upptäcks vid profilläsning rensar kontot även när svaret
-är 401. Migreringen aktiverar livscykeln för äldre konton med historiska
-godkända länkar/roller, inklusive inaktiverade och åldersutgångna länkar.
-Redan frånkopplade äldre konton får en full övergångsfrist från införandet,
-eftersom den ursprungliga frånkopplingstidpunkten kan saknas.
+Närvarodialogen läser och sparar via `/api/activities/{activityId}/attendance`.
+Båda anropen kräver `attendance.manage` för aktivitetens lag.
+`read_activity_attendance` avgränsar deltagarlistan. Dialogen skickar
+`reportedAt` och `rosterVersion` vid sparande så att ändringar av rapporten
+eller deltagarlistan upptäcks. `replace_activity_attendance` kontrollerar
+behörighet igen under aktivitetslåset. Den nekar en helrapport för en
+framtida eller inställd aktivitet och om ledaren saknar åtkomst till någon
+deltagare. Rapport och markeringar sparas i samma transaktion.

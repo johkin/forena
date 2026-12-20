@@ -37,25 +37,6 @@ it("prevents a second write while one is in flight",async()=>{
 it.each([{readOnly:true},{demo:true}])("does not write in read-only or demo mode",props=>{
  const fetch=vi.fn();vi.stubGlobal("fetch",fetch);const buttons=render(props).filter(e=>e.type==="button");expect(buttons.every(b=>b.props.disabled)).toBe(true);(buttons[0].props.onClick as ()=>void)();expect(fetch).not.toHaveBeenCalled();
 });
-it("blocks new participant acceptances at capacity but keeps withdrawals and leader answers available", () => {
-  hooks.index=0;
-  const full=elements(OverviewInvitationResponse({item,readOnly:false,full:true}));
-  expect(full.find(e=>e.props["data-response"]==="accepted")!.props.disabled).toBe(true);
-  expect(full.find(e=>e.props["data-response"]==="declined")!.props.disabled).toBe(false);
-  hooks.index=0;
-  const leader=elements(OverviewInvitationResponse({item:{...item,invitation:{...item.invitation!,consumes_capacity:false}},readOnly:false,full:true}));
-  expect(leader.find(e=>e.props["data-response"]==="accepted")!.props.disabled).toBe(false);
-});
 it("shows a duty-only person without response buttons or invented invitation",()=>{
  expect(render({item:{...item,invitation:undefined,hasDutyAssignment:true}}).filter(e=>e.type==="button")).toHaveLength(0);
-});
-
-it("uses the authenticated Kotlin request for a direct invitation without sending comments",async()=>{
- const request=vi.fn().mockResolvedValue({ok:true});
- hooks.index=0;
- const invitation={id:"invitation-two",person_id:"person-two",name:"Ombudets person",response:"pending" as const,response_comment:null,consumes_capacity:true};
- const tree=elements(OverviewInvitationResponse({invitation,readOnly:false,request}));
- (tree.find(e=>e.props["data-response"]==="accepted")!.props.onClick as ()=>void)();
- await vi.waitFor(()=>expect(request).toHaveBeenCalledOnce());
- expect(request).toHaveBeenCalledWith("/api/invitations/invitation-two/respond",expect.objectContaining({method:"PUT",body:JSON.stringify({response:"accepted"})}));
 });

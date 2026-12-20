@@ -1,4 +1,3 @@
-import type { NavigationLink } from "./navigation-link";
 import type { ReactNode } from "react";
 import type { ClubStructure } from "../lib/club-administration";
 import { TimeZoneSelect } from "./time-zone-select";
@@ -9,11 +8,11 @@ type FormAction = (form: FormData) => void | Promise<void>;
 /** Canonical club/section forms; hosts adapt commands without rebuilding the layout. */
 export function ClubStructureAdministration({ structure, disciplines, system = false, slugField,
   saveClub, saveSection, deleteSection, assistantNameAvailable = true, canManage = true,
-  pending = false, teamHref, sectionTools, canManageTeams, canDeleteSection, linkComponent: Link = "a",
+  pending = false, teamHref, sectionTools, canManageTeams, canDeleteSection,
 }: {
   structure: ClubStructure; disciplines: { id: string; name: string }[]; system?: boolean; slugField: ReactNode;
   saveClub: FormAction; saveSection: FormAction; deleteSection: FormAction; assistantNameAvailable?: boolean;
-  canManage?: boolean; pending?: boolean; teamHref?: (sectionId: string) => string; sectionTools?: (sectionId: string) => ReactNode; canManageTeams?: (sectionId: string) => boolean; canDeleteSection?: (sectionId: string) => boolean; linkComponent?: NavigationLink;
+  canManage?: boolean; pending?: boolean; teamHref?: (sectionId: string) => string; sectionTools?: (sectionId: string) => ReactNode; canManageTeams?: (sectionId: string) => boolean; canDeleteSection?: (sectionId: string) => boolean;
 }) {
   const { organization, sections } = structure;
   const identity = <><input type="hidden" name="organizationId" value={organization.id} /><input type="hidden" name="administrationScope" value={system ? "system" : "club"} /></>;
@@ -29,7 +28,7 @@ export function ClubStructureAdministration({ structure, disciplines, system = f
     <section className="club-admin-section"><h2>Sektioner</h2>
       <p>Disciplinen gäller alla lag i sektionen. Sektionens adress behålls när namnet ändras. En sektion med lag eller sparat underlag kan inte byta disciplin.</p>
       <div className="club-section-list">{sections.map(section => <article key={section.id} className="club-section-card" aria-label={`Sektion ${section.name}`}>
-        <h3>{section.name}</h3>{!canManageTeams || canManageTeams(section.id) ? <Link className="secondary" href={teamHref ? teamHref(section.id) : `/o/${organization.slug}/s/${section.slug}/admin/teams`}>Hantera lag</Link> : null}
+        <h3>{section.name}</h3>{!canManageTeams || canManageTeams(section.id) ? <a className="secondary" href={teamHref ? teamHref(section.id) : `/o/${organization.slug}/s/${section.slug}/admin/teams`}>Hantera lag</a> : null}
         <p>{section.teamCount} lag · /o/{organization.slug}/s/{section.slug}</p>
         {canManage ? <><form action={saveSection} className="application-form">{identity}
           <input type="hidden" name="sectionId" value={section.id} /><input type="hidden" name="slug" value={section.slug} />

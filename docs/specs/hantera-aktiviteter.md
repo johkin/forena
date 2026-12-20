@@ -1,8 +1,11 @@
 # Skapa och redigera aktiviteter
 
+> Uppgifter om React/Kotlin, dess tester och leveranser gäller ett avslutat
+> [migreringsarbete](README.md#historiskt-underlag). Dagens app kör Next.js och Supabase.
+
 - Status: Redo
 - Senast uppdaterad: 2026-11-03
-- Berörda dokument: [Aktivitetshantering i React/Kotlin](../migration/activity-management.md), [Arkitektur](../architecture.md#redigering-av-befintlig-serie), [Designregler](../design-spec.md), [Tidsregler](../activity-time-rules.md), [Bemanningsschema](../activity-duty-schedule.md), [Kalender](kalender-vy.md), [Närvaro](narvaroregistrering.md), [AI-assistent](ai-assistent.md)
+- Berörda dokument: [Arkitektur](../architecture.md#redigering-av-befintlig-serie), [Designregler](../design-spec.md), [Tidsregler](../activity-time-rules.md), [Bemanningsschema](../activity-duty-schedule.md), [Kalender](kalender-vy.md), [Närvaro](narvaroregistrering.md), [AI-assistent](ai-assistent.md)
 - Implementation och verifiering: K-001–K-047 och AK-001–AK-050 godkändes 2026-10-27. Kompletteringen enligt issue #141 och preciseringarna av tidigare krav slutbekräftades 2026-11-01. Hela specen K-001–K-055 och AK-001–AK-061 är godkänd. Ingen implementation beställd för denna spec. Befintlig funktion och tidigare lokal iOS-anpassning är separata från nya krav.
 
 ## Problem och mål

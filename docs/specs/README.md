@@ -46,6 +46,14 @@ Exempel på implementation:
 
 > Implementera `docs/specs/hantera-trupp.md` och skapa en PR mot `main`.
 
+## Historiskt underlag
+
+Förena kör Next.js och Supabase. Vissa specar bevarar intervjusvar,
+krav och verifieringsresultat från den avvecklade Kotlin-servern och
+Vite-klienten. Dessa resultat gäller bara den version som då provades.
+Kontrollera dagens stöd mot [arkitekturen](../architecture.md), koden
+och testerna innan du bedömer vilka krav som återstår.
+
 ## Sparade specar
 
 - [Rotationsträning – planering, kallelser och uppföljning](rotationstraning.md) – Redo, godkänd spec för rotationsperioder, veckofördelning, familjebyten, kallelser, närvaro och ledarens veckovy.
