@@ -59,7 +59,8 @@ knapparnas sidopadding minskas men tryckytan är minst 44 × 44 px och radien
 12 px. Långa namn får radbrytas. Vid mycket smalt utrymme eller förstorad text
 får knapparna flytta ned för att undvika överlappning och horisontell scroll.
 
-Ett bekräftat svar uppdaterar personraden, svarsfiltrets urval och räknare.
+När servern bekräftar svaret uppdateras personraden, svarsfiltrets urval och
+räknaren direkt i både agendan och kalendern.
 Aktiviteten ligger kvar i urvalet tills inga relevanta kallelser återstår;
 den finns fortfarande bland alla aktiviteter. Kommentar bevaras vid snabbsvar.
 Samma kallelse är låst under skrivning, andra personers
@@ -146,9 +147,10 @@ använder bottennavigation enligt beslutet nedan.
 Inloggade fullständiga vyer har en fast bottenmeny under 768 px med
 **Min översikt**, **Mina lag** och **Meny**. Mina lag öppnar en egen panel
 ovanför bottenmenyn med användarens och barnens lag, grupperade per förening
-med roller och direktlänkar. Listan hämtas på nytt varje gång panelen öppnas
-från den autentiserade personliga översikten, även från klubb-, lag- och
-administrationssidor. Laddning, tom lista och hämtfel med återförsök visas
+med roller och direktlänkar. Panelen visar direkt den lista som finns i
+minnet för aktuellt konto, även från klubb-, lag- och administrationssidor.
+Om listan är inaktuell uppdateras den i bakgrunden. När underlag saknas
+visas laddning. Tom lista och hämtfel med möjlighet att försöka igen visas
 uttryckligen. Ingen tidigare lista visas vid fel. Ett lagval stänger panelen
 och öppnar lagets befintliga sida. Bottenmenyn ligger kvar under panelen.
 Meny öppnar de befintliga behörighetsstyrda alternativen i en panel från

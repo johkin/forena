@@ -1,56 +1,57 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { z } from "zod";
+import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
+import type { PersonalContext } from "@/lib/personal-context";
+import { usePersonalAccount, usePersonalContext } from "./personal-query-provider";
 
-const localDestination = z.string().startsWith("/").refine(value => !value.startsWith("//") && !value.startsWith("/\\"));
-export const myTeamsSchema = z.object({
-  organizations: z.array(z.object({ id: z.string(), name: z.string(), href: localDestination })),
-  teams: z.array(z.object({
-    id: z.string(), organizationId: z.string(), name: z.string(),
-    roles: z.array(z.string()), href: localDestination,
-  })),
-});
-export type MyTeams = z.infer<typeof myTeamsSchema>;
+type MyTeams = Pick<PersonalContext, "organizations" | "teams">;
 export type LoadMyTeams = (signal: AbortSignal) => Promise<MyTeams>;
 
-type TeamsState = { status: "loading" } | { status: "error" } | { status: "ready"; data: MyTeams };
-
-/** Load the signed-in user’s teams only when the panel opens. */
 export function MyTeamsPanel({ loadTeams, pathname }: {
-  loadTeams: LoadMyTeams; pathname?: string;
+  loadTeams?: LoadMyTeams; pathname?: string;
 }) {
-  const [state, setState] = useState<TeamsState>({ status: "loading" });
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    const controller = new AbortController();
-    loadTeams(controller.signal).then(data => {
-      if (!controller.signal.aborted) setState({ status: "ready", data });
-    }).catch(() => {
-      if (!controller.signal.aborted) setState({ status: "error" });
-    });
-    return () => controller.abort();
-  }, [loadTeams, attempt]);
+  const accountId = usePersonalAccount();
+  if (loadTeams) return <ExampleTeams loadTeams={loadTeams} />;
+  if (accountId === undefined) return <p role="status">Laddar dina lag…</p>;
+  if (!accountId) return <p role="alert">Du måste logga in.</p>;
+  return <AccountTeams accountId={accountId} pathname={pathname} />;
+}
 
-  if (state.status === "loading") return <p role="status">Laddar dina lag…</p>;
-  if (state.status === "error") return <div role="alert"><p>Dina lag kunde inte hämtas.</p>
-    <button type="button" className="secondary" onClick={() => {
-      setState({ status: "loading" });
-      setAttempt(value => value + 1);
-    }}>Försök igen</button>
+function AccountTeams({ accountId, pathname }: { accountId: string; pathname?: string }) {
+  const query = usePersonalContext(accountId);
+  return <TeamList data={query.data} failed={query.isError} retry={query.refetch} pathname={pathname} />;
+}
+
+function ExampleTeams({ loadTeams }: { loadTeams: LoadMyTeams }) {
+  const query = useQuery({
+    queryKey: ["example-teams"],
+    queryFn: ({ signal }) => loadTeams(signal),
+    gcTime: 0,
+    structuralSharing: false,
+  });
+  return <TeamList data={query.isFetching ? undefined : query.data} failed={query.isError} retry={query.refetch} />;
+}
+
+function TeamList({ data, failed, retry, pathname }: {
+  data?: MyTeams; failed: boolean; retry: () => void; pathname?: string;
+}) {
+  if (failed) return <div role="alert"><p>Dina lag kunde inte hämtas.</p>
+    <button type="button" className="secondary" onClick={() => retry()}>Försök igen</button>
   </div>;
-  if (!state.data.teams.length) return <p>Du och barnen är inte anslutna till något lag ännu. Be din förening om en ansöknings- eller inbjudningslänk.</p>;
+  if (!data) return <p role="status">Laddar dina lag…</p>;
+  if (!data.teams.length) return <p>Du och barnen är inte anslutna till något lag ännu. Be din förening om en ansöknings- eller inbjudningslänk.</p>;
 
   return <nav className="my-teams-panel" aria-label="Dina och barnens lag">
-    {state.data.organizations.map(organization => {
-      const teams = state.data.teams.filter(team => team.organizationId === organization.id);
+    {data.organizations.map(organization => {
+      const teams = data.teams.filter(team => team.organizationId === organization.id);
       if (!teams.length) return null;
       return <section key={organization.id}>
-        <h3><a href={organization.href}>{organization.name}</a></h3>
-        {teams.map(team => <a key={team.id} href={team.href} className="my-teams-panel-link" aria-current={pathname === team.href ? "page" : undefined}>
+        <h3><Link prefetch={false} href={organization.href}>{organization.name}</Link></h3>
+        {teams.map(team => <Link prefetch={false} key={team.id} href={team.href} className="my-teams-panel-link" aria-current={pathname === team.href ? "page" : undefined}>
           <span><strong>{team.name}</strong>{team.roles.length ? <small>{team.roles.join(" · ")}</small> : null}</span>
           <span aria-hidden="true">→</span>
-        </a>)}
+        </Link>)}
       </section>;
     })}
   </nav>;

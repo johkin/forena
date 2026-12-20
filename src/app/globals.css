@@ -1209,6 +1209,10 @@ button:disabled { cursor:not-allowed; }
   .mobile-bottom-navigation a:hover, .mobile-bottom-navigation button:hover,
   .mobile-bottom-navigation button[aria-expanded="true"] { color:var(--ink); background:var(--mint); }
   .mobile-bottom-navigation :focus-visible { outline:2px solid var(--ink); outline-offset:2px; }
+  /* Keep the example inside the gallery when the account already has a bottom bar. */
+  .has-mobile-navigation + .app-shell .component-gallery .topbar { position:static; height:auto; flex-wrap:wrap; }
+  .has-mobile-navigation + .app-shell .component-gallery .topbar-actions { width:100%; }
+  .has-mobile-navigation + .app-shell .component-gallery .mobile-bottom-navigation { position:static; width:100%; }
   .has-mobile-navigation .header-menu-backdrop { bottom:calc(76px + env(safe-area-inset-bottom)); }
   .has-mobile-navigation .header-menu-panel {
     inset:auto 0 0; width:100%; height:auto; max-height:calc(100dvh - 100px - env(safe-area-inset-bottom));

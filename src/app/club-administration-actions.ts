@@ -24,7 +24,9 @@ async function create(form: FormData, managed: boolean): Promise<ClubSetupState>
   const result = z.object({ id: z.guid(), slug: z.string(), teamSlug: z.string().nullable() }).safeParse(data);
   if (!result.success) return { error: "Klubben skapades men kunde inte visas. Uppdatera klubböversikten." };
   revalidatePath("/"); revalidatePath("/system/organizations");
-  redirect(managed ? `/system/organizations/${result.data.id}?created=1` : result.data.teamSlug ? `/o/${result.data.slug}/t/${result.data.teamSlug}` : `/o/${result.data.slug}/admin/sections?created=1`);
+  const { id, slug, teamSlug } = result.data;
+  if (managed) redirect(`/system/organizations/${id}?created=1`);
+  redirect(teamSlug ? `/o/${slug}/t/${teamSlug}?created=1` : `/o/${slug}/admin/sections?created=1`);
 }
 export async function createManagedClub(_state: ClubSetupState, form: FormData) { return create(form, true); }
 export async function createOwnClub(_state: ClubSetupState, form: FormData) { return create(form, false); }

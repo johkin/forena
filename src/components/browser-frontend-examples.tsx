@@ -1,5 +1,7 @@
 "use client";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { personalKeys } from "@/lib/personal-queries";
 import { ActivityReview } from "./activity-review";
 import { TeamReadConsent } from "./team-read-consent";
 import { TeamListExample } from "./team-list-example";
@@ -81,6 +83,10 @@ function PersonalHomeExample() {
   const [canManageActivity, setCanManageActivity] = useState(true);
   const items = useMemo(() => examples.map(item => ({ ...item, canManageActivity })), [examples, canManageActivity]);
   const [calendarMode, setCalendarMode] = useState("success");
+  const client = useQueryClient();
+  useEffect(() => {
+    void client.resetQueries({ queryKey: personalKeys.activities("component-gallery-example") });
+  }, [calendarMode, client, items]);
   const scope: CalendarScope = {
     people: items.filter(item => item.activity.id === "a1").map((item, index) => ({ id: item.member.id, displayName: item.member.displayName, isSelf: index === 0, teamIds: ["t1", "t2"] })),
     teams: [{ id: "t1", name: "Exempelföreningen · F2016" }, { id: "t2", name: "Exempelföreningen · Testlaget" }],

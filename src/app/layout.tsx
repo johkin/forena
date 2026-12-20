@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { AppFooter } from "@/components/app-footer";
 import { AppUpdateNotice } from "@/components/app-update-notice";
 import { PwaRegistration } from "@/components/pwa-registration";
+import { PersonalQueryProvider } from "@/components/personal-query-provider";
 import "@fontsource-variable/plus-jakarta-sans/index.css";
 import "@fontsource-variable/newsreader/index.css";
 import "./ui-styles.css";
@@ -23,9 +24,11 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="sv">
       <body>
-        <PwaRegistration />
-        <AppUpdateNotice currentVersion={process.env.NEXT_PUBLIC_APP_VERSION ?? ""} />
-        <div className="app-page">{children}</div>
+        <PersonalQueryProvider>
+          <PwaRegistration />
+          <AppUpdateNotice currentVersion={process.env.NEXT_PUBLIC_APP_VERSION ?? ""} />
+          <div className="app-page">{children}</div>
+        </PersonalQueryProvider>
         <AppFooter />
       </body>
     </html>

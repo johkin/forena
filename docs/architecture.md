@@ -52,19 +52,20 @@ kommentar bevarar den tidigare kommentaren. API:t kontrollerar att en rad faktis
 uppdaterades innan det returnerar framgång. Familjeavgränsningen behålls. Befintlig RLS styr åtkomsten och en privat
 trigger nekar svar/kommentarer för inställda eller avslutade aktiviteter;
 triggerns aktivitetslås skyddar även samtidiga livscykeländringar.
-Bekräftade svar visas lokalt och föräldravyn uppdateras från servern. Väntande
-skrivning och fel är avgränsade till personens rad.
+När servern har sparat ett svar uppdateras samma kallelse direkt i agendan
+och alla inlästa kalendermånader i fliken. Det förlänger inte tiden till
+nästa uppdatering av övriga aktiviteter. Väntande skrivning och fel är
+avgränsade till personens rad.
 
 ### Gemensamma komponenter
 
 `AppHeaderFrame` äger också inloggade fullständiga mobilvyers bottennavigation
 (Min översikt, Mina lag, Meny). Samma menyinnehåll öppnas som en nedre panel,
-och Mina lag öppnar `MyTeamsPanel` ovanför bottenmenyn. Panelen hämtar
-lag och föreningar vid öppning, avbryter vid stängning och visar laddning,
-tomt läge eller hämtfel. `/api/me/teams` använder `getPersonalTeams` och
-delar översiktens sessions-, medlemskaps- och rollkontroller med RLS.
-Anropet hämtar bara navigationsdata, utan att läsa kallelser, aktiviteter
-eller bemanningsuppdrag. Svaret cachas inte.
+och Mina lag öppnar `MyTeamsPanel` ovanför bottenmenyn. Panelen återanvänder
+översiktens lag och föreningar. Om listan saknas eller är inaktuell hämtar
+panelen den via `/api/me/teams`. Där använder `getPersonalTeams` samma
+sessions-, medlemskaps- och rollkontroller med RLS som översikten.
+Svaret innehåller inga personlistor, aktiviteter, kallelser eller bemanningsuppdrag.
 
 Menyer, header och footer ska implementeras som centrala, återanvändbara
 komponenter under `src/components`. Ett gemensamt sidskal komponerar dem i
@@ -135,8 +136,19 @@ Lagen under Mina lag härleds från aktiva familjemedlemskap och egna
 gör aktiviteten synlig men ger varken lagmedlemskap eller nya behörigheter.
 Föreningsgenvägar bygger på egna föreningsmedlemskap och familjens kopplingar.
 Aktivitetsdialogen återanvänds i familjeläge med aktivitetens verkliga klubb,
-lag och tidszon; administration sker inne på lagets sida. Stängning, push och
-återgång till appen uppdaterar serverunderlaget.
+lag och tidszon. Administration sker inne på lagets sida.
+
+`PersonalQueryProvider` håller en TanStack Query-cache i minnet per konto.
+Den serverrenderade översikten ger agendan och underlaget för lag,
+föreningar och familjefilter. Det gemensamma underlaget räknas som aktuellt
+i 15 minuter, som längst till nästa lokala datumbyte i en berörd förening.
+Agendan (`/api/me/agenda`) och varje kalendermånad (`/api/me/calendar`)
+räknas som aktuella i två minuter. Inaktuella uppgifter hämtas vid användning,
+när fliken återfår fokus eller vid återanslutning. Ingen regelbunden hämtning sker.
+
+Sparade ändringar av aktiviteter, bemanning eller närvaro och inkommande
+aktivitetsnotiser markerar agendan och kalendern som inaktuella.
+Ändrade medlemskap och roller påverkar även lag- och föreningslistan.
 
 PostgreSQL körs genom Supabase. Lokalt startar Supabase CLI en containerbaserad
 stack med databas, Auth, Storage och Studio. Schemat hanteras med SQL-migrationer
@@ -385,7 +397,7 @@ samma detaljmodal som översikten. Befintliga appfönster navigeras och fokusera
 vid tryck; mottagen push uppdaterar data utan att öppna en modal.
 Översikten visar svarsstatus. Svar och kommentar lämnas i modalen, vars API
 bara returnerar den egna personens och de egna barnens kallelser, även för
-ledare. Översikten uppdateras när modalen stängs.
+ledare. Min översikt visar det bekräftade svaret direkt efter sparandet.
 Ändrad kommentar kan sparas utan att välja svar igen. Inkommande push hämtar
 även om svaren i en öppen modal, utan att kasta osparad kommentarstext.
 

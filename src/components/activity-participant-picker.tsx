@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Member } from "@/domain/club";
 import { activityRoleLabels, activityRoles, type ActivityRole } from "@/lib/activity-participation";
+import { notifyPersonalChange } from "@/lib/personal-changes";
 
 type Candidate = { personId: string; displayName: string; teamNames: string[]; suggestedRole: ActivityRole | null };
 type Props = { activityId: string; rosterMembers: Member[]; invitedIds: string[]; onAdded: () => Promise<void> };
@@ -39,6 +40,7 @@ export function ActivityParticipantPicker({ activityId, rosterMembers, invitedId
       const response = await fetch(`/api/activities/${activityId}/participants`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ participants: choices.map(c => ({ personId: c.person.personId, role: c.role })), registerAccepted: confirmation === "register" }) });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error);
+      notifyPersonalChange("activities");
       setSelected({}); setConfirmation(null);
       setNotice(body.registeredAccepted ? "Personerna har lagts till som anmälda. Inget utskick gjordes." : `Kallelsen köades till ${body.queuedRecipients ?? 0} mottagare.`);
       await onAdded();

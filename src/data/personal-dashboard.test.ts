@@ -50,7 +50,11 @@ beforeEach(() => {
 });
 
 describe("personal team navigation", () => {
-  it("matches the dashboard's active teams without reading activities, invitations or duties", async () => {
+  it("matches the dashboard's active teams without reading activities, invitations or duties", async ({ onTestFinished }) => {
+    const referenceTime = "2026-10-12T10:00:00.000Z";
+    vi.useFakeTimers({ toFake: ["Date"] });
+    onTestFinished(() => { vi.useRealTimers(); });
+    vi.setSystemTime(new Date(referenceTime));
     state.tables.team_access_assignments = [{ id: "access", person_id: "parent", team_id: "football", starts_on: "2020-01-01", ends_on: null }];
     state.tables.memberships.push({ id: "old", person_id: "child2", team_id: "guest", role: "participant", starts_on: "2020-01-01", ends_on: "2021-01-01" });
     state.tables.activities.push(activity("guest-match", "aik", "guest"));
@@ -59,7 +63,13 @@ describe("personal team navigation", () => {
     reads.length = 0;
 
     const navigation = await getPersonalTeams();
-    expect(navigation).toEqual({ organizations: dashboard?.organizations, teams: dashboard?.teams });
+    expect(dashboard).toMatchObject({ accountId: "user", referenceTime });
+    expect(navigation).toEqual({
+      accountId: dashboard?.accountId,
+      referenceTime: dashboard?.referenceTime,
+      organizations: dashboard?.organizations,
+      teams: dashboard?.teams,
+    });
     expect(navigation?.teams.map(({ team, roles }) => [team.id, roles])).toEqual([
       ["floorball", ["Målsman"]],
       ["football", ["Målsman", "Ledare", "Lagåtkomst"]],
@@ -90,6 +100,10 @@ describe("personal cross-club dashboard", () => {
     expect(data?.organizations.map(o => o.name)).toEqual(["AIK", "UIK"]);
     expect(data?.activities.map(a => a.member.id).sort()).toEqual(["child1", "child1", "child2", "parent", "parent"]);
     expect(data?.activities.find(a => a.member.id === "child2")?.invitation?.response).toBe("declined");
+    const training = data?.activities.filter(item => item.activity.id === "training") ?? [];
+    expect(training).toHaveLength(2);
+    expect(training[0].activity).toBe(training[1].activity);
+    expect(training.map(item => item.invitation?.response).sort()).toEqual(["accepted", "pending"]);
     expect(data?.teams.find(t => t.team.id === "football")?.roles).toEqual(["Målsman", "Ledare"]);
     expect(state.calls).toContainEqual({ table: "invitations", field: "person_id", value: ["parent", "child1", "child2"] });
     expect(data?.activities.filter(a => a.activity.id === "uncalled").map(a => a.member.id).sort()).toEqual(["child1", "parent"]);

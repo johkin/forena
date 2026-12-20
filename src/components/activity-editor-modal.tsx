@@ -19,6 +19,7 @@ import { durationToMinutes, localActivityTime, normalizeActivityTimingRules, typ
 import { prepareInvitationSchedule, requireFutureSchedule } from "@/lib/activity-schedule";
 import { activityRangeDuration } from "@/lib/activity-range";
 import { useModalScrollLock } from "@/lib/use-modal-scroll-lock";
+import { notifyPersonalChange } from "@/lib/personal-changes";
 
 type Props = { mode: "create" | "edit"; organization: Organization; team: Team; members: Member[]; activity?: Activity; draft?: ActivityEditorDraft; source: "database" | "demo"; canManageInvitations: boolean; onClose: () => void; onNotice: (notice: string) => void; };
 const weekdayOptions = [[1,"Mån"],[2,"Tis"],[3,"Ons"],[4,"Tor"],[5,"Fre"],[6,"Lör"],[7,"Sön"]] as const;
@@ -184,6 +185,7 @@ export function ActivityEditorModal({mode,organization,team,members,activity,dra
       try {
         const r=await fetch(`/api/activities/${activity?.id}/series`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({preview:false,token:seriesPreview.token,changes:seriesChanges})});
         const result=await r.json();if(!r.ok)throw new Error(result.error);
+        notifyPersonalChange("activities");
         onNotice(`${result.count} aktiviteter uppdaterades.`);onClose();window.location.reload();
       } catch(error) {setError(error instanceof Error?error.message:"Serien kunde inte sparas.");invalidatePreview();} finally {setPending(false);}
       return;
@@ -199,10 +201,12 @@ export function ActivityEditorModal({mode,organization,team,members,activity,dra
       startsAt: occurrence.startsAt,
       endsAt: occurrence.endsAt,
     };
+    let activitySaved = false;
     try {
       const response=await fetch(endpoint,{method:mode==="edit"?"PUT":"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
       const result=await response.json();
       if(!response.ok){setError(result.error??"Aktiviteten kunde inte sparas");return;}
+      activitySaved = true;
       const savedActivityId=activity?.id??result.activity?.id;
       if(savedActivityId&&invitationMode!=="none"&&mode==="edit"){
         const invitationResponse=await fetch(`/api/activities/${savedActivityId}/invitations`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(invitationMode==="now"?{mode:"now",personIds:[...selectedPeople]}:{mode:"schedule",audience:"selection",selection:payload.invitationSelection,invitationSendMinutesBefore:payload.invitationSendMinutesBefore,responseDueRule:payload.responseDueRule,reminderMinutesBeforeDue:payload.reminderMinutesBeforeDue,reminderMinutesBeforeDueList:payload.reminderMinutesBeforeDueList,timingRules:payload.timingRules})});
@@ -213,6 +217,8 @@ export function ActivityEditorModal({mode,organization,team,members,activity,dra
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Aktiviteten kunde inte sparas. Försök igen.");
     } finally {
+      // The activity is already saved even if the separate invitation request failed.
+      if (activitySaved) notifyPersonalChange("activities");
       setPending(false);
     }
   }
@@ -244,6 +250,7 @@ export function ActivityEditorModal({mode,organization,team,members,activity,dra
       if(following && !confirmSeries) {
         invalidatePreview();setDeletePreview(result);return;
       }
+      notifyPersonalChange("activities");
       onNotice(following?`${result.deleted} aktiviteter togs bort och ${result.cancelled} ställdes in.`:
         result.disposition==="cancelled"?"Aktiviteten ställdes in.":"Aktiviteten togs bort.");
       onClose();window.location.reload();
