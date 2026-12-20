@@ -990,3 +990,25 @@ vecka med registrerad frånvaro kan ledaren markera **Erbjud nytt tillfälle**.
 Tidigare närvaro och markeringen följer med till nästa spelarval som
 beslutsunderlag. [Tidskrockar](capability-signals.md#tidskrockar-i-lagkalendern)
 visas i ledarens kalender och i lagassistentens underlag.
+
+## Personlig iCalendar i Next
+
+`GET /api/me/calendar.ics` hämtar pågående och kommande lagaktiviteter för
+det inloggade kontot och dess barn. Kalenderappar kan i stället prenumerera
+med en [privat länk](security-architecture.md#privata-kalenderlänkar-i-next).
+Båda använder samma databasurval. Klientens lokala filter påverkar inte flödet.
+
+En aktivitet ger en `VEVENT` med stabilt UID, start och slut i UTC samt titel
+och plats. Aktiviteten är `TENTATIVE` tills kontot eller ett barn har en
+skickad kallelse. En befintlig kallelse utan utskickstid räknas som skickad
+direkt. Framtida utskick avslöjar varken kallelse eller svar.
+Efter utskick är aktiviteten `CONFIRMED`. Varje obesvarad kallelse får
+`ATTENDEE;PARTSTAT=NEEDS-ACTION` och ett ja ger `PARTSTAT=ACCEPTED`.
+Nej utelämnas. Om alla kallade i familjen avböjt döljs hela aktiviteten,
+även om ytterligare en familjemedlem tillhör laget utan kallelse.
+En synlig inställd aktivitet får `CANCELLED`. Utkast och borttagna aktiviteter
+ingår aldrig. Kalendern är skrivskyddad och svar lämnas i Förena.
+
+En giltig kalender utan träffar har noll händelser. Databasfel, felaktigt
+underlag eller fler än 20 000 personrader ger HTTP 503 för att undvika att
+en kalenderapp ersätter tidigare innehåll med en ofullständig kalender.
