@@ -1,15 +1,15 @@
 # Rotationsträning – planering, kallelser och uppföljning
 
 - Status: Redo
-- Senast uppdaterad: 2026-11-16
+- Senast uppdaterad: 2026-12-20
 - Berörda dokument: [Ordlista](../../GLOSSARY.md),
   [kalender](kalender-vy.md), [närvaroregistrering](narvaroregistrering.md),
   [aktiviteter](hantera-aktiviteter.md), [trupp](hantera-trupp.md),
   [capability-signaler](../capability-signals.md),
   [arkitektur](../architecture.md), [säkerhetsarkitektur](../security-architecture.md)
-- Implementation och verifiering: Ej påbörjad inom denna spec.
-  Besluten är bekräftade genom intervju; befintliga implementationer har inte
-  verifierats genom körning.
+- Implementation och verifiering: K-001–K-018 implementerade i Next och
+  Supabase. Se [lokal verifiering per acceptanskriterium](#lokal-verifiering).
+  Verklig leverans till familjer och driftsättning har inte provats.
 
 ## Problem och mål
 
@@ -266,10 +266,10 @@ automatisk matchrotation är inte beställda.
 ## Öppna frågor
 
 Inga blockerande produktfrågor återstår för den bekräftade omfattningen.
-Vid implementation behöver befintliga kontrakt för undergrupper,
-schemalagda kallelser, lagöverskridande läsbehörighet och capability-signaler
-undersökas och den tekniska lösningen dokumenteras. Det innebär inte att
-funktionaliteten redan finns eller är verifierad.
+De tekniska valen beskrivs i [arkitekturen](../architecture.md#rotationsträning-inom-klubben),
+[behörighetsreglerna](../security-architecture.md#rotationsträning),
+[utskicksflödet](../scheduled-tasks.md#rotationsträning-i-schemalagda-kallelser)
+och [signalerna](../capability-signals.md#tidskrockar-i-lagkalendern).
 
 ## Bekräftelse
 
@@ -282,3 +282,55 @@ Status Redo avser godkända krav, inte implementerad funktion.
 - 2026-11-16: Sammanställt bekräftade beslut från Q1–Q38 och godkänd
   slutlig målbild. Ursprunglig flödesidé avgränsades till ledarens veckovy
   och en capability för rotationsträning.
+- 2026-12-20: Implementerat och kontrollerat flödena lokalt från
+  huvudgrenens `6216d6f`. Kravstatusen är oförändrad.
+
+## Lokal verifiering
+
+Tabellen redovisar implementerade och lokalt verifierade fall. Databastesterna
+använder syntetiska konton, två lag med skilda rättigheter och separata familjer.
+[Arbetsytan](../../src/components/rotation-workspace.tsx) läser från
+[läsfunktionen](../../supabase/migrations/20261215060000_rotation_read.sql).
+Ändringar går via [API:t](../../src/app/api/teams/[teamId]/rotation/route.ts)
+till [databaskommandot](../../supabase/migrations/20261215070000_rotation_commands.sql).
+
+| Kriterium | Krav | Verifierat beteende | Underlag |
+| --- | --- | --- | --- |
+| AK-001 | K-001, K-002 | Gruppändringar påverkar inte perioden. Ledaren kan ändra periodens deltagare. | [Periodtest][db] |
+| AK-002 | K-003 | Två platser omfattar båda passen. Överbokning och för låg ny kapacitet nekas. | [Periodtest][db], [webbläsare][browser] |
+| AK-003 | K-004 | Utkast döljs, publicering ger rätt familj tider och plats. Tilldelningsändringar köar meddelanden. | [Periodtest][db], [leveranstest][delivery] |
+| AK-004 | K-005 | Arrangörens aktivering och aktuell fördelning kontrolleras vid schemalagt utskick. | [Kallelsetest][invite] |
+| AK-005 | K-006, K-007 | Båda tilldelningarna byts, fyra nya kallelser kräver svar. | [Periodtest][db] |
+| AK-006 | K-006 | Ensidig accept, påbörjad vecka och fel period kan inte ändra schemat. Perioden låser arrangör genom sammansatt främmande nyckel. | [Periodtest][db], [schema][schema] |
+| AK-007 | K-007 | Stängd svarstid och kollision med en separat kallelse lämnar bytet ogjort. | [Kallelsetest][invite], [API-test][api] |
+| AK-008 | K-008 | Familjen får en varning med båda passen och kan ändå godkänna. | [Periodtest][db], [webbläsare][browser] |
+| AK-009 | K-009 | Återbud frigör platsen tills ledaren aktivt väljer en ersättare. | [Periodtest][db], [vytest][ui] |
+| AK-010 | K-010, K-011 | Arrangörens befintliga registrering visas som 1 av 2. Återtagen kallelse raderar inte registrerad närvaro. | [Periodtest][db], [vytest][ui] |
+| AK-011 | K-011 | Både ja och nej kan ha okänd närvaro. | [Periodtest][db], [vytest][ui] |
+| AK-012 | K-012 | Faktisk frånvaro kan markeras för nytt erbjudande. Nästa period börjar utan tilldelningar. | [Periodtest][db], [vytest][ui] |
+| AK-013 | K-013, K-014 | En aktivitet per vecka och tillfälle. Nej finns kvar tills kallelsen återtas. | [Kalendertest][calendar] |
+| AK-014 | K-015, K-016 | Ledarens insyn begränsas till egna spelare. Familjen saknar ledarvyn och ser anonymiserade bytesalternativ. | [Kalendertest][calendar], [periodtest][db] |
+| AK-015 | K-017, K-018 | Två överlappande ja-svar identifieras i kalender och assistent. Angränsande tider, restid och vanliga svar ger ingen signal. | [Veckovy][week], [assistent][ai] |
+| AK-016 | K-006, K-007 | Ett konkurrerande förslag blir inaktuellt efter genomfört byte. | [Periodtest][db] och samtidighetsprov nedan |
+
+Vid samtidighetsprovet väntade två autentiserade PostgreSQL-sessioner på samma
+periodlås. De accepterade varsitt förslag om samma plats. Ett byte lyckades
+och det andra fick SQLSTATE `40001`. Tre spelare behöll varsin vecka.
+Sex kallelser fanns kvar, varav fyra nya obesvarade.
+
+Webbläsartesterna använde produktionskomponenterna på `/components` med
+exempeldata vid 320, 375, 390, 768 och 1280 pixlar. Behörigheterna och
+transaktionerna provades separat i lokal Supabase efter databasåterställning.
+Leveranskanalerna testades med simulerade mottagartjänster. Inga externa
+LOK-stödsrapporter eller riktiga meddelanden skickades.
+
+[db]: ../../supabase/tests/rotation_test.sql
+[schema]: ../../supabase/migrations/20261215040000_rotation_periods.sql
+[invite]: ../../supabase/tests/rotation_invitations_test.sql
+[calendar]: ../../supabase/tests/rotation_calendar_test.sql
+[ui]: ../../src/components/rotation-workspace.test.tsx
+[week]: ../../src/components/rotation-week.test.tsx
+[browser]: ../../scripts/browser/rotation-browser.mjs
+[ai]: ../../src/lib/ai/team-assistant-context.test.ts
+[api]: ../../src/app/api/teams/[teamId]/rotation/route.test.ts
+[delivery]: ../../src/lib/telegram-worker.test.ts

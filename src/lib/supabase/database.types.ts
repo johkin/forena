@@ -293,6 +293,8 @@ export interface Database {
     Functions: {
       edit_team_activity: { Args: { target_team_id: string; target_activity_id: string; changes: Json }; Returns: Json };
       create_team_activities: { Args: { target_team_id: string; activity_type: string; fields: Json; occurrences: Json; recurrence?: Json }; Returns: Json };
+      read_rotation: { Args: { target_team_id: string }; Returns: Json };
+      command_rotation: { Args: { target_team_id: string; command: Json }; Returns: undefined };
       read_activity_attendance: { Args: { target_team_id: string; target_activity_id: string; page_offset?: number }; Returns: Json };
       replace_activity_attendance: { Args: { target_team_id: string; target_activity_id: string; person_ids: string[]; expected_reported_at?: string; check_version?: boolean; expected_roster_version?: string }; Returns: Json };
       save_activity_attendance_marks: { Args: { target_team_id: string; target_activity_id: string; request_id: string; changes: Json }; Returns: Json };
@@ -337,6 +339,7 @@ export interface Database {
       delete_club_section: { Args: { target: string; section_id: string }; Returns: undefined };
       system_discipline_usage: { Args: Record<string, never>; Returns: { id: string; in_use: boolean }[] };
       read_team_signals: { Args: { target_team_id: string }; Returns: Json };
+      read_rotation_calendar: { Args: { target_team_id: string; first_day?: string }; Returns: Json };
       consume_signal_domain_events: { Args: { batch_size?: number }; Returns: number };
       dismiss_capability_signal: { Args: { target_signal_id: string; expected_revision: number }; Returns: undefined };
       capability_signal_action_context: { Args: { target_signal_id: string }; Returns: Json };

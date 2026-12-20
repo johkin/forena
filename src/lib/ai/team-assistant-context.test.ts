@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { loadTeamAssistantContext } from "./team-assistant-context";
 import type { AssistantDependencies } from "./team-assistant-types";
 
-function setup({ leader = false, family = true, team = true, invitationManager = false, legacyDiscipline = false } = {}) {
+function setup({ leader = false, family = true, team = true, invitationManager = false, legacyDiscipline = false } = {}, calendar: unknown = []) {
   const queries: { table: string; select: ReturnType<typeof vi.fn>; in: ReturnType<typeof vi.fn>; or: ReturnType<typeof vi.fn> }[] = [];
   const from = vi.fn((table: string) => {
     const data = {
@@ -27,7 +27,7 @@ function setup({ leader = false, family = true, team = true, invitationManager =
     return builder;
   });
   const rpc = vi.fn((_name: string, { target_permission }: { target_permission: string }) => Promise.resolve({
-    data: _name === "read_team_signals" ? [] : target_permission === "team.view" ? leader : target_permission === "invitation.manage" ? invitationManager : false,
+    data: _name === "read_rotation_calendar" ? calendar : _name === "read_team_signals" ? [] : target_permission === "team.view" ? leader : target_permission === "invitation.manage" ? invitationManager : false,
     error: null,
   }));
   const dependencies: AssistantDependencies = { supabase: { from, rpc } as unknown as AssistantDependencies["supabase"], userId: "user" };
@@ -40,12 +40,32 @@ describe("team assistant context access", () => {
   it("loads structured signals only with invitation permission", async () => {
     const allowed = setup({ leader: true, invitationManager: true });
     const result = await loadTeamAssistantContext(input, allowed.dependencies);
+    expect(allowed.rpc).toHaveBeenCalledWith("read_rotation_calendar", { target_team_id: "team" });
     expect(allowed.rpc).toHaveBeenCalledWith("read_team_signals", { target_team_id: "team" });
     expect(result.context.capabilitySignals).toEqual({ available: true, items: [], truncated: false });
     const denied = setup();
     expect((await loadTeamAssistantContext(input, denied.dependencies)).context.capabilitySignals).toBeUndefined();
+    expect(denied.rpc).not.toHaveBeenCalledWith("read_rotation_calendar", expect.anything());
     expect(denied.rpc).not.toHaveBeenCalledWith("read_team_signals", expect.anything());
   });
+  it("supplies the home coach only actionable rotation conflicts and marks missing input", async () => {
+    const activity = {
+      id: "local", teamName: "F2016", title: "Träning", location: "Plan 1", status: "published",
+      startsAt: "2099-12-01T18:00:00+01:00", endsAt: "2099-12-01T19:00:00+01:00",
+      players: [{ personId: "elsa", name: "Elsa", response: "accepted" }],
+    };
+    const external = { ...activity, id: "external", teamName: "F2015", title: "Match" };
+    const manager = { leader: true, invitationManager: true };
+    const { context } = await loadTeamAssistantContext(input, setup(manager, [activity, external]).dependencies);
+    expect(context.capabilitySignals).toMatchObject({
+      available: true, items: [{ type: "accepted_time_conflict", facts: {
+        player: "Elsa", activities: [{ title: "Träning", team: "F2016" }, { title: "Match", team: "F2015" }],
+      } }],
+    });
+    const missing = await loadTeamAssistantContext(input, setup(manager, null).dependencies);
+    expect(missing.context.capabilitySignals?.available).toBe(false);
+  });
+
   it("uses the section discipline for memory filtering even with a legacy team override", async () => {
     const {dependencies}=setup({legacyDiscipline:true});
     const result=await loadTeamAssistantContext(input,dependencies);

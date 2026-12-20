@@ -56,7 +56,7 @@ och testerna innan du bedömer vilka krav som återstår.
 
 ## Sparade specar
 
-- [Rotationsträning – planering, kallelser och uppföljning](rotationstraning.md) – Redo, godkänd spec för rotationsperioder, veckofördelning, familjebyten, kallelser, närvaro och ledarens veckovy.
+- [Rotationsträning – planering, kallelser och uppföljning](rotationstraning.md) – Redo, implementerat och lokalt verifierat för rotationsperioder, veckofördelning, familjebyten, kallelser, närvaro och ledarens veckovy.
 
 - [Spelarutvärdering och lagindelning](spelarutvardering-och-lagindelning.md) – Redo, godkänd spec för capabilitystyrda mätpunkter, förmåge-/utvecklingsmedelvärden, gruppförslag och serverbeskrivna läsvyer.
 - [Generell UI – påminnelse om ny frontendversion](generell-ui.md) – Utkast, stängbar versionspopup och påminnelse efter en timme.

@@ -730,3 +730,32 @@ eller deltagarlistan upptäcks. `replace_activity_attendance` kontrollerar
 behörighet igen under aktivitetslåset. Den nekar en helrapport för en
 framtida eller inställd aktivitet och om ledaren saknar åtkomst till någon
 deltagare. Rapport och markeringar sparas i samma transaktion.
+
+## Rotationsträning
+
+Rotationsdata ligger i privata tabeller med RLS utan direkta klienträttigheter.
+De tre autentiserade funktionerna `command_rotation`, `read_rotation` och
+`read_rotation_calendar` har fast sökväg. De utgår från sessionens konto och
+lagets klubb. Läsning och ändring loggas utan namn, fritext eller kopior av
+kallelsesvar.
+
+- Ledarvyn kräver `team.view` och `invitation.manage`. Arrangören styr
+  kapacitet och kallelsekoppling för egna träningar. Ordinarie lagets
+  ledare styr endast det lagets perioder. En tilldelning ger inget medlemskap
+  och inga rättigheter att redigera arrangörens aktiviteter eller närvaro.
+- En familj ser publicerade tilldelningar för sig själv och sina registrerade
+  barn. Möjliga byten identifieras med tilldelnings-ID och träningstider.
+  Andra spelares namn, svar och krockar följer inte med. Ett byte kräver två
+  skilda konton som företräder varsin sida. Behörigheterna omprövas vid accept.
+- Endast kallelser som systemet skapat för rotationen kan ersättas vid byte.
+  Självständiga kallelser skyddas. En utgången svarstid eller en återtagen
+  rotationskallelse stoppar bytet av redan utskickade kallelser.
+- [Veckovyn](../supabase/migrations/20261215030000_rotation_calendar.sql)
+  avgränsar externa träningar och matcher till egna kallade spelare i samma
+  klubb. Den visar varken kommentarer eller andra lags fullständiga trupper.
+  Krocksignaler beräknas vid läsning så att nya läsningar speglar ändrade
+  medlemskap och kallelser.
+
+Se [databastesterna](../supabase/tests/rotation_test.sql),
+[kallelsetesterna](../supabase/tests/rotation_invitations_test.sql) och
+[kalendertesterna](../supabase/tests/rotation_calendar_test.sql).

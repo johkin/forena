@@ -139,3 +139,30 @@ Precis som webbens läsning krävs också en publicerad, framtida aktivitet med
 lokal källa och signalens disciplin i lagets aktuella sektion. Det gäller även
 medan en ändring väntar på utvärdering.
 Svaret innehåller högst 25 signaler, senast upptäckta först.
+
+## Tidskrockar i lagkalendern
+
+`readTeamSignals` i [capability-signals.ts](../src/lib/capability-signals.ts)
+ger **För laget** och lagassistenten samma signaler. Den kombinerar lagrade
+aktivitetssignaler med `rotationTraining` och dess `accepted_time_conflict`.
+En krock kan gälla två olika arrangerande lag. Den räknas därför fram vid
+läsningen för det ordinarie laget. Vi undviker att lagra namn och status
+på en annan arrangörs aktivitet eller ge den arrangören tillgång till dem.
+När ett svar ändras, en kallelse tas bort eller en aktivitet ställs in försvinner
+varningen vid nästa läsning. Den har inga skrivåtgärder.
+
+[Veckovyn och signalen](../src/lib/rotation-calendar.ts) använder samma regel
+för två ja-svar från samma spelare med överlappande tider. Ett slut exakt
+vid nästa start räknas inte. Samlingstid och restid ingår inte. Veckovyn
+visar även historik. Signalen avser pågående och kommande aktiviteter.
+Assistenten får spelarens visningsnamn, båda aktiviteternas rubriker, lag
+och tider. Inga andra spelares svar eller kontaktuppgifter följer med.
+
+[read_rotation_calendar](../supabase/migrations/20261215030000_rotation_calendar.sql)
+kräver `team.view` och `invitation.manage` för det ordinarie laget. Lagets
+spelarmedlemskap prövas på aktivitetens lokala startdatum. Andra klubblags
+träningar och matcher kräver en tillgänglig kallelse för en sådan spelare.
+Ett angivet startdatum väljer sju lokala kalenderdygn. Utan startdatum
+returneras enbart ja-svar för signalberäkningen. Funktionen loggar läsningen
+utan spelarnamn. Befintliga behörigheter för kallelser, närvaro och MCP
+ändras inte.

@@ -5,6 +5,7 @@ import type { TeamSignal } from "@/lib/capability-signals";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { ActivityEditorModal } from "@/components/activity-editor-modal";
+import { LeaderCalendar } from "@/components/rotation-week";
 import { TeamCalendar } from "@/components/team-calendar";
 import { PersonalOverview } from "@/components/personal-overview";
 import { TeamOverview } from "@/components/team-overview";
@@ -59,6 +60,12 @@ export function ClubDashboard({ initialPage = "overview", organization, sections
   const familyInvitation = invitations.find((item) => respondablePersonIds.includes(item.memberId));
   const familyMember = familyInvitation ? memberById.get(familyInvitation.memberId) : undefined;
 
+  const timeZone = organization.timeZone ?? "Europe/Stockholm";
+  const month = <TeamCalendar activities={upcomingActivities} timeZone={timeZone} onSelectActivity={setSelectedActivity} />;
+  const calendar = source === "database" && canViewTeam && canManageInvitations
+    ? <LeaderCalendar key={team.id} teamId={team.id} timeZone={timeZone} referenceTime={referenceTime} month={month} />
+    : month;
+
   async function sendReminder(activity: Activity) {
     setSendingReminder(true);
     const response = await fetch(`/api/activities/${activity.id}/remind`, { method: "POST" });
@@ -90,7 +97,7 @@ export function ClubDashboard({ initialPage = "overview", organization, sections
           {source === "demo" && <div className="demo-notice">Demoläge</div>}
 
           {activePage === "calendar"
-            ? <TeamCalendar activities={upcomingActivities} timeZone={organization.timeZone ?? "Europe/Stockholm"} onSelectActivity={setSelectedActivity} />
+            ? calendar
             : <>
                 <div className="overview-layout">
                   <div className="overview-main">
