@@ -1251,3 +1251,6 @@ button:disabled { cursor:not-allowed; }
 .profile-card article, .profile-card form, .profile-card input, .profile-card textarea { min-width:0; }
 .profile-card textarea { width:100%; }
 .profile-card .form-section > button, .profile-card form > button { margin:4px 8px 4px 0; }
+
+dialog.duty-dialog { margin: auto; border: 0; color: inherit; width: min(840px, calc(100% - 32px)); }
+dialog.duty-dialog::backdrop { background: rgb(14 38 32 / 55%); }

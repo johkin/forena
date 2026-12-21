@@ -19,3 +19,13 @@ it("allows editing until the activity has ended", () => {
 it("does not offer editing or attendance reporting on a cancelled activity", () => {
   const html = render({ status: "cancelled" });expect(html).not.toContain("Redigera aktivitet");expect(html).not.toContain("Justera närvaro");
 });
+
+it("shows the scheduled local time until invitations become available", () => {
+  const upcoming = { startsAt: "2026-10-08T10:00:00Z", endsAt: "2026-10-08T11:00:00Z" };
+  const scheduled = { ...upcoming, invitationSendAt: "2026-10-07T13:15:00Z" };
+  expect(render(scheduled)).toContain("7 oktober 2026 kl. 15:15");
+  expect(render(scheduled)).not.toContain("Laddar kallelser");
+  expect(render({ ...scheduled, status: "cancelled" })).not.toContain("planerade");
+  expect(render({ ...scheduled, status: "draft" })).not.toContain("planerade");
+  expect(render({ ...upcoming, invitationSendAt: new Date(now).toISOString() })).toContain("Laddar kallelser");
+});
