@@ -2,10 +2,11 @@
 import { useEffect, useState } from "react";
 
 /** Refresh at activity boundaries and when a suspended tab becomes active. */
-export function useActivityClock(startsAt: string, endsAt: string) {
+export function useActivityClock(startsAt: string, endsAt: string, sendAt?: string) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const boundaries = [Date.parse(startsAt), Date.parse(endsAt)];
+    if (sendAt) boundaries.push(Date.parse(sendAt));
     let timer: ReturnType<typeof setTimeout>;
     const refresh = () => {
       clearTimeout(timer);
@@ -19,6 +20,6 @@ export function useActivityClock(startsAt: string, endsAt: string) {
     window.addEventListener("focus", refresh);
     document.addEventListener("visibilitychange", resume);
     return () => { clearTimeout(timer); window.removeEventListener("focus", refresh); document.removeEventListener("visibilitychange", resume); };
-  }, [startsAt, endsAt]);
+  }, [startsAt, endsAt, sendAt]);
   return now;
 }

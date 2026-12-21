@@ -18,6 +18,7 @@ import { IsoDateInput } from "./iso-date-input";
 import { ActivityTimeStepper } from "./activity-time-stepper";
 import { DateTimeRangeFields } from "./date-time-range-fields";
 import { ActivityEditorModal } from "@/components/activity-editor-modal";
+import { DutyDialog } from "./activity-duty-schedule";
 import { ActivityDetailModal } from "@/components/activity-detail-modal";
 import { ActivityStaffingList } from "@/components/activity-staffing-list";
 import { AssistantReminderDraftCard } from "@/components/assistant-reminder-draft-card";
@@ -106,10 +107,11 @@ export function ComponentGallery() {
     <section><h2>Bemanning</h2><ActivityStaffingList invitees={[...invitees]} /></section>
     <section><h2>Assistentens påminnelseförslag</h2><p>Exempel med syntetiska minnen. Knapparna skickar ingenting.</p><div className="card assistant-card team-chat-card"><div className="assistant-message"><AssistantReminderDraftCard draft={reminderDraft} demo /></div></div></section>
     <section><h2>Aktivitetsdialoger</h2><p>Den riktiga aktivitetsredigeraren körs i demoläge. Inga aktiviteter eller kallelser sparas.</p><div className="component-example-actions">
+      <DutyDialog title={activity.title} count={0}><p>Inga arbetsuppgifter är upplagda ännu.</p></DutyDialog>
       <button className="secondary" onClick={() => setDialog("detail")}>Visa aktivitet</button>
       <button className="primary" onClick={() => setDialog("create")}>Ny aktivitet</button>
     </div></section>
     {dialog === "create" || dialog === "edit" ? <ActivityEditorModal mode={dialog} activity={dialog === "edit" ? activity : undefined} organization={organization} team={team} members={invitees.map(person => ({ id: person.personId, organizationId: organization.id, displayName: person.displayName, teamRelation: person.role === "leader" ? "leader" : "player" }))} source="demo" canManageInvitations onClose={() => setDialog(undefined)} onNotice={setNotice} /> : null}
-    {dialog === "detail" ? <ActivityDetailModal activity={activity} organization={organization} team={team} canManageActivity canManageInvitations={false} canManageAttendance={false} rosterMembers={[]} onClose={() => setDialog(undefined)} onEdit={() => setDialog("edit")} /> : null}
+    {dialog === "detail" ? <ActivityDetailModal activity={{ ...activity, status: "published", invitationSendAt: "2099-10-04T15:00:00Z", startsAt: "2099-10-05T15:00:00Z", endsAt: "2099-10-05T16:00:00Z", gatheringAt: "2099-10-05T14:45:00Z" }} organization={organization} team={team} canManageActivity canManageInvitations={false} canManageAttendance={false} rosterMembers={[]} onClose={() => setDialog(undefined)} onEdit={() => setDialog("edit")} /> : null}
   </>;
 }

@@ -76,9 +76,11 @@ export function ActivityDetailModal({ activity, organization, team, canManageAct
   const [invitees, setInvitees] = useState<ActivityInvitee[]>([]);
   const [deliveryError, setDeliveryError] = useState(false);
   const [attendanceOpen, setAttendanceOpen] = useState(false);
-  const now = useActivityClock(activity.startsAt, activity.endsAt);
+  const now = useActivityClock(activity.startsAt, activity.endsAt, activity.invitationSendAt);
   const activityEnded = new Date(activity.endsAt).getTime() <= now;
   const readOnly = activityEnded || activity.status === "cancelled";
+  const scheduledSend = !readOnly && activity.status === "published" && activity.invitationSendAt && Date.parse(activity.invitationSendAt) > now
+    ? activity.invitationSendAt : undefined;
   const activityStarted = new Date(activity.startsAt).getTime() <= now;
   const date = new Intl.DateTimeFormat("sv-SE", { timeZone, weekday: "long", day: "numeric", month: "long" }).format(new Date(activity.startsAt));
   const time = new Intl.DateTimeFormat("sv-SE", { timeZone, hour: "2-digit", minute: "2-digit" });
@@ -141,7 +143,11 @@ export function ActivityDetailModal({ activity, organization, team, canManageAct
 
       {activityEnded ? <p role="status">Aktiviteten är avslutad. Uppgifterna visas i läsläge.</p> : null}
       {canManageActivity ? <DisciplineFields teamId={team.id} scope="activity" activityId={activity.id} readOnly={readOnly}/> : null}
-      <ActivityInvitationResponse key={activity.id} activityId={activity.id} cancelled={activity.status === "cancelled"} readOnly={readOnly} />
+      {scheduledSend ? <p role="status">
+        Kallelser är planerade att skickas <time dateTime={scheduledSend}>
+          {new Intl.DateTimeFormat("sv-SE", { timeZone, day: "numeric", month: "long", year: "numeric" }).format(new Date(scheduledSend))} kl. {time.format(new Date(scheduledSend))}
+        </time>.
+      </p> : <ActivityInvitationResponse key={`invitations-${activity.id}`} activityId={activity.id} cancelled={activity.status === "cancelled"} readOnly={readOnly} />}
       {canManageInvitations ? <section className="activity-staffing" aria-labelledby="activity-staffing-title">
         <div className="card-heading"><div><p className="eyebrow">Kallelser</p><h3 id="activity-staffing-title">Bemanning</h3></div></div>
         <ActivityStaffingList invitees={invitees} />
@@ -152,7 +158,7 @@ export function ActivityDetailModal({ activity, organization, team, canManageAct
 
       </> : null}
 
-      <ActivityDutySchedule key={activity.id} activityId={activity.id} startsAt={activity.startsAt} endsAt={activity.endsAt} timeZone={timeZone} context={{title:activity.title,location:activity.location,teamName:team.name,organizationName:organization.name}} readOnly={readOnly} />
+      <ActivityDutySchedule key={`duties-${activity.id}`} activityId={activity.id} startsAt={activity.startsAt} endsAt={activity.endsAt} timeZone={timeZone} context={{title:activity.title,location:activity.location,teamName:team.name,organizationName:organization.name}} readOnly={readOnly} />
 
       {canManageInvitations && deliveryStatus ? <details className="delivery-status">
         <summary><span>Leveransstatus</span><small>{deliveryStatus.sent} skickade · {deliveryStatus.queued} väntar · {deliveryStatus.failed} misslyckade</small></summary>

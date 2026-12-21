@@ -3,11 +3,30 @@ import { DutyAssignmentPreview } from "@/components/duty-assignment-preview";
 import { formatDutyTiming as timing } from "@/lib/duty-presentation";
 import { DutySeriesForm, DutySeriesEditor } from "@/components/duty-series-form";
 import { DutyEditor, DutyTypes, DutyDistribution } from "@/components/duty-management";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { expandDutySeries, type Duty, type DutyCommand, type DutySchedule, type DutySlot } from "@/lib/activity-duty-schedule";
 import { localActivityTime } from "@/lib/activity-time-rules";
 import { notifyPersonalChange } from "@/lib/personal-changes";
 import { DateTimeRangeFields } from "@/components/date-time-range-fields";
+
+export function DutyDialog({ title, count, children }: { title?: string; count: number; children: ReactNode }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  return <>
+    <button className="secondary" type="button" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
+      Arbetspass ({count})
+    </button>
+    <dialog className="modal duty-dialog" ref={dialog} aria-label="Arbetspass">
+      <div className="card-heading">
+        <h2>{title ?? "Arbetspass"}</h2>
+        <button className="icon-button" type="button" aria-label="Stäng arbetspass" onClick={() => dialog.current?.close()}>✕</button>
+      </div>
+      {children}
+      <div className="modal-actions">
+        <button className="secondary" type="button" onClick={() => dialog.current?.close()}>Tillbaka till aktiviteten</button>
+      </div>
+    </dialog>
+  </>;
+}
 
 export function ActivityDutySchedule({ activityId, startsAt, endsAt, timeZone, context, readOnly = false }: { activityId: string; startsAt: string; endsAt: string; timeZone: string; context?: { title: string; location?: string; teamName?: string; organizationName?: string }; readOnly?: boolean }) {
  const [schedule, setSchedule] = useState<DutySchedule | null>(null);
@@ -73,7 +92,8 @@ export function ActivityDutySchedule({ activityId, startsAt, endsAt, timeZone, c
      }) : [];
    setPreview({ command, text, rows });
  };
- return <section className="activity-invitation-add duty-schedule" aria-label="Arbetsuppgifter och schema"><div className="workflow-section-heading"><div><p className="eyebrow">Bokning &amp; bemanning</p><h3>Arbetsuppgifter och schema</h3></div><span className="badge">{schedule.duties.length}</span></div>
+ return <DutyDialog title={context?.title} count={schedule.duties.length}>
+ <section className="activity-invitation-add duty-schedule" aria-label="Arbetsuppgifter och schema"><div className="workflow-section-heading"><div><p className="eyebrow">Bokning &amp; bemanning</p><h3>Arbetsuppgifter och schema</h3></div><span className="badge">{schedule.duties.length}</span></div>
    <p className="overview-empty">{readOnly ? "Registrerade arbetsuppgifter och bokningar." : "Boka på spelarens namn. Familjen väljer vem som arbetar. En väntande ändring påverkar inte den nuvarande tilldelningen."}</p>
    <button type="button" className="link-button" disabled={busy || refreshing || Boolean(preview)} onClick={() => void reload()}>{refreshing ? "Hämtar schema…" : "Hämta senaste schemat"}</button>
    <p role="status" aria-live="polite">{refreshNotice}</p>
@@ -99,7 +119,8 @@ export function ActivityDutySchedule({ activityId, startsAt, endsAt, timeZone, c
    {schedule.requests.length > 0 && <details open><summary>Ändringsförslag ({schedule.requests.filter(r => r.status === "pending").length} väntar)</summary>{schedule.requests.map(r => <div className="duty-row" key={r.id}><strong>{r.sourceSlotId ? r.targetSlotId ? "Flytt eller byte" : "Önskar ersättare" : "Bokningsförfrågan"}</strong><p>{slotLabel(r.sourceSlotId)} → {slotLabel(r.targetSlotId)}</p><p>{{ pending: "Väntar på godkännande", applied: "Genomförd", rejected: "Avböjd", withdrawn: "Återtagen", expired: "Inaktuell eller utgången" }[r.status]}</p>{r.status === "pending" && <><p>{r.counterpartApproved ? "Berörd familj: klart" : "Väntar på den andra familjen"}{r.managerApproved ? " · Ledare: godkänt" : ""}</p><div className="modal-actions">{!readOnly && r.canApprove && <><button type="button" className="primary" onClick={() => propose({ op: "approve", requestId: r.id }, "Godkänn förslaget. Ändringen genomförs när alla nödvändiga godkännanden finns.")}>Godkänn</button><button type="button" className="secondary" onClick={() => propose({ op: "reject", requestId: r.id }, "Avböj förslaget. Nuvarande tilldelning behålls.")}>Avböj</button></>}{!readOnly && r.mine && <button type="button" className="secondary" onClick={() => propose({ op: "withdraw", requestId: r.id }, "Återta förslaget. Nuvarande tilldelning behålls.")}>Återta</button>}</div></>}</div>)}</details>}
    {!readOnly && schedule.canManage && <>{allSlots.some(({ slot }) => !slot.occupied && !slot.completedAt) && <DutyDistribution key={JSON.stringify(schedule.duties)} activityId={activityId} timeZone={timeZone} schedule={schedule} propose={propose}><DutyHistory activityId={activityId} people={schedule.people} timeZone={timeZone} /></DutyDistribution>}{editing && schedule.duties.length > 0 && <DutySettings key={`${schedule.claimRequiresApproval}:${schedule.changeRequiresApproval}:${schedule.selfServiceUntil}`} schedule={schedule} timeZone={timeZone} propose={propose} />}</>}
    </fieldset>
- </section>;
+ </section>
+ </DutyDialog>;
 }
 function SlotRow({ slot, index, duty, schedule, choices, timeZone, readOnly, propose }: { readOnly: boolean; slot: DutySlot; index: number; duty: Duty; schedule: DutySchedule; choices: { slot: DutySlot; duty: Duty }[]; timeZone: string; propose: (c: DutyCommand, text: string) => void }) {
  const [chosenPerson, setPerson] = useState(slot.personId ?? schedule.people[0]?.id ?? "");
