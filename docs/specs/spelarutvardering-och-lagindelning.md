@@ -4,12 +4,12 @@
 > [migreringsarbete](README.md#historiskt-underlag). Dagens app kör Next.js och Supabase.
 
 - Status: Redo
-- Senast uppdaterad: 2026-11-04
+- Senast uppdaterad: 2026-12-21
 - Berörda dokument: [Discipliner](discipliner.md), [Fotboll](fotboll.md),
   [Aktiviteter](hantera-aktiviteter.md), [Lagmedlemmar](hantera-trupp.md),
   [Roadmap](../roadmap.md), [Arkitektur](../architecture.md),
   [Säkerhetsarkitektur](../security-architecture.md)
-- Implementation och verifiering: Implementerad lokalt i React/Kotlin 2026-11-03.
+- Implementation och verifiering: Implementerad i Next.js och Supabase 2026-12-21.
   Se kravspårning och verifieringsomfattning nedan. Specen är fortsatt Redo.
 
 ## Problem och mål
@@ -416,6 +416,26 @@ representativa truppstorlekar; inget numeriskt svarstidskrav är beslutat.
   och det egna utkastet kan behållas. Föråldrade anrop efter typbyte,
   borttagning eller avstängning valideras mot aktuellt tillstånd och får
   inte återskapa raderade värden eller lämna ut avstängd capabilitydata.
+
+## Implementation och verifiering i Next.js och Supabase
+
+Lagmenyn öppnar `/o/{organizationSlug}/t/{teamSlug}/evaluation`. Där finns
+aktivering, regler, betyg och rapport. En träning visar Gruppförslag när
+funktionen är aktiv och användaren har åtkomst. Den äldre implementationen
+och dess testresultat beskrivs separat nedan.
+
+| Krav | Acceptanskriterier | Genomförd verifiering |
+| --- | --- | --- |
+| K-001–003, 006–008, 014, 016–017, 021 | AK-001–003, 005–008, 017, 020–022, 026 | [Databastest](../../supabase/tests/player_evaluation_test.sql) för åtskilda lag, roller, betyg, ändrad typ, bekräftelse och radering. [API-test](../../src/capabilities/player-evaluation/server.test.ts) för session och validering. |
+| K-004–005, 009–011, 013, 022–025 | AK-004, 009–014, 016, 027–031 | [Beräkningstester](../../src/capabilities/player-evaluation/views.test.ts) för gruppstorlek, stabil ordning, kandidater, saknade värden och otillåtet urval. Databastest för inlånad spelare. |
+| K-012, 015, 018–020 | AK-015, 018–019, 023–025 | [Kontraktstester](../../src/extensions/extension-read-views.test.tsx) för två bidrag, vytyper och fel. Lokalt webbläsarprov med Supabase på 390 och 1440 px för aktivering, konfiguration, betyg, rapport, ja-urval, manuellt tillägg, båda lägena och avstängning. |
+| K-026 | AK-032 | Revisionskonflikt i SQL och API samt [webbläsarprov](../../scripts/browser/player-evaluation-browser.mjs) för bevarat utkast. |
+
+Två samtidiga utkast i separata webbläsarkontexter gav 409 och bevarat utkast.
+Två olika discipliner i samma körning och
+avbruten databasanslutning mitt i avstängningen har inte provats separat.
+Balansering använder alternerande fördelning följd av parbyten som minskar
+avvikelsen från truppens medelvärde. Globalt optimum garanteras inte.
 
 ## Tidigare implementation och verifiering
 

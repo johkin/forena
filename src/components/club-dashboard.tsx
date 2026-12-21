@@ -24,6 +24,7 @@ type Props = {
   organization: Organization; sections: Section[]; team: Team; activity: Activity | null; members: Member[]; rosterMembers: Member[]; upcomingActivities: Activity[];
   initialInvitations: Invitation[]; initialFamilyActivities: FamilyActivity[]; workspaces: Workspace[]; tasks: TeamTask[];
   signals?: TeamSignal[];
+  canEvaluate?: boolean;
   teamPermissions: TeamPermission[];
   canAdministerOrganization: boolean;
   accountEmail?: string;
@@ -35,7 +36,7 @@ type Props = {
 
 
 
-export function ClubDashboard({ initialPage = "overview", organization, sections, team, activity, members, rosterMembers, upcomingActivities, initialInvitations, initialFamilyActivities, workspaces, tasks, signals = [], teamPermissions, canAdministerOrganization, accountEmail, respondablePersonIds, referenceTime, missingAttendanceActivities, source }: Props) {
+export function ClubDashboard({ initialPage = "overview", organization, sections, team, activity, members, rosterMembers, upcomingActivities, initialInvitations, initialFamilyActivities, workspaces, tasks, signals = [], canEvaluate, teamPermissions, canAdministerOrganization, accountEmail, respondablePersonIds, referenceTime, missingAttendanceActivities, source }: Props) {
   const router = useRouter();
   const currentActivity = activity;
   const canViewTeam = teamPermissions.includes("team.view");
@@ -85,7 +86,7 @@ export function ClubDashboard({ initialPage = "overview", organization, sections
       <AppShell
         assistantOptions={{ demo: source === "demo", canCreateActivity: canManageActivities, pageTitle: activePage === "calendar" ? "Lagkalender" : "Lagöversikt", onActivityDraft: draft => { setActivityDraft(draft); setEditingActivity(undefined); setActivityEditorMode("create"); } }}
         homeHref={`/o/${organization.slug}/t/${team.slug}`}
-        navigation={<TeamMenu organizationSlug={organization.slug} teamSlug={team.slug} teamName={team.name} canManageRoster={canManageRoster} leaderView={view === "leader"} activeItem={activePage} onSelectView={setActivePage} navigationOnly />}
+        navigation={<TeamMenu canEvaluate={canEvaluate} organizationSlug={organization.slug} teamSlug={team.slug} teamName={team.name} canManageRoster={canManageRoster} leaderView={view === "leader"} activeItem={activePage} onSelectView={setActivePage} navigationOnly />}
         accountEmail={accountEmail}
         organization={organization} team={team} workspaces={workspaces}
         logoutDestination={`/o/${organization.slug}/t/${team.slug}`}

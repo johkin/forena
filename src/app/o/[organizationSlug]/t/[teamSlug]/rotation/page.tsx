@@ -29,6 +29,7 @@ export default async function RotationPage({ params }: Props) {
   if (error?.code === "42501") notFound();
   const result = rotationData.safeParse(data);
   if (error || !result.success) throw new Error("Rotationsschemat kunde inte hämtas.");
+  const { data: canEvaluate } = await client.rpc("can_evaluate_players", { target_team_id: team.id });
   const canEditRoster = roster.data === true;
   return <AppShell
     homeHref={home}
@@ -36,7 +37,7 @@ export default async function RotationPage({ params }: Props) {
     accountEmail={user.email}
     organization={{ id: club.id, name: club.name, slug: club.slug, assistantName: club.assistant_name, timeZone: club.time_zone }}
     team={{ id: team.id, organizationId: club.id, sectionId: team.section_id, slug: team.slug, name: team.name, season: team.season }}
-    navigation={<TeamMenu organizationSlug={organizationSlug} teamSlug={teamSlug} teamName={team.name}
+    navigation={<TeamMenu canEvaluate={canEvaluate === true} organizationSlug={organizationSlug} teamSlug={teamSlug} teamName={team.name}
       canManageRoster={canEditRoster} leaderView={result.data.canManage} activeItem="rotation" navigationOnly />}
   >
     <main className="content">

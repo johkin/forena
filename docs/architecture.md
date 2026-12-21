@@ -15,6 +15,21 @@ behörighetskontroller som övriga anrop från webbappen.
 3. **Infrastruktur** – PostgreSQL, objektlagring, push, mejl och AI-provider.
 4. **Gränssnitt** – server-renderad webbapp och installerbar PWA.
 
+## Spelarutvärdering och gemensamma läsvyer
+
+I [capability-paketet](../src/capabilities/player-evaluation) ligger React-editorn,
+Zod-kontraktet och serverns beräkningar tillsammans. Editorn skickar ändringar
+via Next-rutter för `player-evaluation` och `player-evaluation/scores`. Servern
+använder användarens Supabase-session och RPC:n `player_evaluation`. SQL äger
+åtkomstkontroll, aktuellt underlag och transaktioner.
+
+[Rutten för läsvyer](../src/app/api/teams/%5BteamId%5D/read-views/route.ts)
+registrerar bidrag till aktivitetsdialogen och lagrapporten. Servern beräknar
+grupper, markeringar och tabeller. [Den gemensamma värden](../src/extensions)
+validerar version 1 och visar listor, grupperade listor, tabeller och information.
+Aktivitetsdialogen behöver bara lagets och aktivitetens ID. Nya bidrag med
+samma vytyper behöver ingen egen React-renderare.
+
 ## Gränssnitt och skärmstorlekar
 
 Alla vyer utformas mobile-first. Utgå från en smal telefon i stående läge,

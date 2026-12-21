@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-type TeamMenuItem = "overview" | "calendar" | "members" | "rotation";
+type TeamMenuItem = "overview" | "calendar" | "members" | "rotation" | "evaluation";
 
 type Props = {
   organizationSlug: string;
@@ -10,6 +10,7 @@ type Props = {
   teamName: string;
   canManageRoster: boolean;
   leaderView: boolean;
+  canEvaluate?: boolean;
   activeItem?: TeamMenuItem;
   onSelectView?: (view: "overview" | "calendar") => void;
   triggerOnly?: boolean;
@@ -22,6 +23,7 @@ export function TeamMenu({
   teamSlug,
   teamName,
   leaderView,
+  canEvaluate,
   activeItem,
   onSelectView,
   triggerOnly = false,
@@ -52,6 +54,7 @@ export function TeamMenu({
           )}
           <a className={activeItem === "members" ? "active" : ""} onClick={() => setOpen(false)} href={`${teamHref}/members`}>Truppen</a>
           <a aria-current={activeItem === "rotation" ? "page" : undefined} className={activeItem === "rotation" ? "active" : ""} onClick={() => setOpen(false)} href={`${teamHref}/rotation`}>Rotationsträning</a>
+          {canEvaluate ? <a aria-current={activeItem === "evaluation" ? "page" : undefined} className={activeItem === "evaluation" ? "active" : ""} onClick={() => setOpen(false)} href={`${teamHref}/evaluation`}>Spelarutvärdering</a> : null}
           {leaderView ? <a onClick={() => setOpen(false)} href={`/o/${organizationSlug}/activity-settings?team=${encodeURIComponent(teamSlug)}`}>Aktivitetsinställningar</a> : null}
         </nav>
         {leaderView ? <><p className="eyebrow">Publicering</p><nav><a onClick={() => setOpen(false)} href="#news">Nyheter</a><a onClick={() => setOpen(false)} href="#pages">Sidor</a></nav></> : null}

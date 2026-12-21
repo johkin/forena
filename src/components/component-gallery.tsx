@@ -1,5 +1,6 @@
 "use client";
 
+import { PlayerEvaluationExamples } from "@/capabilities/player-evaluation/player-evaluation-examples";
 import { BrowserFrontendExamples } from "./browser-frontend-examples";
 import { RotationWeekExamples } from "./rotation-week-examples";
 import { RotationExamples } from "./rotation-examples";
@@ -71,6 +72,7 @@ export function ComponentGallery() {
   const [notice, setNotice] = useState("Prova en knapp.");
   return <>
     <BrowserFrontendExamples />
+    <PlayerEvaluationExamples />
     <AttendanceExamples />
     <RotationWeekExamples />
     <RotationExamples />

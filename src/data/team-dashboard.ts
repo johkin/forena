@@ -27,6 +27,7 @@ export type TeamDashboardData = {
   signals: TeamSignal[];
   familyActivities: FamilyActivity[];
   canManageTeam: boolean;
+  canEvaluate?: boolean;
   teamPermissions: TeamPermission[];
   canAdministerOrganization: boolean;
   accountEmail?: string;
@@ -148,6 +149,7 @@ export async function getTeamDashboard(
     ),
   );
   const teamPermissions = permissionKeys.filter((_, index) => permissionResults[index].data === true);
+  const { data: canEvaluate } = await supabase.rpc("can_evaluate_players", { target_team_id: teamRow.id });
   const canManageCurrentTeam = teamPermissions.includes("team.manage");
   const canManageInvitations = teamPermissions.includes("invitation.manage");
   const canManageAttendance = teamPermissions.includes("attendance.manage");
@@ -391,6 +393,6 @@ export async function getTeamDashboard(
     }];
   });
 
-  return { organization, sections: sectionList, team, activity, members, rosterMembers, upcomingActivities, invitations, workspaces, tasks, signals, familyActivities: [...new Map(familyActivities.map(item => [`${item.member.id}:${item.activity.id}`, item])).values()], canManageTeam: canManageCurrentTeam, teamPermissions, canAdministerOrganization: ["owner", "admin"].includes(organizationMembership?.role ?? ""), accountEmail: authData.user.email, respondablePersonIds: familyPersonIds, referenceTime, missingAttendanceActivities, source: "database" };
+  return { organization, sections: sectionList, team, activity, members, rosterMembers, upcomingActivities, invitations, workspaces, tasks, signals, familyActivities: [...new Map(familyActivities.map(item => [`${item.member.id}:${item.activity.id}`, item])).values()], canManageTeam: canManageCurrentTeam, canEvaluate: canEvaluate === true, teamPermissions, canAdministerOrganization: ["owner", "admin"].includes(organizationMembership?.role ?? ""), accountEmail: authData.user.email, respondablePersonIds: familyPersonIds, referenceTime, missingAttendanceActivities, source: "database" };
 }
 

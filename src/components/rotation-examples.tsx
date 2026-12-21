@@ -133,7 +133,7 @@ export function RotationExamples() {
       <summary>Rotationsträning i lagmenyn</summary>
       <div className="header-menu-navigation" onClick={event => event.preventDefault()}>
         <TeamMenu organizationSlug="exempel" teamSlug="f2016" teamName={home.name}
-          canManageRoster={data.canManage} leaderView={data.canManage} navigationOnly activeItem="rotation" />
+          canEvaluate={data.canManage} canManageRoster={data.canManage} leaderView={data.canManage} navigationOnly activeItem="rotation" />
       </div>
     </details>
     <label>Exempel på rotationsschema
