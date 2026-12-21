@@ -1,5 +1,6 @@
 "use client";
 
+import { ExtensionReadViews } from "@/extensions/extension-read-views";
 import { DisciplineFields } from "./discipline-fields";
 import { useActivityClock } from "@/lib/use-activity-clock";
 import { ActivityInvitationResponse } from "./activity-invitation-response";
@@ -148,6 +149,7 @@ export function ActivityDetailModal({ activity, organization, team, canManageAct
           {new Intl.DateTimeFormat("sv-SE", { timeZone, day: "numeric", month: "long", year: "numeric" }).format(new Date(scheduledSend))} kl. {time.format(new Date(scheduledSend))}
         </time>.
       </p> : <ActivityInvitationResponse key={`invitations-${activity.id}`} activityId={activity.id} cancelled={activity.status === "cancelled"} readOnly={readOnly} />}
+      <ExtensionReadViews key={activity.teamId + activity.id} teamId={activity.teamId} activityId={activity.id} />
       {canManageInvitations ? <section className="activity-staffing" aria-labelledby="activity-staffing-title">
         <div className="card-heading"><div><p className="eyebrow">Kallelser</p><h3 id="activity-staffing-title">Bemanning</h3></div></div>
         <ActivityStaffingList invitees={invitees} />

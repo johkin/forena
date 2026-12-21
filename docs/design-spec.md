@@ -1,5 +1,14 @@
 # Förena – gränssnittets designregler
 
+## Spelarutvärdering
+
+Lagmenyn öppnar spelarutvärderingen för lagets ledare och administratörer.
+Betygstabellen har spelare på rader och mätpunkter i kolumner. Namnkolumnen
+ligger kvar vid horisontell rullning. Varje betygsfält har både spelare och
+mätpunkt i sin etikett. Vid konflikt ligger utkastet kvar tills användaren
+bekräftar omläsning. Gruppförslag i träningen och rapporten under betygen
+använder gemensamma läsvyer. Se exemplen på `/components#player-evaluation-example`.
+
 ## Gemensam utformning
 
 Utgå från appens befintliga sidstruktur, navigation, texter, formulär,

@@ -291,6 +291,8 @@ export interface Database {
     };
     Views: Record<never, never>;
     Functions: {
+      can_evaluate_players: { Args: { target_team_id: string }; Returns: boolean };
+      player_evaluation: { Args: { target_team_id: string; command?: Json; training_id?: string }; Returns: Json };
       edit_team_activity: { Args: { target_team_id: string; target_activity_id: string; changes: Json }; Returns: Json };
       create_team_activities: { Args: { target_team_id: string; activity_type: string; fields: Json; occurrences: Json; recurrence?: Json }; Returns: Json };
       read_rotation: { Args: { target_team_id: string }; Returns: Json };

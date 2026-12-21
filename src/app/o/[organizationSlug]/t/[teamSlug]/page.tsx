@@ -51,6 +51,7 @@ export default async function TeamWorkspacePage({ params, searchParams }: Props)
       tasks={data.tasks}
       signals={data.signals}
       initialFamilyActivities={data.familyActivities}
+      canEvaluate={data.canEvaluate}
       teamPermissions={data.teamPermissions}
       canAdministerOrganization={data.canAdministerOrganization}
       accountEmail={data.accountEmail}

@@ -8,6 +8,17 @@ applikationen.
 Målet är defence in depth: ett fel i ett säkerhetslager ska inte automatiskt
 innebära att information exponeras.
 
+## Spelarutvärdering
+
+Aktuellt ledarmedlemskap i laget med eget personkonto och föreningsmedlemskap
+eller behörigheten `team.manage` ger läs- och betygsrätt. Endast `team.manage`
+ger konfigurationsrätt. [Databasfunktionen](../supabase/migrations/20261221000000_player_evaluation.sql)
+kontrollerar rättigheten igen efter låsning av laget. Varje skrivning kräver
+aktuell revision. En bekräftad avstängning tar bort inställningar, mätpunkter
+och betyg i samma transaktion. De privata tabellerna saknar klientgrants.
+Träningsurvalet begränsas till aktuell trupp och inbjudna spelare för samma
+lags träning. En inbjudan tillåter aldrig läsning av ett annat lags betyg.
+
 ## Grundprinciper
 
 - Samla bara in personuppgifter som behövs för en konkret funktion.
