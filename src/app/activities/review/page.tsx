@@ -22,6 +22,7 @@ export default async function ActivityReviewPage({ searchParams }: { searchParam
   if (!proposal || proposal.length > 7000) return <main><p>Ogiltigt aktivitetsförslag.</p></main>;
   const result = await review(proposal, false);
   if (!result) return <main><p role="alert">Förslaget har gått ut, ändrats eller är inte tillgängligt för ditt konto. Begär en ny förhandsvisning.</p></main>;
+  if ("blocked" in result) return <main><p role="alert">{result.blocked}</p><Link href="/">Till Förena</Link></main>;
   if (result.saved) return <main><h1>Ändringen är sparad</h1><p>{result.message}</p>
     <ul>{result.activities.map(item => <li key={item.id}><Link href={`/activities/${item.id}`}>{item.title} · {item.id}</Link></li>)}</ul>
     <Link href="/">Till Förena</Link></main>;

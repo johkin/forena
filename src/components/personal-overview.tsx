@@ -1,5 +1,6 @@
 "use client";
 
+import { reservationLabel } from "../lib/personal-calendar";
 import { invitationResponseOpen } from "../lib/pending-invitations";
 import { OverviewInvitationResponse } from "./overview-invitation-response";
 import type { OverviewItem, OverviewAnswered, OverviewRespond } from "./personal-overview-types";
@@ -75,9 +76,16 @@ export function PersonalOverview<T extends OverviewItem>({ activities, timeZone,
             const currentTime = referenceTime ?? new Date().toISOString();
             const deadlinePassed = person.invitation && person.activity.responseDueAt
               && Date.parse(person.activity.responseDueAt) <= Date.parse(currentTime) && !person.canManageActivity;
+            const zone = person.organization?.timeZone ?? timeZone;
+            const message = person.placeStatus === "reserved" ? reservationLabel(person.activity.invitationSendAt, zone)
+              : person.placeStatus === "released" ? "Platsen är frigjord"
+              : deadlinePassed && person.placeStatus === "invited" && person.invitation?.response === "accepted"
+                ? "Du kan fortfarande lämna återbud"
+              : deadlinePassed ? "Svarstiden har gått ut"
+              : person.placeStatus === "invited" && person.activity.responseDueAt ? "Svara senast " + when(person.activity.responseDueAt, zone) : undefined;
             return <OverviewInvitationResponse key={person.member.id} item={person} displayName={names.get(person.member.id)}
               readOnly={!invitationResponseOpen(person, currentTime)}
-              closedMessage={deadlinePassed ? "Svarstiden har gått ut" : undefined}
+              closedMessage={message}
               demo={demo} onAnswered={onAnswered} onRespond={onRespond}
               busy={person.invitation ? pendingInvitations?.has(person.invitation.id) : false} />;
           })}</div>

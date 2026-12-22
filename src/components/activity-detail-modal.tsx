@@ -5,7 +5,8 @@ import { DisciplineFields } from "./discipline-fields";
 import { useActivityClock } from "@/lib/use-activity-clock";
 import { ActivityInvitationResponse } from "./activity-invitation-response";
 import { useCallback, useEffect, useState } from "react";
-import type { Activity, Member, Organization, Team } from "@/domain/club";
+import { reservationLabel } from "@/lib/personal-calendar";
+import type { Activity, FamilyActivity, Member, Organization, Team } from "@/domain/club";
 import { ActivityStaffingList } from "@/components/activity-staffing-list";
 import { ActivityParticipantPicker } from "@/components/activity-participant-picker";
 import { activityDateKey } from "@/lib/activity-range";
@@ -53,10 +54,12 @@ type ActivityInvitee = {
 
 type Props = {
   activity: Activity;
+  placeStatus?: FamilyActivity["placeStatus"];
   organization: Organization;
   team: Team;
   canManageActivity: boolean;
   canManageInvitations: boolean;
+  canManagePlaces?: boolean;
   canManageAttendance: boolean;
   rosterMembers: Member[];
   onClose: () => void;
@@ -70,7 +73,7 @@ const statusLabels: Record<DeliveryChannel["status"], string> = {
   skipped: "Ej använd",
 };
 
-export function ActivityDetailModal({ activity, organization, team, canManageActivity, canManageInvitations, canManageAttendance, rosterMembers, onClose, onEdit }: Props) {
+export function ActivityDetailModal({ activity, placeStatus, organization, team, canManageActivity, canManageInvitations, canManagePlaces, canManageAttendance, rosterMembers, onClose, onEdit }: Props) {
   useModalScrollLock();
   const timeZone = organization.timeZone ?? "Europe/Stockholm";
   const [deliveryStatus, setDeliveryStatus] = useState<DeliveryStatus | null>(null);
@@ -138,18 +141,19 @@ export function ActivityDetailModal({ activity, organization, team, canManageAct
         {activity.gatheringAt ? <p><span>Samling</span><strong>{time.format(new Date(activity.gatheringAt))}</strong></p> : null}
         <p><span>Tid</span><strong>{time.format(new Date(activity.startsAt))}–{time.format(new Date(activity.endsAt))}</strong></p>
         <p><span>Plats</span><strong>{activity.location || "Ingen plats angiven"}</strong></p>
-        {activity.responseDueAt ? <p><span>Svara senast</span><strong>{new Intl.DateTimeFormat("sv-SE", { timeZone, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(activity.responseDueAt))}</strong></p> : null}
+        {!placeStatus && activity.responseDueAt ? <p><span>Svara senast</span><strong>{new Intl.DateTimeFormat("sv-SE", { timeZone, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(activity.responseDueAt))}</strong></p> : null}
         {activity.seriesId ? <span className="activity-series-badge">Aktivitetsserie</span> : null}
       </div>
 
       {activityEnded ? <p role="status">Aktiviteten är avslutad. Uppgifterna visas i läsläge.</p> : null}
       {canManageActivity ? <DisciplineFields teamId={team.id} scope="activity" activityId={activity.id} readOnly={readOnly}/> : null}
-      {scheduledSend ? <p role="status">
+      {placeStatus === "reserved" ? <p role="status">{reservationLabel(scheduledSend, timeZone)}</p>
+      : scheduledSend ? <p role="status">
         Kallelser är planerade att skickas <time dateTime={scheduledSend}>
           {new Intl.DateTimeFormat("sv-SE", { timeZone, day: "numeric", month: "long", year: "numeric" }).format(new Date(scheduledSend))} kl. {time.format(new Date(scheduledSend))}
         </time>.
-      </p> : <ActivityInvitationResponse key={`invitations-${activity.id}`} activityId={activity.id} cancelled={activity.status === "cancelled"} readOnly={readOnly} />}
-      <ExtensionReadViews key={activity.teamId + activity.id} teamId={activity.teamId} activityId={activity.id} />
+      </p> : <ActivityInvitationResponse key={`invitations-${activity.id}`} activityId={activity.id} cancelled={activity.status === "cancelled"} readOnly={readOnly} canManageActivity={canManageActivity} timeZone={timeZone} />}
+      {placeStatus !== "reserved" ? <ExtensionReadViews key={activity.teamId + activity.id} teamId={activity.teamId} activityId={activity.id} /> : null}
       {canManageInvitations ? <section className="activity-staffing" aria-labelledby="activity-staffing-title">
         <div className="card-heading"><div><p className="eyebrow">Kallelser</p><h3 id="activity-staffing-title">Bemanning</h3></div></div>
         <ActivityStaffingList invitees={invitees} />
@@ -160,7 +164,7 @@ export function ActivityDetailModal({ activity, organization, team, canManageAct
 
       </> : null}
 
-      <ActivityDutySchedule key={`duties-${activity.id}`} activityId={activity.id} startsAt={activity.startsAt} endsAt={activity.endsAt} timeZone={timeZone} context={{title:activity.title,location:activity.location,teamName:team.name,organizationName:organization.name}} readOnly={readOnly} />
+      {placeStatus !== "reserved" ? <ActivityDutySchedule key={`duties-${activity.id}`} activityId={activity.id} startsAt={activity.startsAt} endsAt={activity.endsAt} timeZone={timeZone} context={{title:activity.title,location:activity.location,teamName:team.name,organizationName:organization.name}} readOnly={readOnly} /> : null}
 
       {canManageInvitations && deliveryStatus ? <details className="delivery-status">
         <summary><span>Leveransstatus</span><small>{deliveryStatus.sent} skickade · {deliveryStatus.queued} väntar · {deliveryStatus.failed} misslyckade</small></summary>
@@ -176,7 +180,10 @@ export function ActivityDetailModal({ activity, organization, team, canManageAct
       </details> : null}
 
       {canManageInvitations && deliveryError ? <p className="overview-empty" role="status">Leveransstatus kunde inte hämtas.</p> : null}
-      <div className="modal-actions"><button className="secondary" onClick={onClose} type="button">Stäng</button>{canManageAttendance && activityStarted && activity.status !== "cancelled" ? <button className="primary" onClick={() => setAttendanceOpen(true)} type="button">{activityEnded ? "Justera närvaro" : "Rapportera närvaro"}</button> : null}{canManageActivity && !readOnly ? <button className="secondary" onClick={() => onEdit(activity)} type="button">Redigera aktivitet</button> : null}</div>
+      <div className="modal-actions">
+        {canManagePlaces && !activityStarted && activity.status === "published" ? <a className="secondary"
+          href={`/o/${organization.slug}/t/${team.slug}/rotation?activityId=${encodeURIComponent(activity.id)}`}>Erbjud platser</a> : null}
+        <button className="secondary" onClick={onClose} type="button">Stäng</button>{canManageAttendance && activityStarted && activity.status !== "cancelled" ? <button className="primary" onClick={() => setAttendanceOpen(true)} type="button">{activityEnded ? "Justera närvaro" : "Rapportera närvaro"}</button> : null}{canManageActivity && !readOnly ? <button className="secondary" onClick={() => onEdit(activity)} type="button">Redigera aktivitet</button> : null}</div>
     </section>
     {attendanceOpen && canManageAttendance ? <AttendanceModal activityId={activity.id} onClose={() => setAttendanceOpen(false)} /> : null}
   </div>;

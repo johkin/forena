@@ -44,6 +44,21 @@ select is((select payload->'personIds' from public.notification_outbox where org
 select is((select count(*)::integer from messaging.telegram_invitations),1,'Shared guardian gets one Telegram invitation, not both siblings');
 select is(public.queue_activity_invitation('b6000000-0000-0000-0000-000000000001',array['b5000000-0000-0000-0000-000000000001']::uuid[]),0,'Repeated selection preserves enqueue deduplication');
 
+-- Claimed jobs use the live deadline, never one cached at enqueue.
+select ok(not has_function_privilege('authenticated','public.notification_invitation_deadline(uuid)','execute'),
+  'Transport deadline checks are service-only');
+update public.notification_outbox set status='processing' where organization_id='b1000000-0000-0000-0000-000000000001';
+select is((select public.notification_invitation_deadline(id) from public.notification_outbox where organization_id='b1000000-0000-0000-0000-000000000001'),
+  (select starts_at-interval '6 hours' from public.activities where id='b6000000-0000-0000-0000-000000000001'),
+  'The worker sees the inherited reply deadline');
+update public.activities set response_due_at=now() where id='b6000000-0000-0000-0000-000000000001';
+select ok((select public.notification_invitation_deadline(id) is null from public.notification_outbox where organization_id='b1000000-0000-0000-0000-000000000001'),
+  'A claimed job cannot send once the deadline is reached');
+update public.notification_outbox set status='failed',attempts=5 where organization_id='b1000000-0000-0000-0000-000000000001';
+select is(public.queue_activity_invitation('b6000000-0000-0000-0000-000000000001',array['b5000000-0000-0000-0000-000000000001']::uuid[]),0,
+  'An exhausted job cannot be requeued with an expired deadline');
+update public.activities set response_due_at=starts_at where id='b6000000-0000-0000-0000-000000000001';
+
 -- An exhausted earlier batch may be requeued for a different selected sibling.
 update public.notification_outbox set status='failed',attempts=5 where organization_id='b1000000-0000-0000-0000-000000000001';
 select is(public.queue_activity_invitation('b6000000-0000-0000-0000-000000000001',array['b5000000-0000-0000-0000-000000000002']::uuid[]),2,'Only the second child is selected for the retry batch');
@@ -81,5 +96,21 @@ insert into public.notification_outbox(id,organization_id,user_id,type,payload,s
  ('b7000000-0000-0000-0000-000000000012','b1000000-0000-0000-0000-000000000001','b0000000-0000-0000-0000-000000000001','activity_invitation','{"activityId":"b6000000-0000-0000-0000-000000000001","personIds":[]}',now()),
  ('b7000000-0000-0000-0000-000000000013','b1000000-0000-0000-0000-000000000001','b0000000-0000-0000-0000-000000000001','activity_invitation','{"activityId":"b6000000-0000-0000-0000-000000000001","personIds":["b5000000-0000-0000-0000-000000000099"]}',now());
 select is((select count(*)::integer from messaging.telegram_invitations where outbox_id in ('b7000000-0000-0000-0000-000000000010','b7000000-0000-0000-0000-000000000011','b7000000-0000-0000-0000-000000000012','b7000000-0000-0000-0000-000000000013')),0,'Foreign, missing, empty and unknown person scopes never create private Telegram snapshots');
+-- A delayed ordinary batch must not freeze its roster, create invitation
+-- history or move the deadline, even when the scheduler retries.
+insert into public.activities(id,organization_id,team_id,activity_type_id,title,starts_at,ends_at,location,
+  status,invitation_send_at,invitation_audience_kind,response_due_at)
+select 'b6000000-0000-0000-0000-000000000005',organization_id,team_id,activity_type_id,'Delayed',
+  now()+interval '1 hour',now()+interval '2 hours','','published',now()-interval '1 hour','players',now()
+from public.activities where id='b6000000-0000-0000-0000-000000000001';
+select public.queue_due_activity_invitations();
+select public.queue_due_activity_invitations();
+select ok((select invitation_materialized_at is null and response_due_at=now() from public.activities
+  where id='b6000000-0000-0000-0000-000000000005'), 'No materialization or silent deadline extension after expiry');
+select ok(not exists(select from public.invitations where activity_id='b6000000-0000-0000-0000-000000000005'),
+  'Late retries create no invitations');
+select ok(not exists(select from public.notification_outbox where payload->>'activityId'='b6000000-0000-0000-0000-000000000005'),
+  'Late retries enqueue no messages');
+
 select * from finish();
 rollback;

@@ -11,7 +11,7 @@ import { CalendarSubscriptionExamples } from "./calendar-subscription-examples";
 import { SectionTeamAdministrationExamples } from "./section-team-administration-examples";
 import { useState } from "react";
 import { PersonSelectionList } from "./person-selection-list";
-import { ActivityTimingFields } from "./activity-timing-fields";
+import { ActivityDeadlineField, ActivityTimingFields } from "./activity-timing-fields";
 import { DisciplineDefaultsFields } from "./discipline-defaults-fields";
 import { resolveDisciplineDefaults } from "@/lib/discipline-defaults";
 import type { ActivityTimingRules } from "@/lib/activity-time-rules";
@@ -98,7 +98,13 @@ export function ComponentGallery() {
       <div><h3>Enbart datum</h3><label>Datum<IsoDateInput name="exampleDate" defaultValue="2026-10-16" /></label></div>
       <div><h3>Enbart klockslag</h3><div className="standalone-time-field"><ActivityTimeStepper name="exampleTime" label="Tid" value={time} onChange={setTime} /></div></div>
     </div></section>
-    <section><h2>Tider för kallelse</h2><ActivityTimingFields rules={timing} defaults={defaults} touched={new Set()} invitations starts={[activity.startsAt]} timeZone="Europe/Stockholm" onChange={(key, value) => setTiming(current => ({...current, [key]:value}))}/></section>
+    <section><h2>Tider för kallelse</h2>
+      <p>Klockan är 16.00. Aktiviteten börjar 18.00 och den föreslagna svarstiden har gått ut.</p>
+      <ActivityDeadlineField rules={timing} defaults={defaults} scheduled starts={["2026-10-06T16:00:00Z"]}
+        currentTime="2026-10-06T14:00:00Z" onChange={(key, value) => setTiming(current => ({...current, [key]:value}))}/>
+      <ActivityTimingFields rules={timing} defaults={defaults} touched={new Set()} invitations
+        starts={["2026-10-06T16:00:00Z"]} timeZone="Europe/Stockholm" onChange={(key, value) => setTiming(current => ({...current, [key]:value}))}/>
+    </section>
     <section><h2>Aktivitetsförval</h2><DisciplineDefaultsFields initial={{}} resolved={defaults}/></section>
     <section id="person-selection-components"><h2>Välj personer</h2><p>Välj en hel grupp eller justera enskilda personer. Undergrupper kan innehålla både ledare och spelare.</p>
       <div className="component-person-example">
@@ -114,6 +120,6 @@ export function ComponentGallery() {
       <button className="primary" onClick={() => setDialog("create")}>Ny aktivitet</button>
     </div></section>
     {dialog === "create" || dialog === "edit" ? <ActivityEditorModal mode={dialog} activity={dialog === "edit" ? activity : undefined} organization={organization} team={team} members={invitees.map(person => ({ id: person.personId, organizationId: organization.id, displayName: person.displayName, teamRelation: person.role === "leader" ? "leader" : "player" }))} source="demo" canManageInvitations onClose={() => setDialog(undefined)} onNotice={setNotice} /> : null}
-    {dialog === "detail" ? <ActivityDetailModal activity={{ ...activity, status: "published", invitationSendAt: "2099-10-04T15:00:00Z", startsAt: "2099-10-05T15:00:00Z", endsAt: "2099-10-05T16:00:00Z", gatheringAt: "2099-10-05T14:45:00Z" }} organization={organization} team={team} canManageActivity canManageInvitations={false} canManageAttendance={false} rosterMembers={[]} onClose={() => setDialog(undefined)} onEdit={() => setDialog("edit")} /> : null}
+    {dialog === "detail" ? <ActivityDetailModal activity={{ ...activity, status: "published", invitationSendAt: "2099-10-04T15:00:00Z", startsAt: "2099-10-05T15:00:00Z", endsAt: "2099-10-05T16:00:00Z", gatheringAt: "2099-10-05T14:45:00Z" }} organization={organization} team={team} canManageActivity canManagePlaces canManageInvitations={false} canManageAttendance={false} rosterMembers={[]} onClose={() => setDialog(undefined)} onEdit={() => setDialog("edit")} /> : null}
   </>;
 }

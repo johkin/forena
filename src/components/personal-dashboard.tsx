@@ -23,7 +23,7 @@ export function PersonalDashboard(props: DashboardProps) {
 function AccountDashboard({ data, administrationError }: DashboardProps) {
   const { accountId } = data;
   const client = useQueryClient();
-  const [selected, setSelected] = useState<PersonalActivity>();
+  const [selection, setSelected] = useState<PersonalActivity>();
   const initial = useMemo(() => personalAgenda(data), [data]);
   const agenda = useQuery({
     ...agendaQuery(accountId),
@@ -40,6 +40,9 @@ function AccountDashboard({ data, administrationError }: DashboardProps) {
   }, [accountId, client, initial]);
 
   const { context, items } = agenda.data;
+  const selected = selection?.placeStatus === "reserved"
+    ? items.find(item => item.activity.id === selection.activity.id && item.member.id === selection.member.id) ?? selection
+    : selection;
   const navigation = usePersonalContext(accountId, context);
   const { organizations, teams } = navigation.data ?? context;
   const activities = useMemo(() => [...new Map(items.map(item => [item.activity.id, item.activity])).values()], [items]);
@@ -57,6 +60,6 @@ function AccountDashboard({ data, administrationError }: DashboardProps) {
         {!organizations.length ? <a href="/setup">Skapa en förening</a> : null}
       </>}
     </main>
-    {selected && !agenda.isError ? <ActivityDetailModal key={selected.activity.id} activity={selected.activity} organization={selected.organization} team={selected.team} canManageActivity={false} canManageInvitations={false} canManageAttendance={false} rosterMembers={[]} onEdit={() => {}} onClose={() => setSelected(undefined)} /> : null}
+    {selected && !agenda.isError ? <ActivityDetailModal key={selected.activity.id} activity={selected.activity} placeStatus={selected.placeStatus} organization={selected.organization} team={selected.team} canManageActivity={false} canManageInvitations={false} canManageAttendance={false} rosterMembers={[]} onEdit={() => {}} onClose={() => setSelected(undefined)} /> : null}
   </AppShell>;
 }

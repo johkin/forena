@@ -2,11 +2,13 @@ import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { EncryptJWT, jwtDecrypt } from 'jose';
 import { grantedScopes } from './grant-scopes.mjs';
 import { prepareActivityPlan } from './activity-operations.mjs';
+import { placeChange, preparePlacePlan, PlaceReviewError } from './activity-place-operations.mjs';
 
 const digest = (plan) => createHash('sha256').update(JSON.stringify(plan)).digest('hex');
 const titles = { create: 'Skapa', update: 'Ändra', delete: 'Ta bort eller ställ in' };
 
 function describePlan(plan) {
+  if (plan.action === 'places') return plan.preview;
   const format = new Intl.DateTimeFormat('sv-SE', {
     timeZone: plan.timeZone,
     year: 'numeric',
@@ -34,6 +36,7 @@ function describePlan(plan) {
       `Tidigare beskrivning: ${plan.before.description}`,
       `Tidigare aktivitetstyp: ${plan.before.activityTypeId}`,
       `Tidigare tid: ${local(plan.before.startsAt)} – ${local(plan.before.endsAt)}`,
+      ...(plan.before.responseDueAt ? [`Tidigare sista svarstid: ${local(plan.before.responseDueAt)}`] : []),
     );
   }
   lines.push(
@@ -54,7 +57,7 @@ function describePlan(plan) {
           : 'Ställ in och bevara kallelser'
         : titles[plan.action];
     lines.push(
-      `${verb} · ${local(item.startsAt)} – ${local(item.endsAt)}${item.gatheringAt ? ' · Samling ' + local(item.gatheringAt) : ''}${item.id ? ' · ' + item.id : ''}`,
+      `${verb} · ${local(item.startsAt)} – ${local(item.endsAt)}${item.gatheringAt ? ' · Samling ' + local(item.gatheringAt) : ''}${item.responseDueAt ? ' · Svara senast ' + local(item.responseDueAt) : ''}${item.id ? ' · ' + item.id : ''}`,
     );
   }
   if (plan.recurrence)
@@ -66,6 +69,15 @@ function describePlan(plan) {
 }
 
 function savedReview(operation, result) {
+  const place = placeChange(operation);
+  if (place) {
+    const messages = {
+      policy: 'Lagets urvalspolicy är sparad.',
+      offer: 'Erbjudandet är publicerat.',
+      confirm: 'Platserna är reserverade. Kallelserna följer de godkända tiderna.',
+    };
+    return { saved: true, message: messages[place.op], activities: [] };
+  }
   if (operation === 'create_activity') {
     const activities = result.activities.map((row) => ({ id: row.id, title: row.title ?? 'Aktivitet' }));
     return { saved: true, message: `${activities.length} tillfällen skapades.`, activities };
@@ -123,6 +135,8 @@ export function createActivityReviews({ secret, origin, namespace, bindings, use
     });
     const browser = await web.auth.getUser();
     const binding = await bindings.find(payload.grantId);
+    const change = placeChange(payload.operation);
+    const granted = grantedScopes(binding, resource, binding?.scope);
     if (
       browser.error ||
       !browser.data.user ||
@@ -130,13 +144,14 @@ export function createActivityReviews({ secret, origin, namespace, bindings, use
       binding?.userId !== payload.sub ||
       binding?.clientId !== payload.clientId ||
       binding?.grantId !== payload.grantId ||
-      !grantedScopes(binding, resource, binding?.scope).includes('user.write')
+      !granted.includes('user.write') ||
+      change?.additional?.some(scope => !granted.includes(scope))
     )
       throw new Error('Åtkomst saknas.');
     const client = userClient(binding.accessToken);
     const session = await client.auth.getUser(binding.accessToken);
     if (session.error || session.data.user?.id !== binding.userId) throw new Error('Sessionen har upphört.');
-    for (const permission of ['team.view', 'activity.manage']) {
+    for (const permission of ['team.view', change ? 'invitation.manage' : 'activity.manage']) {
       const { data } = await web
         .rpc('has_team_permission', { target_team_id: payload.args.teamId, target_permission: permission })
         .throwOnError();
@@ -145,8 +160,18 @@ export function createActivityReviews({ secret, origin, namespace, bindings, use
     const id = { namespace, review_id: payload.jti };
     const receipt = await web.rpc('activity_review_receipt', id).throwOnError();
     if (receipt.data !== null) return savedReview(payload.operation, receipt.data);
-    const plan = await prepareActivityPlan(web, payload.operation, payload.args);
-    if (digest(plan) !== payload.digest) throw new Error('Förslaget har ändrats.');
+    let plan;
+    try {
+      plan = change ? await preparePlacePlan(web, change, payload.args)
+        : await prepareActivityPlan(web, payload.operation, payload.args);
+    } catch (error) {
+      if (error instanceof PlaceReviewError) return { saved: false, blocked: error.message };
+      throw error;
+    }
+    if (digest(plan) !== payload.digest) {
+      if (change) return { saved: false, blocked: 'Underlaget har ändrats. Granska ett nytt förslag med aktuella tider och platser.' };
+      throw new Error('Förslaget har ändrats.');
+    }
     if (!approve) return { saved: false, ...describePlan(plan) };
     await authorize({
       ...id,
@@ -155,12 +180,19 @@ export function createActivityReviews({ secret, origin, namespace, bindings, use
         clientId: binding.clientId,
         grantId: binding.grantId,
         resource,
-        plan,
+        plan: change ? { action: plan.action, teamId: plan.teamId, command: plan.command, occurrences: plan.occurrences } : plan,
       },
       expires: new Date(payload.exp * 1000).toISOString(),
     });
-    const result = await web.rpc('apply_activity_review', id).throwOnError();
-    return savedReview(payload.operation, result.data);
+    try {
+      const result = await web.rpc(change ? 'apply_activity_place_review' : 'apply_activity_review', id).throwOnError();
+      return savedReview(payload.operation, result.data);
+    } catch (error) {
+      if (change && error.code === 'P0001' && error.message?.length < 180) return { saved: false, blocked: error.message };
+      if (change && ['23505', '40001'].includes(error.code))
+        return { saved: false, blocked: 'Aktiviteten, platserna eller svarstiden har ändrats. Granska ett nytt förslag.' };
+      throw error;
+    }
   }
   return { stage, review };
 }

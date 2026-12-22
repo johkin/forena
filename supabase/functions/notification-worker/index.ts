@@ -138,7 +138,23 @@ Deno.serve(async (request: Request) => {
   const sentGroups = new Map<string, { organizationId: string; activityId: string; type: string; channel: "push" | "email" | "telegram"; count: number }>();
 
   const telegramSentAt = new Map<string, number>();
-  for (const row of rows ?? []) {
+  deliveries: for (const row of rows ?? []) {
+    // Re-read the live activity and recipient deadlines after provider lookups,
+    // Telegram rate limiting and channel failures, including on every retry.
+    const canDeliver = async () => {
+      if (row.type !== "activity_invitation" && row.type !== "invitation_reminder") return true;
+      const { data: deadline, error } = await supabase.rpc("notification_invitation_deadline", { target_outbox_id: row.id });
+      if (!error && deadline && Date.parse(deadline) > Date.now()) return true;
+      const outcome = error
+        ? { status: "failed", last_error: "invitation_deadline_lookup_failed", scheduled_at: new Date(Date.now() + 300_000).toISOString() }
+        : { status: "cancelled", last_error: "invitation_deadline_closed" };
+      const { error: updateError } = await supabase.from("notification_outbox").update(outcome).eq("id", row.id).eq("status", "processing");
+      if (error || updateError) {
+        failed += 1;
+        console.error("notification_worker.deadline_failed", { runId, outboxId: row.id, code: error?.code ?? updateError?.code });
+      }
+      return false;
+    };
     const payload = (row.payload ?? {}) as OutboxPayload;
     const attemptedAt = new Date().toISOString();
     let telegramResult: ChannelResult = { status: "skipped", providerMessageId: null, lastError: "telegram_inactive" };
@@ -165,6 +181,7 @@ Deno.serve(async (request: Request) => {
               // Keep a private chat below one message/second within this batch.
               const gap = 1100 - (Date.now() - (telegramSentAt.get(recipient) ?? 0));
               if (gap > 0) await new Promise(resolve => setTimeout(resolve, gap));
+              if (!await canDeliver()) continue deliveries;
               telegramSentAt.set(recipient, Date.now());
               const content = row.message as OutgoingMessage;
               providerMessageId = await sendTelegramNotification(recipient, invitation?.message.url ?? content.url, config, fetch, invitation, content.text);
@@ -200,6 +217,7 @@ Deno.serve(async (request: Request) => {
       .eq("user_id", row.user_id)
       .is("disabled_at", null);
     if (subscriptionError) console.error("notification_worker.subscription_lookup_failed", { runId, outboxId: row.id, code: subscriptionError.code, message: subscriptionError.message });
+    if (telegramResult.status !== "sent" && !await canDeliver()) continue;
     const pushResult: ChannelResult = (telegramResult.status === "sent")
       ? { status: "skipped", providerMessageId: null, lastError: "telegram_sent" }
       : subscriptionError
@@ -230,6 +248,7 @@ Deno.serve(async (request: Request) => {
       try {
         const { data: authUser, error: userError } = await supabase.auth.admin.getUserById(row.user_id);
         if (userError || !authUser.user?.email) throw new Error("recipient_email_missing");
+        if (!await canDeliver()) continue;
         emailResult = { status: "sent", providerMessageId: await sendEmail(authUser.user.email, row.message as OutgoingMessage), lastError: null };
       } catch (error) {
         emailResult = { status: "failed", providerMessageId: null, lastError: deliveryError(error).message };

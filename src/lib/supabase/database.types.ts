@@ -295,12 +295,18 @@ export interface Database {
       player_evaluation: { Args: { target_team_id: string; command?: Json; training_id?: string }; Returns: Json };
       edit_team_activity: { Args: { target_team_id: string; target_activity_id: string; changes: Json }; Returns: Json };
       create_team_activities: { Args: { target_team_id: string; activity_type: string; fields: Json; occurrences: Json; recurrence?: Json }; Returns: Json };
+      notification_invitation_deadline: { Args: { target_outbox_id: string }; Returns: string | null };
+      my_activity_places: { Args: Record<never, never>; Returns: Json };
+      read_activity_places: { Args: { target_team_id: string }; Returns: Json };
+      command_activity_places: { Args: { target_team_id: string; command: Json }; Returns: Json };
+      activity_place_history: { Args: { target_team_id: string; target_group_id: string; target_type_id: string }; Returns: Json };
       read_rotation: { Args: { target_team_id: string }; Returns: Json };
       command_rotation: { Args: { target_team_id: string; command: Json }; Returns: undefined };
       read_activity_attendance: { Args: { target_team_id: string; target_activity_id: string; page_offset?: number }; Returns: Json };
       replace_activity_attendance: { Args: { target_team_id: string; target_activity_id: string; person_ids: string[]; expected_reported_at?: string; check_version?: boolean; expected_roster_version?: string }; Returns: Json };
       save_activity_attendance_marks: { Args: { target_team_id: string; target_activity_id: string; request_id: string; changes: Json }; Returns: Json };
       apply_activity_review: { Args: { namespace: string; review_id: string }; Returns: Json };
+      apply_activity_place_review: { Args: { namespace: string; review_id: string }; Returns: Json };
       activity_review_receipt: { Args: { namespace: string; review_id: string }; Returns: Json };
       activity_review_effects: { Args: { target_team_id: string; activity_ids: string[] }; Returns: Json };
       claim_telegram_assistant: {

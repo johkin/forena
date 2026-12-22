@@ -16,8 +16,8 @@ export function TeamReadConsent({ requestedScopes: requested = ["teams.read"], e
   const multiple = requested.length > 1;
   const [selected, setSelected] = useState<string[]>(() => eligible.filter(scope => scope === "user.read" || scope === "teams.read"));
   const descriptions: Record<string, string> = {
-    "user.read": "Läs – visa lag, medlemsnamn, lagöversikter, truppsignaler och kalender i behöriga lag.",
-    "user.write": "Ändra – förbered skapande, ändring och borttagning av aktiviteter. Varje förslag granskas och godkänns i Förena.",
+    "user.read": "Läs – visa lag, medlemsnamn, lagöversikter, truppsignaler, kalender, erbjudna platser och urvalspolicy i behöriga lag. Granska policyutkast med AI.",
+    "user.write": "Ändra – förbered skapande, ändring och borttagning av aktiviteter samt urvalspolicy, erbjudanden och uttagningar med kallelser. Varje förslag granskas och godkänns i Förena.",
     "attendance.read": "Läs deltagarnas namn och registrerade närvaro för en aktivitet i lag där du får hantera närvaro.",
     "attendance.write": "Registrera eller rätta uttryckligt valda personers närvaro direkt i en aktivitet i lag där du får hantera närvaro.",
     "clubs.setup.status": "Visa klubb, första sektion och om klubben har administratör eller väntande inbjudan.",

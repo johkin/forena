@@ -1,3 +1,4 @@
+import { parseActivityInstant } from "@/lib/activity-time-rules";
 import { requireActivityType } from "@/lib/activity-configuration";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
@@ -35,7 +36,7 @@ export async function GET(_request: Request, { params }: Props) {
 
 export async function PUT(request: Request, { params }: Props) {
   const { activityId } = await params;
-  const body = await request.json().catch(() => null) as { activityTypeId?: string; title?: string; description?: string; gatheringAt?: string | null; startsAt?: string; endsAt?: string; location?: string } | null;
+  const body = await request.json().catch(() => null) as { activityTypeId?: string; title?: string; description?: string; gatheringAt?: string | null; responseDueAt?: string; startsAt?: string; endsAt?: string; location?: string } | null;
   const title = body?.title?.trim();
   const startsAt = body?.startsAt ? new Date(body.startsAt) : null;
   const endsAt = body?.endsAt ? new Date(body.endsAt) : null;
@@ -53,6 +54,9 @@ export async function PUT(request: Request, { params }: Props) {
   if (current.source_kind === "imported") return NextResponse.json({ error: "Importerade aktiviteter måste ändras i källsystemet" }, { status: 409 });
   if (current.status === "cancelled") return NextResponse.json({ error: "En inställd aktivitet kan inte redigeras" }, { status: 409 });
   try {
+    if (body?.responseDueAt !== undefined && parseActivityInstant(body.responseDueAt) > startsAt.getTime()) {
+      throw new Error("Sista svarstid får inte ligga efter aktivitetsstart.");
+    }
     if (body?.activityTypeId && body.activityTypeId !== current.activity_type_id) await requireActivityType(supabase, current.team_id, body.activityTypeId);
 
   } catch (error) { return NextResponse.json({ error: (error as Error).message }, { status: 400 }); }
@@ -60,8 +64,10 @@ export async function PUT(request: Request, { params }: Props) {
     target_team_id: current.team_id, target_activity_id: activityId,
     changes: { title, description: body?.description?.trim() ?? "", location: body?.location?.trim() ?? "",
       startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString(), gatheringAt: gatheringAt?.toISOString() ?? null,
+      ...(body?.responseDueAt ? { responseDueAt: body.responseDueAt } : {}),
       ...(body?.activityTypeId ? { activityTypeId: body.activityTypeId } : {}) },
   });
+  if (error?.code === "23514") return NextResponse.json({ error: "Kontrollera att kallelse och påminnelser ligger före sista svarstid och att svarstiden är senast vid start." }, { status: 400 });
   if (error || !activity) return NextResponse.json({ error: "Aktiviteten kunde inte uppdateras" }, { status: 500 });
   return NextResponse.json({ activity });
 }

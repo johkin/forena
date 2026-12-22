@@ -8,7 +8,7 @@ export const FALLBACK_TIMING_OPTIONS: TimingOptions = {
   duration: ["PT30M", "PT60M", "PT90M", "PT120M"],
   gatheringRule: ["start", "start-15m", "start-30m", "start-45m", "start-60m"],
   invitationRule: ["start-14d", "start-7d", "start-6d", "start-3d", "start-1d"],
-  responseDueRule: ["start", "start-1h", "start-2h", "start-6h", "start-1d", "start-1d/d"],
+  responseDueRule: ["start", "start-30m", "start-1h", "start-2h", "start-3h", "start-6h", "start-1d", "start-1d/d"],
   reminderRules: ["deadline-2d", "deadline-1d", "deadline-6h", "deadline-2h", "deadline-1h"],
 };
 export const TIMING_LABELS: Record<TimingField, string> = {

@@ -1,5 +1,6 @@
 import { workflowSkills } from './workflow-skills.mjs';
 import { activityCatalog } from './activity-operations.mjs';
+import { placeCatalog } from './activity-place-operations.mjs';
 import { permitsTeam, grantedScopes } from './grant-scopes.mjs';
 import { scope, oauthScope } from '../../../tools/mcp-issuer/scopes.mjs';
 import { errors, jwtVerify } from 'jose';
@@ -67,6 +68,7 @@ export async function serveResource(request, { origin, keys, bindings, userClien
   });
   registerOperationCatalog(server, client, binding, [
     ...activityCatalog(client, binding, reviews),
+    ...placeCatalog(client, binding, reviews),
     teamOverviewTarget(client, binding, missingPermission),
     capabilitySignalsTarget(client, binding, missingPermission),
     teamListTarget(client, binding, missingPermission),

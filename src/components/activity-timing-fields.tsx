@@ -1,9 +1,49 @@
 "use client";
-import { useMemo } from "react";
-import type { ActivityTimingRules } from "@/lib/activity-time-rules";
+import { useEffect, useMemo, useState } from "react";
+import { evaluateTimeRule, type ActivityTimingRules } from "@/lib/activity-time-rules";
 import type { ResolvedDisciplineDefaults } from "@/lib/discipline-defaults";
 import { createTimingChoiceFilter, FALLBACK_TIMING_OPTIONS, timingChoices, type TimingField } from "@/lib/activity-timing-options";
 type Props = { rules: ActivityTimingRules; onChange: (key: keyof ActivityTimingRules, value: string | string[]) => void; defaults?: ResolvedDisciplineDefaults; touched: ReadonlySet<keyof ActivityTimingRules>; invitations: boolean; showDuration?: boolean; starts?: readonly string[]; timeZone?: string; contextError?: string };
+
+/** A deadline is part of every activity, even when nobody is being invited yet. */
+export function ActivityDeadlineField({ rules, onChange, defaults, starts = [], timeZone = "Europe/Stockholm", fixedDue, scheduled, currentTime }:
+  Pick<Props, "rules" | "onChange" | "defaults" | "starts" | "timeZone"> & { fixedDue?: string; scheduled: boolean; currentTime?: string }) {
+  const [clock, setClock] = useState(() => Date.now());
+  const now = currentTime ? Date.parse(currentTime) : clock;
+  useEffect(() => {
+    if (currentTime) return;
+    const timer = setInterval(() => setClock(Date.now()), 15000);
+    return () => clearInterval(timer);
+  }, [currentTime]);
+  const start = starts[0];
+  const due = start && (fixedDue ?? evaluateTimeRule(rules.responseDueRule, { start, timeZone }, "start"));
+  const afterStart = due && Date.parse(due) > Date.parse(start);
+  const allowed = useMemo(() => scheduled ? createTimingChoiceFilter(rules, starts, timeZone) : () => true,
+    [scheduled, rules, starts, timeZone]);
+  const expired = due && Date.parse(due) <= now && now < Date.parse(start);
+  const format = new Intl.DateTimeFormat("sv-SE", { timeZone, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const choices = timingChoices("responseDueRule",
+    ["start", ...(defaults?.options ?? FALLBACK_TIMING_OPTIONS).responseDueRule], [rules.responseDueRule])
+    .filter(choice => choice.value === rules.responseDueRule || allowed("responseDueRule", choice.value));
+  return <div className="settings-fields">
+    <label>Sista svarstid
+      <select value={afterStart ? "" : rules.responseDueRule} disabled={!start} onChange={event => onChange("responseDueRule", event.target.value)}>
+        {afterStart ? <option value="" disabled>Välj en ny svarstid</option> : null}
+        {choices.map(choice => <option key={choice.value} value={choice.value} disabled={!allowed("responseDueRule", choice.value)}>{choice.label}</option>)}
+      </select>
+    </label>
+    {due ? <div>
+      <small>{starts.length > 1 ? "Första tillfället · " : ""}Svara senast {format.format(new Date(due))}</small>
+      {expired || afterStart ? <div role="status">
+        <p>{afterStart ? "Sparad svarstid ligger efter den nya starten. Välj en ny sista svarstid." :
+          "Svarstiden har gått ut. Välj en framtida tid innan du skickar en kallelse."}</p>
+        <button type="button" className="secondary" onClick={() => onChange("responseDueRule", "start")}>
+          Använd aktivitetsstart {format.format(new Date(start))}{starts.length > 1 ? " och vid start för resten av serien" : ""}
+        </button>
+      </div> : null}
+    </div> : null}
+  </div>;
+}
 
 export function ReminderChoices({ values, options, onChange, isAllowed = () => true, disabled = false }: { values: string[]; options: string[]; onChange: (values: string[]) => void; isAllowed?: (value: string, others: string[]) => boolean; disabled?: boolean }) {
   const choices = timingChoices("reminderRules", options, values);
@@ -28,7 +68,7 @@ export function ActivityTimingFields({ rules,onChange,defaults,invitations,showD
     return <label>{label}<select value={rules[key]} disabled={Boolean(contextError)} aria-invalid={!valid} onChange={event => onChange(key,event.target.value)}>{timingChoices(key, options[key], [rules[key]]).filter(choice => choice.value === rules[key] || isAllowed(key, choice.value)).map(choice => <option key={choice.value} value={choice.value} disabled={!isAllowed(key, choice.value)}>{choice.label}{choice.value === rules[key] && !valid ? " (ogiltig tid)" : ""}</option>)}</select>{!valid ? <small className="auth-error">Välj en annan tid. Kallelsen måste skickas före sista svarstid, och sista svarstid får inte ligga efter start.</small> : null}</label>;
   }
   return <div className="settings-fields">
-    {!invitations ? <>{showDuration ? rule("duration","Längd") : null}{rule("gatheringRule","Samling före start")}</> : <>{rule("invitationRule","Skicka kallelsen före start")}{rule("responseDueRule","Svara senast före start")}<div>{contextError ? <p className="auth-error" role="status">{contextError}</p> : null}<ReminderChoices disabled={Boolean(contextError)} isAllowed={(value, others) => isAllowed("reminderRules", value, others)} values={rules.reminderRules} options={options.reminderRules} onChange={values => onChange("reminderRules", values)}/></div></>}
+    {!invitations ? <>{showDuration ? rule("duration","Längd") : null}{rule("gatheringRule","Samling före start")}</> : <>{rule("invitationRule","Skicka kallelsen före start")}<div>{contextError ? <p className="auth-error" role="status">{contextError}</p> : null}<ReminderChoices disabled={Boolean(contextError)} isAllowed={(value, others) => isAllowed("reminderRules", value, others)} values={rules.reminderRules} options={options.reminderRules} onChange={values => onChange("reminderRules", values)}/></div></>}
   </div>;
 }
 

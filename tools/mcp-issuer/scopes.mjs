@@ -16,6 +16,7 @@ const operationGrants = new Map([
   [scope, 'user.read'], [listScope, 'user.read'], [overviewScope, 'user.read'],
   [signalScope, 'user.read'], ['activities.read', 'user.read'],
   ['activity.types', 'user.read'], ['activities.manage', 'user.write'],
+  ['places.read', 'user.read'], ['places.suggest', 'user.read'], ['places.manage', 'user.write'],
 ]);
 export const userScopes = ['user.read', 'user.write', summaryScope, inviteesScope,
   ...clubScopes, 'attendance.read', 'attendance.write'];

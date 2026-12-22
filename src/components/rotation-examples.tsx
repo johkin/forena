@@ -1,160 +1,144 @@
 "use client";
 
 import { useState } from "react";
-import type {
-  RotationAssignment, RotationCommand, RotationData, RotationOffer, RotationOption, RotationTraining,
-} from "@/lib/rotation";
-import { shiftCalendarDate } from "./activity-date-picker";
-import { TeamMenu } from "./team-menu";
+import type { PlaceCommand, PlaceData, PlaceOffer } from "@/lib/activity-places";
+import type { PlaceActions } from "./activity-place-client";
 import { RotationWorkspace } from "./rotation-workspace";
+import { TeamMenu } from "./team-menu";
 
-const home = { id: "home", name: "F2016" };
-const host = { id: "host", name: "F2015" };
-const elsa = { id: "elsa", name: "Elsa Exempel" };
-const tilda = { id: "tilda", name: "Tilda Exempel" };
-const players = [elsa, tilda, { id: "maja", name: "Maja Exempel" }];
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const home = { id: id(1), name: "F2016" };
+const host = { id: id(2), name: "F2015" };
+const group = { id: id(3), name: "Grupp Grön" };
+const training = { id: id(4), name: "Träning" };
+const match = { id: id(5), name: "Match" };
 
-function training(day: string): RotationTraining {
+function activity(n: number, title: string, typeId = training.id): PlaceOffer["activity"] {
   return {
-    id: day, title: "Teknikträning", startsAt: day + "T16:00:00Z", endsAt: day + "T17:00:00Z",
-    location: "Idrottsplatsen · Plan 1", cancelled: false,
+    id: id(n), title, typeId, startsAt: `2099-10-${n}T15:00:00Z`, endsAt: `2099-10-${n}T16:30:00Z`,
+    responseDueAt: `2099-10-${n}T09:00:00Z`, invitationSendAt: null, location: "Idrottsplatsen · Plan 1",
   };
 }
 
-function offer(weekStart: string): RotationOffer {
-  return {
-    id: weekStart, weekStart, home, host, started: false, capacity: 2, enabled: true, revision: 1,
-    periodId: null, sessions: [training(weekStart), training(shiftCalendarDate(weekStart, 2))],
+export function rotationExample(mode: string): PlaceData {
+  const practice = { ...activity(12, "Teknikträning"), invitationSendAt: "2099-10-10T12:00:00Z" };
+  const shared: PlaceOffer = {
+    id: id(6), host, capacity: 3, available: 2, teams: [{ ...home, capacity: null, booked: 1 }],
+    activity: practice, reservations: [{ personId: id(24), name: "Saga Exempel", response: "reserved", responseDueAt: practice.responseDueAt }],
+    conflicts: [{ personId: id(21), startsAt: "2099-10-12T14:30:00Z", endsAt: "2099-10-12T15:30:00Z" }],
   };
-}
-
-function assigned(person: typeof elsa): RotationAssignment {
-  return {
-    id: person.id, person, missed: false, offerAgain: false,
-    outcomes: [{ response: null, attendance: "unknown" }, { response: null, attendance: "unknown" }],
+  const quota: PlaceOffer = {
+    id: id(7), host, capacity: null, available: 1, teams: [{ ...home, capacity: 1, booked: 0 }],
+    activity: { ...activity(13, "Hemmamatch", match.id), responseDueAt: "2020-10-09T14:00:00Z" },
+    reservations: [], conflicts: [], stopped: true,
   };
-}
-
-export function rotationExample(mode: string): RotationData {
-  const empty: RotationData = {
-    timeZone: "Europe/Stockholm", canManage: false, teams: [], groups: [], sessions: [],
-    players: [], offers: [], periods: [], family: [],
-  };
-  if (mode === "empty") return empty;
-  const period = { id: "spring", name: "Vårträning" };
-  const week = offer("2030-04-08");
-  if (mode === "family" || mode === "incoming") {
-    const other = offer("2030-04-15");
-    const option: RotationOption = {
-      ...other, assignmentId: "other", conflicts: [{
-        sessionId: other.sessions[0].id, activity: { ...training(other.weekStart), id: "match", title: "Hemmamatch" },
-      }],
-    };
-    return { ...empty, family: [{
-      ...week, host, period, assignmentId: "own", person: elsa, options: [option],
-      swaps: mode === "incoming" ? [{ id: "swap", incoming: true, other: option }] : [],
-    }] };
-  }
   return {
-    ...empty, canManage: true, players, teams: [host], sessions: offer("2030-04-29").sessions,
-    groups: [{ id: "group", name: "Rotationsgruppen" }], offers: [offer("2030-04-22")],
-    periods: [
-      { ...period, host, revision: 1, published: false, members: players,
-        weeks: [{ ...week, assignments: [assigned(elsa)] }] },
-      { id: "history", name: "Tidigare veckor", host, revision: 1, published: true, members: players,
-        weeks: [{ ...offer("2030-03-25"), started: true, assignments: [
-          { ...assigned(elsa), missed: true, outcomes: [
-            { response: "accepted", attendance: "present" }, { response: "accepted", attendance: "absent" },
-          ] },
-          { ...assigned(tilda), outcomes: [
-            { response: "declined", attendance: "unknown" }, { response: null, attendance: "unknown" },
-          ] },
-        ] }] },
+    timeZone: "Europe/Stockholm", types: [training, match], policies: [],
+    teams: [host, { id: id(8), name: "F2017" }], groups: [group],
+    players: [
+      { id: id(21), name: "Elsa Exempel", positions: ["goalkeeper"], groupIds: [group.id] },
+      { id: id(22), name: "Tilda Exempel", positions: ["defender"], groupIds: [group.id] },
+      { id: id(23), name: "Maja Exempel", positions: [], groupIds: [] },
+      { id: id(24), name: "Saga Exempel", positions: [], groupIds: [group.id] },
     ],
+    activities: mode === "empty" ? [] : [activity(14, "Passningsspel"), activity(17, "Bortamatch", match.id)],
+    offers: mode === "empty" ? [] : [shared, quota],
   };
 }
 
-// The component gallery has no transport and never sends invitations.
-function preview(previous: RotationData, command: RotationCommand) {
-  const data = structuredClone(previous);
-  const family = data.family[0];
-  const period = data.periods.find(item => "periodId" in command && item.id === command.periodId);
-  switch (command.op) {
-    case "withdraw": data.family = []; break;
-    case "propose": family.swaps.push({ id: "proposal", incoming: false, other: family.options[0] }); break;
-    case "close": family.swaps = []; break;
-    case "accept":
-      data.family = [{ ...family, ...family.swaps[0].other, swaps: [], options: [] }];
-      break;
-    case "flag":
-      for (const plan of data.periods) {
-        for (const week of plan.weeks) {
-          const item = week.assignments.find(item => item.id === command.assignmentId && item.missed);
-          if (item) item.offerAgain = command.offerAgain;
-        }
-      }
-      break;
-    case "assign": {
-      const week = period?.weeks.find(item => item.id === command.weekId);
-      if (week) week.assignments = players.filter(person => command.personIds.includes(person.id)).map(assigned);
-      break;
-    }
-    case "publish":
-      if (period) period.published = true;
-      break;
-    case "member":
-      if (period) period.members = players.filter(person => command.personId === person.id
-        ? command.active : period.members.some(member => member.id === person.id));
-      break;
-    case "create":
-      data.periods.unshift({
-        id: "new", name: command.name, members: players, published: false, host, revision: 1,
-        weeks: data.offers.filter(item => command.weekIds.includes(item.id)).map(item => ({ ...item, assignments: [] })),
-      });
-      data.offers = data.offers.filter(item => !command.weekIds.includes(item.id));
-      break;
-    case "offer":
-      data.offers.push({ ...offer(command.firstId), home: host, host: home, capacity: command.capacity, enabled: command.enabled });
-      break;
-    case "updateOffer":
-      data.offers = data.offers.map(item => item.id === command.weekId ?
-        { ...item, revision: item.revision + 1, capacity: command.capacity, enabled: command.enabled } : item);
-      break;
+function preview(data: PlaceData, command: PlaceCommand): PlaceData {
+  if (command.op === "policy") {
+    return { ...data, policies: [...data.policies.filter(policy => policy.typeId !== command.policy.typeId), command.policy] };
   }
-  return data;
+  if (command.op === "offer") {
+    const teams = command.teams.map(item => ({
+      id: item.teamId, name: data.teams.find(team => team.id === item.teamId)?.name ?? "", capacity: item.capacity, booked: 0,
+    }));
+    const available = command.capacity ?? teams.reduce((sum, team) => sum + (team.capacity ?? 0), 0);
+    const offers = data.activities.filter(item => command.activityIds.includes(item.id)).map(item => ({
+      id: item.id, activity: item, host: home, teams, capacity: command.capacity, available, reservations: [], conflicts: [],
+    }));
+    return { ...data, offers: [...data.offers, ...offers] };
+  }
+  const offers = data.offers.map(offer => {
+    const assignment = command.assignments.find(item => item.offerId === offer.id);
+    if (!assignment) return offer;
+    const added = data.players.filter(player => assignment.personIds.includes(player.id)).map(player => ({
+      name: player.name, personId: player.id, response: offer.activity.invitationSendAt ? "reserved" : "pending",
+      responseDueAt: assignment.responseDueAt ?? offer.activity.responseDueAt,
+    }));
+    return { ...offer, available: offer.available - added.length, reservations: [...offer.reservations, ...added] };
+  });
+  return { ...data, offers };
+}
+
+const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+function exampleActions(data: PlaceData, mode: string, setData: (data: PlaceData) => void): PlaceActions {
+  return {
+    read: async () => data,
+    async write(command) {
+      if (mode === "error") throw new Error("Platsen är redan upptagen. Uppdatera platserna och välj igen.");
+      if (mode === "slow") await pause(1800);
+      const next = preview(data, command);
+      setData(next);
+      return next;
+    },
+    async feedback(_typeId, text) {
+      if (mode === "error") throw new Error();
+      const ambiguous = text.includes("mest");
+      if (mode === "slow" || ambiguous) await pause(1600);
+      return {
+        interpretation: ambiguous ? "Tränat mest kan betyda två saker." : "Högre träningsnärvaro ger förtur.",
+        warning: ambiguous ? "Flest pass och högst närvaroprocent kan ge olika urval." : "",
+        suggestion: ambiguous ? "Prioritera den som deltagit i flest träningar med vårt lag." : "",
+      };
+    },
+    async suggest(command) {
+      if (mode === "slow") await pause(1800);
+      if (command.instructions.includes("mest")) return {
+        clarification: "Menar du flest träningspass eller högst närvaroprocent?", proposals: [],
+      };
+      return { proposals: command.requests.map(({ offerId, count }, index) => {
+        const offer = data.offers.find(item => item.id === offerId);
+        const candidates = data.players.filter(player => player.groupIds.includes(command.groupId)
+          && !offer?.reservations.some(person => person.personId === player.id));
+        const partial = mode === "partial";
+        return {
+          offerId, from: "2099-04-01", through: "2099-10-01", interpretation: "Rättvis fördelning för samma aktivitetstyp.",
+          players: candidates.slice(index, index + (partial ? 1 : count)).map(player => ({
+            personId: player.id, reason: "Inga tidigare deltaganden eller erbjudanden under perioden.",
+          })),
+          warnings: partial ? ["En plats är öppen. Ingen i undergruppen har anfallare som registrerad position."] : [],
+        };
+      }) };
+    },
+  };
 }
 
 export function RotationExamples() {
   const [mode, setMode] = useState("leader");
   const [data, setData] = useState(() => rotationExample(mode));
   return <section id="rotation-example">
-    <h2>Rotationsträning</h2>
+    <h2>Platser mellan lag</h2>
     <details>
-      <summary>Rotationsträning i lagmenyn</summary>
+      <summary>Platser mellan lag i lagmenyn</summary>
       <div className="header-menu-navigation" onClick={event => event.preventDefault()}>
         <TeamMenu organizationSlug="exempel" teamSlug="f2016" teamName={home.name}
-          canEvaluate={data.canManage} canManageRoster={data.canManage} leaderView={data.canManage} navigationOnly activeItem="rotation" />
+          canManageRoster leaderView navigationOnly activeItem="rotation" />
       </div>
     </details>
-    <label>Exempel på rotationsschema
+    <label>Exempel på aktivitetsplatser
       <select value={mode} onChange={event => {
         setMode(event.target.value);
         setData(rotationExample(event.target.value));
       }}>
         <option value="leader">Ledare</option>
-        <option value="family">Familj</option>
-        <option value="incoming">Bytesförslag</option>
-        <option value="empty">Inga veckor</option>
+        <option value="partial">Delvis bemannat förslag</option>
+        <option value="empty">Inga erbjudanden</option>
         <option value="slow">Långsam sparning</option>
-        <option value="error">Sparfel</option>
+        <option value="error">Sparfel och utebliven AI-återkoppling</option>
       </select>
     </label>
-    <RotationWorkspace key={mode} teamId={home.id} initial={data} submitAction={async command => {
-      if (mode === "error") throw new Error("Schemat har ändrats. Läs in det igen.");
-      if (mode === "slow") await new Promise(resolve => setTimeout(resolve, 2000));
-      const next = preview(data, command);
-      setData(next);
-      return next;
-    }} />
+    <RotationWorkspace key={mode} teamId={home.id} initial={data} exampleActions={exampleActions(data, mode, setData)} />
   </section>;
 }

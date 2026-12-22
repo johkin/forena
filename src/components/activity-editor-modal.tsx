@@ -11,12 +11,12 @@ import { DateTimeRangeFields } from "./date-time-range-fields";
 import { ActivityDatePicker, shiftCalendarDate } from "./activity-date-picker";
 import { ActivityTimeStepper } from "./activity-time-stepper";
 import { FALLBACK_TIMING_OPTIONS, timingChoices } from "@/lib/activity-timing-options";
-import { ActivityTimingFields } from "./activity-timing-fields";
+import { ActivityDeadlineField, ActivityTimingFields } from "./activity-timing-fields";
 import type { ActivityConfiguration } from "@/lib/activity-configuration";
 import { BASE_DISCIPLINE_DEFAULTS } from "@/lib/discipline-defaults";
 import { applyUntouchedDefaults, draftTimingFields, initialActivityType } from "@/lib/activity-editor-defaults";
 import { durationToMinutes, localActivityTime, normalizeActivityTimingRules, type ActivityTimingRules } from "@/lib/activity-time-rules";
-import { prepareInvitationSchedule, requireFutureSchedule } from "@/lib/activity-schedule";
+import { previewInvitationSchedules, requireOpenDeadline, savedDeadlineRule } from "@/lib/activity-schedule";
 import { activityRangeDuration } from "@/lib/activity-range";
 import { useModalScrollLock } from "@/lib/use-modal-scroll-lock";
 import { notifyPersonalChange } from "@/lib/personal-changes";
@@ -83,9 +83,21 @@ export function ActivityEditorModal({mode,organization,team,members,activity,dra
   const [configuration,setConfiguration] = useState<ActivityConfiguration>();
   const [configurationError,setConfigurationError] = useState<string>();
   const [activityTypeId,setActivityTypeId] = useState(activity?.activityTypeId ?? draft?.activityTypeId ?? "");
-  const touched = useRef(new Set<keyof ActivityTimingRules>(mode === "edit" ? ["duration","gatheringRule"] : draftTimingFields(draft)));
-  const [touchedKeys,setTouchedKeys] = useState(new Set<keyof ActivityTimingRules>(mode === "edit" ? ["duration","gatheringRule"] : draftTimingFields(draft)));
-  const [rules,setRules] = useState<ActivityTimingRules>({ ...BASE_DISCIPLINE_DEFAULTS, duration:`PT${initialDuration}M`,gatheringRule:initialGathering ? `start-${initialGathering}m` : "start",reminderRules:[...BASE_DISCIPLINE_DEFAULTS.reminderRules] });
+  const initialTouched = new Set<keyof ActivityTimingRules>(mode === "edit" ? ["duration","gatheringRule"] : draftTimingFields(draft));
+  const touched = useRef(initialTouched);
+  const [touchedKeys,setTouchedKeys] = useState(new Set(initialTouched));
+  const [selectedRules,setRules] = useState<ActivityTimingRules>({ ...BASE_DISCIPLINE_DEFAULTS, duration:`PT${initialDuration}M`,gatheringRule:initialGathering ? `start-${initialGathering}m` : "start",reminderRules:[...BASE_DISCIPLINE_DEFAULTS.reminderRules] });
+  // An unrelated edit, including a moved start, must not extend a saved deadline.
+  const fixedDue = !touchedKeys.has("responseDueRule") ? activity?.responseDueAt : undefined;
+  let rules = selectedRules;
+  if (fixedDue) {
+    try {
+      const start = localActivityTime(scheduleDates.startsOn, scheduleDates.startTime, timeZone);
+      if (Date.parse(fixedDue) <= start.getTime()) {
+        rules = { ...selectedRules, responseDueRule: savedDeadlineRule(start.toISOString(), fixedDue) };
+      }
+    } catch { /* The date fields report incomplete dates during editing. */ }
+  }
   const [explicitEnd, setExplicitEnd] = useState<{ date: string; time: string } | null>(activity ? localParts(activity.endsAt, timeZone) : draft?.endTime && !draft.recurrence ? { date: draft.endsOn ?? draft.startsOn, time: draft.endTime } : null);
   const end = explicitEnd ?? (() => {
     try { return localParts(new Date(localActivityTime(scheduleDates.startsOn, scheduleDates.startTime, timeZone).getTime() + durationToMinutes(rules.duration) * 60000).toISOString(), timeZone); }
@@ -98,14 +110,14 @@ export function ActivityEditorModal({mode,organization,team,members,activity,dra
   let currentDuration=0;
   try {currentDuration=durationToMinutes(activityRangeDuration(scheduleDates.startsOn,scheduleDates.startTime,end.date,end.time,timeZone));} catch {}
   let rangeSummary:ActivityOccurrence|undefined;
-  try {rangeSummary=previewRuleSingleActivity({startsOn:scheduleDates.startsOn,startTime:scheduleDates.startTime,timeZone,rules:{...rules,duration:kind==="series" ? rules.duration : activityRangeDuration(scheduleDates.startsOn,scheduleDates.startTime,end.date,end.time,timeZone)}});} catch {}
+  try {rangeSummary=previewRuleSingleActivity({scheduled:false,startsOn:scheduleDates.startsOn,startTime:scheduleDates.startTime,timeZone,rules:{...rules,duration:kind==="series" ? rules.duration : activityRangeDuration(scheduleDates.startsOn,scheduleDates.startTime,end.date,end.time,timeZone)}});} catch {}
   const clockFormatter=new Intl.DateTimeFormat("sv-SE",{timeZone,hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
   useEffect(()=>{
     if (source !== "database") return;
     const controller = new AbortController();
     fetch(`/api/activity-configuration?teamId=${encodeURIComponent(team.id)}`,{signal:controller.signal})
       .then(async response=> { const result = await response.json(); if (!response.ok) throw new Error(result.error); return result as ActivityConfiguration; })
-      .then(config=> { setConfiguration(config); const requestedTypeId = activity?.activityTypeId ?? draft?.activityTypeId; const type = initialActivityType(config.types, requestedTypeId); setActivityTypeId(activity?.activityTypeId ?? type?.id ?? ""); if(mode==="create" && type) setRules(current=>applyUntouchedDefaults(current,type.defaults,touched.current)); })
+      .then(config=> { setConfiguration(config); const requestedTypeId = activity?.activityTypeId ?? draft?.activityTypeId; const type = initialActivityType(config.types, requestedTypeId); setActivityTypeId(activity?.activityTypeId ?? type?.id ?? ""); if(type) setRules(current=>applyUntouchedDefaults(current,type.defaults,touched.current)); })
       .catch(error=>{if(!controller.signal.aborted)setConfigurationError(error instanceof Error ? error.message : "Inställningarna kunde inte hämtas.");});
     return ()=>controller.abort();
   },[source,team.id,activity?.activityTypeId,draft?.activityTypeId,mode]);
@@ -150,17 +162,19 @@ export function ActivityEditorModal({mode,organization,team,members,activity,dra
       if(source === "database" && (!configuration || !activityTypeId)) throw new Error(configurationError ?? "Vänta tills aktivitetstyperna har hämtats och välj en typ.");
       if(!recurring && dayMode==="single" && end.date!==startsOn) throw new Error("Välj Flerdagars för en aktivitet som slutar nästa dag, eller ändra sluttiden.");
       const timingRules=normalizeActivityTimingRules(recurring ? rules : { ...rules, duration: activityRangeDuration(startsOn, startTime, end.date, end.time, timeZone) });
-      const base={startsOn,startTime,timeZone,rules:timingRules};
+      const base={startsOn,startTime,timeZone,rules:timingRules,scheduled:invitationMode==="schedule"};
       let occurrences: NonNullable<typeof preview>=recurring?previewRuleWeeklySeries({...base,endsOn:String(data.get("endsOn")),weekdays:data.getAll("weekdays").map(Number)}):[previewRuleSingleActivity(base)];
+      if (fixedDue && editScope !== "following" && Date.parse(fixedDue) > Date.parse(occurrences[0].startsAt)) {
+        throw new Error("Sparad svarstid ligger efter den nya starten. Välj en ny sista svarstid.");
+      }
       if(recurring && invitationMode==="now")throw new Error("Välj schemaläggning för en aktivitetsserie.");
       const invitationAudience=invitationMode==="schedule"?"selection":undefined;
       const invitationSelection={roles:[...selectedRoles],groupIds:[...selectedGroups],responsibilityTypeIds:[...selectedResponsibilities]};
       if(invitationMode==="schedule"&&!invitationSelection.roles.length&&!invitationSelection.groupIds.length&&!invitationSelection.responsibilityTypeIds.length) throw new Error("Välj minst en målgrupp.");
       if(invitationMode==="now"&&!selectedPeople.size) throw new Error("Välj minst en person att kalla.");
-      if(invitationMode==="schedule") {
-        const now = Date.now();
-        if(mode==="create") occurrences=occurrences.map(item=>prepareInvitationSchedule({...item,reminderSendAt:null},now));
-        else occurrences.forEach(item=>requireFutureSchedule({...item,reminderSendAt:null},now));
+      if(invitationMode==="now") requireOpenDeadline(occurrences[0].responseDueAt, occurrences[0].startsAt);
+      if (invitationMode === "schedule") {
+        occurrences = previewInvitationSchedules(occurrences, mode);
       }
       if(mode==="edit" && editScope==="following") {
         if(source==="demo")throw new Error("Serieredigering förhandsgranskas med sparade aktiviteter i ett lag.");
@@ -197,6 +211,7 @@ export function ActivityEditorModal({mode,organization,team,members,activity,dra
     const body = recurring ? payload : {
       ...payload,
       timingRules: mode === "edit" ? undefined : payload.timingRules,
+      responseDueAt: mode === "edit" && !fixedDue && invitationMode !== "schedule" ? occurrence.responseDueAt : undefined,
       gatheringAt: occurrence.gatheringAt,
       startsAt: occurrence.startsAt,
       endsAt: occurrence.endsAt,
@@ -297,7 +312,7 @@ export function ActivityEditorModal({mode,organization,team,members,activity,dra
           {recurring || dayMode==="single" ? <div className="editor-duration-choices" role="group" aria-label="Passlängd"><span>Passlängd</span>{durationChoices.map(choice=><button type="button" key={choice.value} aria-pressed={durationToMinutes(choice.value)===(recurring?durationToMinutes(rules.duration):currentDuration)} onClick={()=>{changeRule("duration",choice.value);setExplicitEnd(null);}}>{durationToMinutes(choice.value)===90 ? "1,5 tim" : durationToMinutes(choice.value)%60===0 ? `${durationToMinutes(choice.value)/60} tim` : `${durationToMinutes(choice.value)} min`}</button>)}</div> : null}
           <div className="editor-gathering"><p><strong>Samling</strong>{rangeSummary?.gatheringAt ? <span>{clockFormatter.format(new Date(rangeSummary.gatheringAt))}</span> : <span>Vid start</span>}</p><div className="editor-gathering-choices" role="group" aria-label="Samling före start">{gatheringChoices.map(choice=><button type="button" key={choice.value} aria-pressed={rules.gatheringRule===choice.value} onClick={()=>changeRule("gatheringRule",choice.value)}>{choice.value==="start" ? "Vid start" : /^start-\d+m$/.test(choice.value) ? `−${choice.value.slice(6,-1)} min` : choice.label}</button>)}</div>
           {rangeSummary && (recurring || dayMode==="single") ? <div className="editor-timeline"><div><span>Samling {clockFormatter.format(new Date(rangeSummary.gatheringAt ?? rangeSummary.startsAt))} ({rangeSummary.gatheringAt ? Math.round((Date.parse(rangeSummary.startsAt)-Date.parse(rangeSummary.gatheringAt))/60000) : 0} min)</span><span>Aktivitet {clockFormatter.format(new Date(rangeSummary.startsAt))}–{clockFormatter.format(new Date(rangeSummary.endsAt))} ({Math.round((Date.parse(rangeSummary.endsAt)-Date.parse(rangeSummary.startsAt))/60000)} min)</span></div><div className="editor-timeline-bar" aria-hidden="true"><span style={{flex:rangeSummary.gatheringAt ? Math.max(0,(Date.parse(rangeSummary.startsAt)-Date.parse(rangeSummary.gatheringAt))/60000) : 0}}/><span style={{flex:(Date.parse(rangeSummary.endsAt)-Date.parse(rangeSummary.startsAt))/60000}}/></div></div> : null}</div>
-          <small>Samlingen räknas före aktivitetens start. Välj kallelse och mottagare nedan.</small>
+          {editScope !== "following" ? <ActivityDeadlineField rules={rules} fixedDue={fixedDue} scheduled={invitationMode==="schedule"} onChange={changeRule} defaults={typeDefaults} starts={scheduleContext.starts} timeZone={timeZone}/> : null}
         </section>
         {canManageInvitations && editScope!=="following" ? <details className="editor-section editor-invitation" open={invitationOpen} onToggle={event=>setInvitationOpen(event.currentTarget.open)}>
           <summary><span className="workflow-summary-title">Kallelse &amp; svarsregler</span> <span>{invitationMode==="none"?(mode==="edit"?"Behåll befintliga":"Ingen"):invitationMode==="now"?"Skicka nu":"Schemalägg"}</span></summary>
@@ -321,7 +336,7 @@ export function ActivityEditorModal({mode,organization,team,members,activity,dra
         </details> : null}
         {seriesPreview?<div className="activity-preview"><strong>{seriesPreview.count} aktiviteter ändras · {seriesPreview.skipped} hoppas över</strong><ol>{seriesPreview.activities.map(item=><li key={item.id}>{formatter.format(new Date(item.startsAt))} – {formatter.format(new Date(item.endsAt))}</li>)}</ol><p>Befintliga kallelsetider och svar ändras inte.</p></div>:null}
         {error?<p className="auth-error" role="alert">{error}</p>:null}
-        {preview?<div className="activity-preview"><p className="eyebrow">Förhandsgranskning · {preview.length} {preview.length===1?"tillfälle":"tillfällen"}</p><ol>{preview.slice(0,12).map(item=><li key={item.startsAt}><strong>{formatter.format(new Date(item.startsAt))}</strong><span>{String(payload?.location)} · Slut: {formatter.format(new Date(item.endsAt))}{item.gatheringAt ? ` · Samling: ${formatter.format(new Date(item.gatheringAt))}` : ""}</span>{invitationMode === "schedule" ? <small>Kallelse: {item.sendImmediately ? "Direkt vid sparande" : formatter.format(new Date(item.invitationSendAt))} · Svar: {formatter.format(new Date(item.responseDueAt))} · Påminnelser: {item.reminderSendAts.map(t=>formatter.format(new Date(t))).join(", ") || "Inga"}</small> : null}</li>)}</ol></div>:null}
+        {preview?<div className="activity-preview"><p className="eyebrow">Förhandsgranskning · {preview.length} {preview.length===1?"tillfälle":"tillfällen"}</p><ol>{preview.slice(0,12).map(item=><li key={item.startsAt}><strong>{formatter.format(new Date(item.startsAt))}</strong><span>{String(payload?.location)} · Slut: {formatter.format(new Date(item.endsAt))}{item.gatheringAt ? ` · Samling: ${formatter.format(new Date(item.gatheringAt))}` : ""}</span><small>Svara senast {formatter.format(new Date(item.responseDueAt))}</small>{invitationMode === "schedule" ? <small>Kallelse: {item.sendImmediately ? "Direkt vid sparande" : formatter.format(new Date(item.invitationSendAt))} · Påminnelser: {item.reminderSendAts.map(t=>formatter.format(new Date(t))).join(", ") || "Inga"}</small> : null}</li>)}</ol></div>:null}
         </fieldset>
         <div className="modal-actions">{mode==="edit"?<><button className="danger" disabled={pending || editScope===null || deletePreview?.count===0} onClick={()=>void remove(Boolean(deletePreview), "cancel")} type="button">{deletePreview?"Bekräfta borttagning":editScope==="following"?"Ta bort eller ställ in kommande":"Ställ in"}</button>{canDelete && editScope === "single" ? <button className="danger" disabled={pending} onClick={() => void remove(false, "delete")} type="button">Ta bort</button> : null}</>:null}<button className="secondary" onClick={onClose} type="button">Avbryt</button>{deletePreview?null:preview || seriesPreview?<button className="primary" disabled={pending} onClick={()=>void save()} type="button">{pending?"Sparar…":mode==="edit"?"Spara ändring":recurring?`Skapa ${preview?.length ?? 0} aktiviteter`:"Skapa aktivitet"}</button>:<button className="primary" disabled={pending || editScope===null} type="submit">Förhandsgranska</button>}</div>
       </form>

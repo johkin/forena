@@ -71,7 +71,7 @@ it("saves a single edit before scheduling its invitations with the previewed tim
 
 it("refreshes a saved edit even when sending the invitations fails", async () => {
   hooks.values[1] = "single";
-  hooks.values[6] = [{ startsAt: "2030-10-20T16:00:00Z", endsAt: "2030-10-20T17:00:00Z" }];
+  hooks.values[6] = [{ startsAt: "2030-10-20T16:00:00Z", endsAt: "2030-10-20T17:00:00Z", responseDueAt: "2030-10-20T15:00:00Z" }];
   hooks.values[7] = { title: "Lagträning" };
   hooks.values[15] = "now";
   vi.stubGlobal("fetch", vi.fn()

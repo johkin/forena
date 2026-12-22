@@ -7,7 +7,7 @@ const resultSchema = z.object({ seriesId: z.string().nullable(), activities: z.a
 /** Used by both calendar editors. The approved MCP transaction calls the same database function. */
 export async function createTeamActivities(client: SupabaseClient<Database>, teamId: string, activityType: string,
   fields: { title: string; description: string; location: string },
-  occurrences: { startsAt: string; endsAt: string; gatheringAt: string | null }[], recurrence?: Json) {
+  occurrences: { startsAt: string; endsAt: string; gatheringAt: string | null; responseDueAt: string }[], recurrence?: Json) {
   const { data, error } = await client.rpc("create_team_activities", {
     target_team_id: teamId, activity_type: activityType, fields, occurrences, recurrence,
   });

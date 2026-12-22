@@ -7,6 +7,7 @@
   [aktiviteter](hantera-aktiviteter.md), [trupp](hantera-trupp.md),
   [capability-signaler](../capability-signals.md),
   [arkitektur](../architecture.md), [säkerhetsarkitektur](../security-architecture.md)
+- Den veckobaserade lösningen ersattes av [Platser mellan lag](aktivitetsplatser-mellan-lag.md). Nedan beskrivs den historiska versionen.
 - Implementation och verifiering: K-001–K-018 implementerade i Next och
   Supabase. Se [lokal verifiering per acceptanskriterium](#lokal-verifiering).
   Verklig leverans till familjer och driftsättning har inte provats.
@@ -291,7 +292,7 @@ Tabellen redovisar implementerade och lokalt verifierade fall. Databastesterna
 använder syntetiska konton, två lag med skilda rättigheter och separata familjer.
 [Arbetsytan](../../src/components/rotation-workspace.tsx) läser från
 [läsfunktionen](../../supabase/migrations/20261215060000_rotation_read.sql).
-Ändringar går via [API:t](../../src/app/api/teams/[teamId]/rotation/route.ts)
+Ändringar går via [API:t](https://github.com/johkin/forena/blob/4c0d6f2e25a97b01beb0436c61264296ac252a7f/src/app/api/teams/[teamId]/rotation/route.ts)
 till [databaskommandot](../../supabase/migrations/20261215070000_rotation_commands.sql).
 
 | Kriterium | Krav | Verifierat beteende | Underlag |
@@ -324,13 +325,13 @@ transaktionerna provades separat i lokal Supabase efter databasåterställning.
 Leveranskanalerna testades med simulerade mottagartjänster. Inga externa
 LOK-stödsrapporter eller riktiga meddelanden skickades.
 
-[db]: ../../supabase/tests/rotation_test.sql
+[db]: https://github.com/johkin/forena/blob/4c0d6f2e25a97b01beb0436c61264296ac252a7f/supabase/tests/rotation_test.sql
 [schema]: ../../supabase/migrations/20261215040000_rotation_periods.sql
-[invite]: ../../supabase/tests/rotation_invitations_test.sql
+[invite]: https://github.com/johkin/forena/blob/4c0d6f2e25a97b01beb0436c61264296ac252a7f/supabase/tests/rotation_invitations_test.sql
 [calendar]: ../../supabase/tests/rotation_calendar_test.sql
-[ui]: ../../src/components/rotation-workspace.test.tsx
+[ui]: https://github.com/johkin/forena/blob/4c0d6f2e25a97b01beb0436c61264296ac252a7f/src/components/rotation-workspace.test.tsx
 [week]: ../../src/components/rotation-week.test.tsx
-[browser]: ../../scripts/browser/rotation-browser.mjs
+[browser]: https://github.com/johkin/forena/blob/4c0d6f2e25a97b01beb0436c61264296ac252a7f/scripts/browser/rotation-browser.mjs
 [ai]: ../../src/lib/ai/team-assistant-context.test.ts
-[api]: ../../src/app/api/teams/[teamId]/rotation/route.test.ts
+[api]: https://github.com/johkin/forena/blob/4c0d6f2e25a97b01beb0436c61264296ac252a7f/src/app/api/teams/[teamId]/rotation/route.test.ts
 [delivery]: ../../src/lib/telegram-worker.test.ts

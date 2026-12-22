@@ -172,7 +172,7 @@ export function normalizeActivityTimingRules(value: unknown): ActivityTimingRule
   return { duration, gatheringRule: input.gatheringRule as StartTimeRule,
     invitationRule: input.invitationRule as StartTimeRule, responseDueRule: input.responseDueRule as StartTimeRule, reminderRules };
 }
-export function scheduleActivityTimes(start: string | Date, timeZone: string, value: unknown) {
+export function scheduleActivityTimes(start: string | Date, timeZone: string, value: unknown, scheduled = true) {
   const rules = normalizeActivityTimingRules(value);
   const startsAt = new Date(parseActivityInstant(start)).toISOString();
   const context = { start: startsAt, timeZone };
@@ -180,8 +180,8 @@ export function scheduleActivityTimes(start: string | Date, timeZone: string, va
   const invitationSendAt = evaluateTimeRule(rules.invitationRule, context, "start");
   const responseDueAt = evaluateTimeRule(rules.responseDueRule, context, "start");
   if (parseActivityInstant(gathering) > parseActivityInstant(startsAt) || parseActivityInstant(responseDueAt) > parseActivityInstant(startsAt)) fail("ordering", "Samling och svarstid f\u00e5r inte ligga efter start.");
-  if (parseActivityInstant(invitationSendAt) >= parseActivityInstant(responseDueAt)) fail("ordering", "Kallelsen m\u00e5ste skickas f\u00f6re sista svarstid.");
-  const reminderSendAts = rules.reminderRules.map(rule => evaluateTimeRule(rule, { ...context, deadline: responseDueAt }, "deadline"))
+  if (scheduled && parseActivityInstant(invitationSendAt) >= parseActivityInstant(responseDueAt)) fail("ordering", "Kallelsen m\u00e5ste skickas f\u00f6re sista svarstid.");
+  const reminderSendAts = (scheduled ? rules.reminderRules : []).map(rule => evaluateTimeRule(rule, { ...context, deadline: responseDueAt }, "deadline"))
     .sort((a, b) => parseActivityInstant(a) - parseActivityInstant(b));
   if (new Set(reminderSendAts).size !== reminderSendAts.length) fail("reminders", "Flera p\u00e5minnelser hamnar samtidigt.");
   if (reminderSendAts.some(time => parseActivityInstant(time) <= parseActivityInstant(invitationSendAt) || parseActivityInstant(time) >= parseActivityInstant(responseDueAt))) {

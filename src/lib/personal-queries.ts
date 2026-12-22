@@ -1,4 +1,5 @@
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
+import type { OverviewItem } from "@/components/personal-overview-types";
 import type { PersonalActivity } from "@/data/personal-dashboard";
 import type { InvitationResponse } from "@/domain/club";
 import { activityDateKey } from "./activity-range";
@@ -48,9 +49,22 @@ export function contextQuery(accountId: string) {
   });
 }
 
+// Wait for the real invitation, even if delivery happens after its planned time.
+// Never enable an answer merely because the browser clock has passed sendAt.
+export function reservationRefresh(items: readonly OverviewItem[] = [], now = Date.now()) {
+  let next = Infinity;
+  for (const { placeStatus, activity } of items) {
+    if (placeStatus !== "reserved" || !activity.invitationSendAt) continue;
+    const remaining = Date.parse(activity.invitationSendAt) - now;
+    if (Number.isFinite(remaining)) next = Math.min(next, remaining > 0 ? remaining : 60_000);
+  }
+  return Number.isFinite(next) ? Math.min(next, 2147483647) : false;
+}
+
 export function agendaQuery(accountId: string) {
-  return queryOptions({
+  return queryOptions<{ context: PersonalContext; items: PersonalActivity[] }>({
     queryKey: personalKeys.agenda(accountId),
+    refetchInterval: query => reservationRefresh(query.state.data?.items),
     staleTime: activityLifetime,
     queryFn: async ({ signal }) => {
       const result = agendaSchema.parse(await readPersonal("/api/me/agenda", signal));
@@ -89,7 +103,8 @@ export function applyInvitationResponse(client: QueryClient, accountId: string, 
     if (inFlight) void client.cancelQueries(filter);
     if (data?.items.some(item => item.invitation?.id === invitationId)) {
       const items = data.items.map(item => item.invitation?.id === invitationId
-        ? { ...item, invitation: { ...item.invitation, response } }
+        ? { ...item, ...(response === "declined" && item.placeStatus === "invited" ? { placeStatus: "released" as const } : {}),
+            invitation: { ...item.invitation, response } }
         : item);
       client.setQueryData(queryKey, { ...data, items }, { updatedAt: state?.dataUpdatedAt });
     }

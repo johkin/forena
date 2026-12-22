@@ -59,3 +59,24 @@ it("groups a duty-only person with an invited person and keeps their statuses se
   expect(html).toContain("Tilda</strong><span>Ej svarat");
   expect(html).not.toContain("Bokad arbetsuppgift · Ej svarat");
 });
+it("shows a scheduled guest place without an answer action, then a single actionable invitation", () => {
+  const base = { team: { name: "F2015" }, member: { id: "child", displayName: "Elsa" },
+    activity: { id: "a", title: "Match", startsAt: "2030-01-05T13:00:00Z", endsAt: "2030-01-05T14:00:00Z",
+      location: "Testplan", invitationSendAt: "2030-01-02T17:00:00Z", responseDueAt: "2030-01-04T17:00:00Z" } };
+  const render = (item: FamilyActivity) => renderToStaticMarkup(<PersonalOverview activities={[item]}
+    referenceTime="2030-01-02T17:01:00Z" timeZone="Europe/Stockholm" onOpenActivity={() => {}} />);
+  const reserved = render({ ...base, placeStatus: "reserved" } as FamilyActivity);
+  expect(reserved).toContain("Plats reserverad · Kallelse skickas onsdag");
+  expect(reserved).toContain("kl. 18:00");
+  expect(reserved).toContain("Testplan");
+  expect(reserved).toContain("F2015");
+  expect(reserved).not.toContain("Kallelsesvar");
+  const invitation = { id: "i", response: "pending" };
+  const invited = render({ ...base, invitation, placeStatus: "invited" } as FamilyActivity);
+  expect(invited.match(/Kallelsesvar för Elsa/g)).toHaveLength(1);
+  expect(invited).toContain("Svara senast");
+  expect(invited).not.toContain("disabled");
+  const released = render({ ...base, invitation, placeStatus: "released" } as FamilyActivity);
+  expect(released).toContain("Platsen är frigjord");
+  expect(released.match(/disabled/g)).toHaveLength(2);
+});

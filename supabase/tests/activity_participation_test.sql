@@ -64,7 +64,7 @@ insert into public.invitations (organization_id, activity_id, person_id, respons
 
 
 update public.activity_types set system_category = 'work' where id = 'a4000000-0000-0000-0000-000000000001';
-update public.activities set starts_at = now() - interval '2 hours', ends_at = now() - interval '1 hour'
+update public.activities set starts_at = now() - interval '2 hours', response_due_at = now() - interval '2 hours', ends_at = now() - interval '1 hour'
 where id = 'a6000000-0000-0000-0000-000000000001';
 insert into public.activity_duty_types(id, organization_id, team_id, name) values
 ('a7000000-0000-0000-0000-000000000001', 'a1000000-0000-0000-0000-000000000001', 'a3000000-0000-0000-0000-000000000001', 'Städning'),

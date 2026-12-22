@@ -1,9 +1,9 @@
 # Erbjud platser till andra lag
 
 - Status: Redo
-- Senast uppdaterad: 2026-12-21
+- Senast uppdaterad: 2026-12-22
 - Berörda dokument: [Aktiviteter](hantera-aktiviteter.md), [kalendern](kalender-vy.md), [rotationsträning](rotationstraning.md), [arbetspass och bemanning](arbetspass-och-bemanning.md), [truppen](hantera-trupp.md), [AI-assistenten](ai-assistent.md), [MCP-servern](../mcp.md) och [arkitekturen](../architecture.md#rotationsträning-inom-klubben).
-- Implementation och verifiering: Ej påbörjad för den generella funktionen.
+- Implementation och verifiering: Implementerat i Next, Supabase och MCP. Se [lokal verifiering](#lokal-verifiering) för kontroller och begränsningar.
 
 ## Problem och mål
 
@@ -652,7 +652,60 @@ Inga öppna frågor kvarstår.
 
 Användaren godkände sammanfattningen och de tre avslutande förslagen
 den 21 december 2026. Q24 ersätter den tidigare övergångsregeln i Q15.
-Specen är redo för implementation.
+## Lokal verifiering
+
+Tabellen redovisar vilka delar som implementerats och prövats lokalt.
+Kravens status är fortsatt Redo. Tester med en simulerad modell verifierar
+hur Förena hanterar tolkningen. Den externa modellens svar på fri text
+och faktisk leverans till mottagarnas telefoner och e-post är inte verifierade.
+
+| Krav | Acceptanskriterier | Implementerat och lokalt verifierat |
+| --- | --- | --- |
+| K-001–005 | AK-001–005 | [Webbvy][ui] och [databastest][db] för enstaka aktiviteter, pott och kvoter. Två samtidiga databassessioner tävlade om sista platsen i två körningar. I varje körning skapades en reservation och en kallelse. |
+| K-006–010 | AK-006–011 | [Urval][ai] och [API][api] för undergrupp, manuell ändring, helgens matcher, rättvisa och historik från andra lag. [Databasen][db] skiljer faktisk närvaro från kallelsesvar. |
+| K-011–016 | AK-012–021 | [Principer och formulär][webb], [sparad policy][db] och [rangordning][ai] för tillfälliga instruktioner, positioner, oavgjorda val och saknade spelare. |
+| K-017–022 | AK-022–028 | [Databastest][db] för återbud, uteblivet svar, kapacitet, personliga tidsgränser inklusive exakt starttid och tidigare stängda svar. |
+| K-023–024 | AK-029–031 | [Enskilda aktiviteter][activity], [serier][series], [förval][defaults] och [gäster][db]. |
+| K-025–026 | AK-032–034 | [Tidsfält][time], [utskicksjobb][dispatch], [försenade kallelser][delayed] och [ersättare][db]. |
+| K-027 | AK-035–036 | [En aktivitet i taget][ui], avstängda veckokommandon och lokal återställning med [nya migreringar][places]. |
+| K-028–029 | AK-037–039 | [Databastest][db] för schemalagt och direkt utskick, försenad kö och syskon som kallas vid olika tidpunkter. |
+| K-030–031 | AK-040–041 | [Spelare och vårdnadshavare][calendar], [kalenderpost][family] och [svar per person][response] före och efter utskick. |
+| K-032 | AK-042–043 | [Överlappande reservationer][db] och [varning vid val][webb]. |
+| K-033–034 | AK-044–045 | [Urvalsunderlag][db] för sex och tre kalendermånader, [period i motivering][ai]. |
+| K-008, K-020, K-035–036 | AK-046–051 | [Urvalstester][ai] för deltagande, erbjudanden, återbud, okänd närvaro och antal pass jämfört med andel. |
+| K-037–038 | AK-052–054 | [Webbläsartester][webb] av senaste utkast och tömt fält. [API-test][api] av avbrott, modellindata och skrivskydd. Modellsvaret simulerades. |
+| K-039–042 | AK-055–060 | [MCP-flöden][mcp] och [databasens godkännande][review] för katalog, samtycke, nekad åtkomst, konkurrerande ändringar och kvitto vid upprepning. |
+| K-043–045 | AK-061–063 | [Flera aktiviteter][db], [justering per tillfälle][webb] och [sexton platser på åtta spelare][ai]. |
+| K-046–047 | AK-064–065 | [Bemanning][db] utesluter gäster från automatisk tilldelning även efter ja. Frivillig bokning är separat. |
+| K-048 | AK-066–067 | [Aviseringskö][db] för delad pott respektive kvot och [ersättarurval][ai]. |
+| K-049 | AK-068 | [Jämförelsen][ai] visar båda spelarnas värden, period och avgörande kriterium. |
+| K-050 | AK-069 | [Försenad kallelse][db] frigör platsen utan personlig kallelsehistorik. [Urvalsfrågan][history] utesluter stoppade utskick. |
+
+Webbläsarkontrollerna kördes med produktionskomponenterna på `/components`
+i Chromium vid 320, 375, 390, 768 och 1280 pixlar. Behörigheter,
+databasskrivningar och köhantering provades separat i lokal Supabase.
+Jämförelseperioden kan väljas från en till tolv månader. Den färdiga
+närvaropolicyn använder andelen egna träningspass. En fritextregel som
+inte går att tillämpa på tillgängliga uppgifter behöver förtydligas.
+
+[ui]: ../../src/components/rotation-workspace.test.tsx
+[webb]: ../../scripts/browser/rotation-browser.mjs
+[ai]: ../../src/lib/ai/place-selection.test.ts
+[api]: ../../src/app/api/teams/[teamId]/activity-places/route.test.ts
+[db]: ../../supabase/tests/activity_places_test.sql
+[activity]: ../../src/app/api/activities/route.test.ts
+[series]: ../../src/app/api/activity-series/route.test.ts
+[defaults]: ../../supabase/tests/discipline_defaults_test.sql
+[time]: ../../src/components/activity-timing-fields.test.tsx
+[dispatch]: ../../src/lib/telegram-worker.test.ts
+[delayed]: ../../supabase/tests/telegram_invitation_scope_test.sql
+[places]: ../../supabase/migrations/20261222020000_activity_places.sql
+[calendar]: ../../src/data/personal-dashboard.test.ts
+[family]: ../../src/components/personal-overview.test.tsx
+[response]: ../../src/app/api/activities/[activityId]/my-invitations/route.test.ts
+[mcp]: ../../src/app/api/mcp/activity-workflows.test.mjs
+[review]: ../../supabase/tests/activity_place_mcp_test.sql
+[history]: ../../supabase/migrations/20261222040000_activity_place_reads.sql
 
 ## Ändringshistorik
 
@@ -712,3 +765,4 @@ Specen är redo för implementation.
   och att gästspelare och deras familjer undantas från automatisk tilldelning.
 - 2026-12-21: Godkände helheten inklusive K-048–K-050 och AK-066–AK-069.
   Markerade specen som Redo.
+- 2026-12-22: Implementerade aktivitetsplatser, urval, kallelser och MCP-stöd. Lade till lokal verifiering per krav och acceptanskriterium.

@@ -1,4 +1,4 @@
-import type { Activity, Invitation } from "../domain/club";
+import type { Activity, FamilyActivity, Invitation } from "../domain/club";
 
 /** Shared presentation contract; it does not depend on database/provider models. */
 export type OverviewPersonItem = {
@@ -6,9 +6,10 @@ export type OverviewPersonItem = {
   member: { id: string; displayName: string };
   invitation?: Pick<Invitation, "id" | "response">;
   hasDutyAssignment?: boolean;
+  placeStatus?: FamilyActivity["placeStatus"];
 };
 export type OverviewItem = OverviewPersonItem & {
-  activity: Pick<Activity, "id" | "title" | "startsAt" | "endsAt" | "location" | "gatheringAt" | "status" | "responseDueAt">;
+  activity: Pick<Activity, "id" | "title" | "startsAt" | "endsAt" | "location" | "gatheringAt" | "status" | "responseDueAt" | "invitationSendAt">;
   activityOnly?: boolean;
   canManageActivity?: boolean;
   team: { name: string };
