@@ -104,6 +104,14 @@ länk till **Platser mellan lag** och orsaken till att platsen är ledig.
 En gemensam pott aviserar alla inbjudna lag. Med kvoter går aviseringen
 till det lag vars plats blev ledig. Ledaren bekräftar själv en ersättare.
 
+När arrangören tar bort erbjudandet stoppas köade meddelanden om lediga
+platser. Gäster med aktiv reservation och deras vårdnadshavare får en
+avisering per konto om avbokningen, även före ett planerat utskick.
+Tidigare återbud utlöser ingen ny avisering. Syskonets kallelse eller
+påminnelse ligger kvar om familjen delar utskick. Om utskicket redan
+hämtats för leverans köas den förkortade listan på nytt och utskicksjobbet
+kontrollerar mottagarna före nästa leveransförsök.
+
 ## Rotationsträning i schemalagda kallelser
 
 `public.materialize_due_activity_invitations` kör det ordinarie urvalet,

@@ -268,6 +268,10 @@ ge följande återkoppling.
   och visa ledaren varför utskicket stoppades. Händelsen får inte påverka
   spelarens urvalshistorik. Den räknas varken som ett erbjudande, ett
   uteblivet svar eller ett återbud.
+- K-051: Arrangören ska kunna ta bort ett enskilt erbjudande efter
+  bekräftelse. Visa berörda gäster och förklara att alla aktiva platser
+  avbokas, även vid ja-svar. Avisera gästerna och deras vårdnadshavare.
+  Själva aktiviteten och lagets ordinarie kallelser ska finnas kvar.
 
 ## Data, integrationer och kvalitetskrav
 
@@ -308,6 +312,7 @@ interna policy. Respektera separata samtycken för närvaro och kallelsesvar.
 | Läsa erbjudanden | `call_tool` | Aktivitet, berörda lag, lediga platser och svarstid |
 | Föreslå spelare eller ersättare | `call_tool` | Urval ur vald undergrupp, motivering, jämförelseperiod, osäkerheter och tidskrockar |
 | Ändra policy eller erbjuda platser | `stage_tool` | Förhandsgranskning av ändringen och länk för godkännande i Förena |
+| Ta bort ett erbjudande | `stage_tool` | Förhandsgranskning med berörda lag och gäster samt länk för att godkänna avbokningen i Förena |
 | Förbereda uttagning eller ersättare | `stage_tool` | Förhandsgranskning med spelare, platser, tid för utskick och sista svarstid |
 
 När ledaren godkänner ett urval i Förena räknas det som bekräftelsen
@@ -567,6 +572,15 @@ enligt K-005. Kallelserna följer samma tidsregler som i K-026 och K-028–K-029
   Spelarens antal erbjudanden, uteblivna svar och återbud är oförändrade.
   En kallelse som skickades i tid men förblev obesvarad hanteras enligt
   K-019 och K-020.
+- AK-070 (K-051): Arrangören kan avbryta utan ändring eller bekräfta att
+  ett tomt erbjudande tas bort. Aktiviteten går att erbjuda på nytt.
+  Gamla bekräftelser påverkar inte det nya erbjudandet.
+- AK-071 (K-051): Vid bekräftelse avbokas både gäster som tackat ja och
+  gäster som väntar på kallelse eller svar. Endast berörda spelare och
+  vårdnadshavare aviseras. Ett syskons ordinarie kallelse finns kvar.
+  Ingen ersättare efterfrågas.
+- AK-072 (K-051): En ändrad gästlista kräver ny granskning. Ett inbjudet
+  lag kan inte ta bort erbjudandet. Samma regler gäller via MCP.
 
 ## Bekräftade beslut och motiv
 
@@ -636,6 +650,8 @@ enligt K-005. Kallelserna följer samma tidsregler som i K-026 och K-028–K-029
   platser, kallelser och återbud hanteras per aktivitet.
 - Q26. Arbetsuppgifter hanteras separat i bemanningsschemat. Gästspelare
   och deras familjer ska kunna delta utan att schemaläggas för arbete.
+- Q27. Om spelare redan har platser ska arrangören få en tydlig
+  bekräftelse innan gästerna avbokas och aviseras.
 - Vid slutavstämningen godkändes även aviseringar och stöd för ersättare
   vid nej och återbud, motivering av varje spelarförslag och hantering av
   stoppade utskick utan påverkan på spelarens historik (K-048–K-050).
@@ -652,6 +668,8 @@ Inga öppna frågor kvarstår.
 
 Användaren godkände sammanfattningen och de tre avslutande förslagen
 den 21 december 2026. Q24 ersätter den tidigare övergångsregeln i Q15.
+Den 22 december bekräftade användaren hur gäster ska hanteras enligt Q27.
+
 ## Lokal verifiering
 
 Tabellen redovisar vilka delar som implementerats och prövats lokalt.
@@ -680,6 +698,7 @@ och faktisk leverans till mottagarnas telefoner och e-post är inte verifierade.
 | K-048 | AK-066–067 | [Aviseringskö][db] för delad pott respektive kvot och [ersättarurval][ai]. |
 | K-049 | AK-068 | [Jämförelsen][ai] visar båda spelarnas värden, period och avgörande kriterium. |
 | K-050 | AK-069 | [Försenad kallelse][db] frigör platsen utan personlig kallelsehistorik. [Urvalsfrågan][history] utesluter stoppade utskick. |
+| K-051 | AK-070–072 | [Bekräftelse och avbryt][webb], [behörighet, gästlista och aviseringar][db], [utskick][dispatch] och [MCP-granskning][mcp]. |
 
 Webbläsarkontrollerna kördes med produktionskomponenterna på `/components`
 i Chromium vid 320, 375, 390, 768 och 1280 pixlar. Behörigheter,
@@ -766,3 +785,4 @@ inte går att tillämpa på tillgängliga uppgifter behöver förtydligas.
 - 2026-12-21: Godkände helheten inklusive K-048–K-050 och AK-066–AK-069.
   Markerade specen som Redo.
 - 2026-12-22: Implementerade aktivitetsplatser, urval, kallelser och MCP-stöd. Lade till lokal verifiering per krav och acceptanskriterium.
+- 2026-12-22: Lade till borttagning av enskilda erbjudanden med bekräftad avbokning och avisering enligt Q27 och K-051.

@@ -13,6 +13,8 @@ const rotationUpdate = {
 type WorkerOptions = {
   deadlines?: (string | null)[];
   deadlineError?: boolean;
+  cancelled?: boolean;
+  changedRecipients?: boolean;
   recipient?: string | null;
   prior?: string;
   failTelegram?: boolean;
@@ -31,7 +33,7 @@ async function runWorker(options: WorkerOptions = {}) {
   const rpc = vi.fn(async (name: string) => {
     if (name === "authorize_notification_worker") return { data: true };
     if (name === "claim_notification_outbox") {
-      const notice = options.rotation ? rotationUpdate : { type: "activity_invitation", payload: { activityId: "activity" }, message: { subject: "Training", text: "Details", url: "/activities/abc", tag: "abc" } };
+      const notice = options.rotation ? rotationUpdate : { type: "activity_invitation", payload: { activityId: "activity", personIds: ["a", "b"] }, message: { subject: "Training", text: "Details", url: "/activities/abc", tag: "abc" } };
       return { data: [{ id: "outbox", organization_id: "org", user_id: "user", attempts: 2, ...notice }] };
     }
     if (name === "notification_invitation_deadline") {
@@ -48,7 +50,12 @@ async function runWorker(options: WorkerOptions = {}) {
   const from = (table: string) => {
     const builder = {
       select: () => builder, eq: () => builder, is: () => builder,
-      maybeSingle: async () => ({ data: options.prior ? { status: options.prior, provider_message_id: "telegram.prior" } : null }),
+      maybeSingle: async () => {
+        if (table === "notification_outbox") {
+          return { data: options.cancelled ? null : { payload: { personIds: options.changedRecipients ? ["b"] : ["a", "b"] } } };
+        }
+        return { data: options.prior ? { status: options.prior, provider_message_id: "telegram.prior" } : null };
+      },
       upsert: async (value: Record<string, unknown>) => { writes.push({ table, value }); return {}; },
       update: (value: Record<string, unknown>) => { writes.push({ table, value }); return builder; },
       insert: async (value: Record<string, unknown>) => { writes.push({ table, value }); return {}; },
@@ -170,3 +177,13 @@ it("retries a failed deadline lookup without sending anything", async () => {
   expect(w.email).not.toHaveBeenCalled();
   expect(w.writes).toContainEqual({ table: "notification_outbox", value: expect.objectContaining({ status: "failed", last_error: "invitation_deadline_lookup_failed" }) });
 });
+
+it.each([{ rotation: true, cancelled: true }, { changedRecipients: true }])(
+  "drops a stale claim after an offer withdrawal without overwriting the remaining job (%o)", async options => {
+    const w = await runWorker(options);
+    expect(w.send).not.toHaveBeenCalled();
+    expect(w.push).not.toHaveBeenCalled();
+    expect(w.email).not.toHaveBeenCalled();
+    expect(w.writes).toEqual([]);
+  },
+);

@@ -776,6 +776,14 @@ arbetspass använder samma flöde. Flera tillfällen kan markeras på en gång.
 Visa antal platser per tillfälle och förklara hur återbud hanteras för
 **Gemensam pott** respektive **Platser per lag**.
 
+Arrangören kan välja **Ta bort erbjudande** på ett skickat erbjudande,
+även när det öppnas från aktiviteten. Visa tid, gästernas namn och svarsstatus
+innan ledaren bekräftar. Förklara att även gäster som tackat ja avbokas
+och att gästerna och deras vårdnadshavare aviseras. Aktiviteten och det egna
+lagets kallelser finns kvar. Visa **Avbryt** och **Ta bort och avboka**
+eller **Bekräfta borttagning** när erbjudandet saknar bokningar. Efteråt
+ska aktiviteten gå att erbjuda igen utan att vara förvald.
+
 Under **Inkommande** visar varje erbjudande arrangör, tid, plats, svarstid,
 lediga platser och reservationer. Ledaren väljer manuellt i den gemensamma
 personlistan eller ber AI:n om förslag från en undergrupp. Visa jämförelsedatum,

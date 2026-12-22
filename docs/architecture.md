@@ -983,6 +983,13 @@ hör till en person och en aktivitet. Ett ja behåller platsen. Vid nej
 eller uteblivet svar blir den tillgänglig för samma pott eller kvot.
 Se [utskick och ersättare](scheduled-tasks.md#meddelanden-om-rotationsträning).
 
+När arrangören [tar bort erbjudandet](../supabase/migrations/20261222090000_withdraw_activity_place_offers.sql)
+avbokas alla aktiva gäster i samma transaktion. Varje reservation pekar
+på den kallelse som skapades för gästen. Det gör att en ordinarie
+kallelse för en spelare som också tillhör arrangörens lag kan ligga kvar.
+Tidigare återbud och utgångna reservationer behåller sin historik.
+Aktiviteten kan erbjudas igen med ett nytt erbjudande-ID.
+
 I [familjens kalender](../src/data/personal-dashboard.ts) har reservation
 och kallelse samma nyckel av aktivitet och person. Före utskicket visar
 posten planerad tid. Efter utskicket svarar spelaren eller vårdnadshavaren

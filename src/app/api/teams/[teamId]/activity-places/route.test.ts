@@ -72,3 +72,26 @@ it("reports a lost race without a second write", async () => {
   expect(await result.json()).toEqual({ error: "Det finns inga lediga platser." });
   expect(rpc).toHaveBeenCalledTimes(1);
 });
+
+it("requires the reviewed guest list, including for an empty offer", async () => {
+  const remove = { op: "withdraw", offerId };
+  expect((await post(remove)).status).toBe(400);
+  expect((await post({ ...remove, personIds: [personId, personId] })).status).toBe(400);
+  expect(rpc).not.toHaveBeenCalled();
+  const command = { ...remove, personIds: [] };
+  rpc.mockResolvedValueOnce({ data: { ok: true } }).mockResolvedValueOnce({ data: { ...data, offers: [] } });
+  expect(await (await post(command)).json()).toMatchObject({ data: { offers: [] } });
+  expect(rpc.mock.calls).toEqual([
+    ["command_activity_places", { target_team_id: teamId, command }],
+    ["read_activity_places", { target_team_id: teamId }],
+  ]);
+});
+
+it("does not retry a withdrawal if the guest list changed", async () => {
+  const message = "Gästlistan har ändrats. Uppdatera platserna och granska listan igen.";
+  rpc.mockResolvedValueOnce({ error: { code: "P0001", message } });
+  const result = await post({ op: "withdraw", offerId, personIds: [personId] });
+  expect(result.status).toBe(409);
+  expect(await result.json()).toEqual({ error: message });
+  expect(rpc).toHaveBeenCalledTimes(1);
+});

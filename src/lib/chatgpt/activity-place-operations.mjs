@@ -11,6 +11,8 @@ export class PlaceReviewError extends Error {}
 const team = z.strictObject({ teamId: z.guid() });
 const forTeam = request => request.omit({ op: true }).extend(team.shape);
 const commands = new Map(placeCommand.options.map(schema => [schema.shape.op.value, forTeam(schema)]));
+// The server determines everyone affected. A client cannot supply a subset of guests.
+commands.set('withdraw', team.extend({ offerId: z.guid() }));
 const operations = [
   {
     name: 'get_activity_place_policy', scope: 'places.read',
@@ -40,6 +42,10 @@ const operations = [
   {
     name: 'offer_activity_places', scope: 'places.manage', op: 'offer',
     description: 'Förbered erbjudande per aktivitet. Ange antingen gemensam capacity eller capacity per lag. Sätt oanvända värden till null.',
+  },
+  {
+    name: 'withdraw_activity_place_offer', scope: 'places.manage', op: 'withdraw', additional: [inviteesScope],
+    description: 'Förbered att dra tillbaka ett erbjudande från det arrangerande laget. Granska gästerna i Förena. Vid godkännande avbokas och aviseras de. Aktiviteten finns kvar.',
   },
   {
     name: 'confirm_activity_places', scope: 'places.manage', op: 'confirm', additional: [inviteesScope],
@@ -133,7 +139,6 @@ function inviteTiming(activity, requested, now) {
 // service binds the exact command and the relevant current state to the link.
 export async function preparePlacePlan(client, operation, input) {
   const { teamId, ...values } = commands.get(operation.op).parse(input);
-  const command = placeCommand.parse({ op: operation.op, ...values });
   const info = await teamInfo(client, teamId);
   const data = await read(client, teamId);
   const now = Date.now();
@@ -141,6 +146,31 @@ export async function preparePlacePlan(client, operation, input) {
   const local = value => format.format(new Date(value));
   const occurrences = [];
   const lines = [[info.clubName, info.teamName, info.timeZone].join(' · ')];
+  if (operation.op === 'withdraw') {
+    const offer = required(data.offers, values.offerId, 'Erbjudandet är inte längre tillgängligt.');
+    if (offer.host.id !== teamId) throw new PlaceReviewError('Endast arrangören kan dra tillbaka erbjudandet.');
+    const guests = offer.reservations.toSorted((a, b) => a.personId.localeCompare(b.personId));
+    const command = placeCommand.parse({ op: 'withdraw', offerId: offer.id, personIds: guests.map(guest => guest.personId) });
+    const { activity } = offer;
+    lines.push(
+      [activity.title, local(activity.startsAt), activity.location].filter(Boolean).join(' · '),
+      'Erbjudandet dras tillbaka för ' + offer.teams.map(team => team.name).sort().join(', ') + '.',
+      'Själva aktiviteten och lagets ordinarie kallelser finns kvar.',
+    );
+    if (guests.length) {
+      lines.push(
+        'Alla gäster nedan avbokas, även de som redan har tackat ja. Gästerna och deras vårdnadshavare aviseras.',
+        ...guests.map(guest => guest.name),
+      );
+    } else {
+      lines.push('Inga gäster har reserverade platser.');
+    }
+    return {
+      ...info, action: 'places', command, occurrences: [activity], count: 1,
+      preview: { title: guests.length ? 'Dra tillbaka erbjudandet och avboka gästerna' : 'Dra tillbaka erbjudandet', lines },
+    };
+  }
+  const command = placeCommand.parse({ op: operation.op, ...values });
   const plan = { ...info, action: 'places', command, occurrences, preview: { title: titles[command.op], lines } };
   if (command.op === 'policy') {
     const type = required(data.types, command.policy.typeId, 'Aktivitetstypen är inte tillgänglig.');

@@ -90,7 +90,7 @@ async function suggest(client: Client, teamId: string, data: PlaceData, request:
 export async function runPlaceRequest(
   client: Client, teamId: string, request: Operation,
 ): Promise<PlaceData | SelectionResult | PolicyFeedback> {
-  const write = request.op === "offer" || request.op === "policy" || request.op === "confirm";
+  const write = request.op !== "read" && request.op !== "feedback" && request.op !== "suggest";
   if (write) {
     const result = await client.rpc("command_activity_places", { target_team_id: teamId, command: request });
     if (result.error) throw failure(result.error);

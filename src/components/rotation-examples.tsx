@@ -32,6 +32,14 @@ export function rotationExample(mode: string): PlaceData {
     activity: { ...activity(13, "Hemmamatch", match.id), responseDueAt: "2020-10-09T14:00:00Z" },
     reservations: [], conflicts: [], stopped: true,
   };
+  const hosted: PlaceOffer = {
+    id: id(9), host: home, capacity: 2, available: 0, teams: [{ ...host, capacity: null, booked: 2 }],
+    activity: activity(15, "Spelträning"), conflicts: [],
+    reservations: [
+      { personId: id(25), name: "Alma Exempel", response: "accepted", responseDueAt: null },
+      { personId: id(26), name: "Lova Exempel", response: "pending", responseDueAt: "2099-10-15T09:00:00Z" },
+    ],
+  };
   return {
     timeZone: "Europe/Stockholm", types: [training, match], policies: [],
     teams: [host, { id: id(8), name: "F2017" }], groups: [group],
@@ -42,11 +50,19 @@ export function rotationExample(mode: string): PlaceData {
       { id: id(24), name: "Saga Exempel", positions: [], groupIds: [group.id] },
     ],
     activities: mode === "empty" ? [] : [activity(14, "Passningsspel"), activity(17, "Bortamatch", match.id)],
-    offers: mode === "empty" ? [] : [shared, quota],
+    offers: mode === "empty" ? [] : mode === "withdraw" ? [shared, quota, hosted] : [shared, quota],
   };
 }
 
 function preview(data: PlaceData, command: PlaceCommand): PlaceData {
+  if (command.op === "withdraw") {
+    const offer = data.offers.find(item => item.id === command.offerId && item.host.id === home.id);
+    if (!offer || offer.reservations.length !== command.personIds.length ||
+      offer.reservations.some(item => !command.personIds.includes(item.personId))) {
+      throw new Error("Gästplatserna har ändrats. Uppdatera platserna och försök igen.");
+    }
+    return { ...data, offers: data.offers.filter(item => item !== offer), activities: [...data.activities, offer.activity] };
+  }
   if (command.op === "policy") {
     return { ...data, policies: [...data.policies.filter(policy => policy.typeId !== command.policy.typeId), command.policy] };
   }
@@ -58,7 +74,8 @@ function preview(data: PlaceData, command: PlaceCommand): PlaceData {
     const offers = data.activities.filter(item => command.activityIds.includes(item.id)).map(item => ({
       id: item.id, activity: item, host: home, teams, capacity: command.capacity, available, reservations: [], conflicts: [],
     }));
-    return { ...data, offers: [...data.offers, ...offers] };
+    return { ...data, offers: [...data.offers, ...offers],
+      activities: data.activities.filter(item => !command.activityIds.includes(item.id)) };
   }
   const offers = data.offers.map(offer => {
     const assignment = command.assignments.find(item => item.offerId === offer.id);
@@ -133,12 +150,14 @@ export function RotationExamples() {
         setData(rotationExample(event.target.value));
       }}>
         <option value="leader">Ledare</option>
+        <option value="withdraw">Ta bort erbjudande med bokade gäster</option>
         <option value="partial">Delvis bemannat förslag</option>
         <option value="empty">Inga erbjudanden</option>
         <option value="slow">Långsam sparning</option>
         <option value="error">Sparfel och utebliven AI-återkoppling</option>
       </select>
     </label>
-    <RotationWorkspace key={mode} teamId={home.id} initial={data} exampleActions={exampleActions(data, mode, setData)} />
+    <RotationWorkspace key={mode} teamId={home.id} initial={data} activityId={mode === "withdraw" ? id(15) : undefined}
+      exampleActions={exampleActions(data, mode, setData)} />
   </section>;
 }
