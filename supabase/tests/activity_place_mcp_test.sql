@@ -48,9 +48,6 @@ select pg_temp.approve(40,jsonb_build_object('action','places','teamId',pg_temp.
 select pg_temp.approve(41,jsonb_build_object('action','places','teamId',pg_temp.id(5),'occurrences',current_setting('test.occurrences')::jsonb,'command',
   jsonb_build_object('op','offer','activityIds',array[pg_temp.id(8)],'capacity',1,
     'teams',jsonb_build_array(jsonb_build_object('teamId',pg_temp.id(6),'capacity',null)))));
-select pg_temp.approve(42,jsonb_build_object('action','places','teamId',pg_temp.id(6),'occurrences',current_setting('test.occurrences')::jsonb,'command',
-  jsonb_build_object('op','confirm','assignments',jsonb_build_array(
-    jsonb_build_object('offerId',pg_temp.id(8),'personIds',array[pg_temp.id(10)])))));
 reset role;
 set local role authenticated;
 select pg_temp.claim(2);
@@ -59,6 +56,18 @@ select pg_temp.claim(1);
 select is(pg_temp.apply(40),'{"ok":true}'::jsonb,'Policy applied after authorization');
 select is(public.read_activity_places(pg_temp.id(6))#>>'{policies,0,mode}','attendance','Policy visible');
 select is(pg_temp.apply(41),'{"ok":true}'::jsonb,'Offer applied after authorization');
+select set_config('test.offerId',public.read_activity_places(pg_temp.id(5))#>>'{offers,0,id}',true);
+reset role;
+set local role service_role;
+select pg_temp.approve(42,jsonb_build_object('action','places','teamId',pg_temp.id(6),'occurrences',current_setting('test.occurrences')::jsonb,'command',
+  jsonb_build_object('op','confirm','assignments',jsonb_build_array(
+    jsonb_build_object('offerId',current_setting('test.offerId')::uuid,'personIds',array[pg_temp.id(10)])))));
+select pg_temp.approve(43,jsonb_build_object('action','places','teamId',pg_temp.id(5),'occurrences',current_setting('test.occurrences')::jsonb,
+  'command',jsonb_build_object('op','withdraw','offerId',current_setting('test.offerId')::uuid,'personIds',array[pg_temp.id(10)])));
+reset role;
+set local role authenticated;
+select pg_temp.claim(1);
+select throws_ok($$ select pg_temp.apply(43) $$,'42501',null,'Withdrawal requires separate RSVP consent');
 select throws_ok($$ select pg_temp.apply(42) $$,'42501',null,'Confirmation requires separate RSVP consent');
 reset role;
 set local role service_role;
@@ -78,6 +87,13 @@ select is(public.activity_review_receipt(repeat('a',64),pg_temp.id(42)),'{"ok":t
 reset role;
 select is((select count(*) from private.place_reservations where activity_id=pg_temp.id(8)),1::bigint,'One reservation');
 select is((select count(*) from public.invitations where activity_id=pg_temp.id(8)),1::bigint,'One invitation');
+set local role authenticated;
+select pg_temp.claim(1);
+select is(pg_temp.apply(43),'{"ok":true}'::jsonb,'Reviewed withdrawal succeeds');
+select is(pg_temp.apply(43),'{"ok":true}'::jsonb,'Repeated withdrawal returns its receipt');
+reset role;
+select is((select count(*) from public.invitations where activity_id=pg_temp.id(8)),0::bigint,'Guest invitation gone');
+select is((select count(*) from public.activities where id=pg_temp.id(8)),1::bigint,'Host activity remains');
 update mcp_private.records set payload=payload||'{"revoked":true}' where environment=repeat('a',64) and model='Grant';
 set local role authenticated;
 select pg_temp.claim(1);

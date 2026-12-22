@@ -74,6 +74,7 @@ function savedReview(operation, result) {
     const messages = {
       policy: 'Lagets urvalspolicy är sparad.',
       offer: 'Erbjudandet är publicerat.',
+      withdraw: 'Erbjudandet har dragits tillbaka. Aktiviteten finns kvar.',
       confirm: 'Platserna är reserverade. Kallelserna följer de godkända tiderna.',
     };
     return { saved: true, message: messages[place.op], activities: [] };

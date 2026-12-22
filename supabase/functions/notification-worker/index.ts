@@ -5,7 +5,7 @@ import { sendTelegramNotification, TelegramError, type TelegramInvitation } from
 import { isRotationSchedulePath, notificationLink } from "../_shared/notification-link.ts";
 
 type OutgoingMessage = { subject: string; text: string; url: string; tag: string };
-type OutboxPayload = { activityId?: string };
+type OutboxPayload = { activityId?: string; personIds?: string[] };
 
 type PushSubscriptionRow = {
   id: string;
@@ -139,23 +139,41 @@ Deno.serve(async (request: Request) => {
 
   const telegramSentAt = new Map<string, number>();
   deliveries: for (const row of rows ?? []) {
+    const payload = (row.payload ?? {}) as OutboxPayload;
+    const grouped = (payload.personIds?.length ?? 0) > 1;
+    const updateClaim = (values: Record<string, unknown>) => {
+      const query = supabase.from("notification_outbox").update(values).eq("id", row.id).eq("status", "processing");
+      return grouped ? query.eq("payload->personIds", JSON.stringify(payload.personIds)) : query;
+    };
     // Re-read the live activity and recipient deadlines after provider lookups,
     // Telegram rate limiting and channel failures, including on every retry.
     const canDeliver = async () => {
+      // A withdrawal can cancel a replacement prompt or requeue a shorter
+      // sibling list while we hold a snapshot of the original recipients.
+      if (grouped || row.type === "rotation_update") {
+        const { data: current, error } = await supabase.from("notification_outbox")
+          .select("payload").eq("id", row.id).eq("status", "processing").maybeSingle();
+        if (error) {
+          failed += 1;
+          await updateClaim({ status: "failed", last_error: "notification_claim_lookup_failed",
+            scheduled_at: new Date(Date.now() + 300_000).toISOString() });
+          return false;
+        }
+        if (!current || (grouped && JSON.stringify(current.payload.personIds) !== JSON.stringify(payload.personIds))) return false;
+      }
       if (row.type !== "activity_invitation" && row.type !== "invitation_reminder") return true;
       const { data: deadline, error } = await supabase.rpc("notification_invitation_deadline", { target_outbox_id: row.id });
       if (!error && deadline && Date.parse(deadline) > Date.now()) return true;
       const outcome = error
         ? { status: "failed", last_error: "invitation_deadline_lookup_failed", scheduled_at: new Date(Date.now() + 300_000).toISOString() }
         : { status: "cancelled", last_error: "invitation_deadline_closed" };
-      const { error: updateError } = await supabase.from("notification_outbox").update(outcome).eq("id", row.id).eq("status", "processing");
+      const { error: updateError } = await updateClaim(outcome);
       if (error || updateError) {
         failed += 1;
         console.error("notification_worker.deadline_failed", { runId, outboxId: row.id, code: error?.code ?? updateError?.code });
       }
       return false;
     };
-    const payload = (row.payload ?? {}) as OutboxPayload;
     const attemptedAt = new Date().toISOString();
     let telegramResult: ChannelResult = { status: "skipped", providerMessageId: null, lastError: "telegram_inactive" };
     if (Deno.env.get("TELEGRAM_ENABLED") === "true") {
@@ -277,7 +295,7 @@ Deno.serve(async (request: Request) => {
     const deliveredChannel = telegramResult.status === "sent" ? "telegram" : pushResult.status === "sent" ? "push" : emailResult.status === "sent" ? "email" : null;
     if (deliveredChannel) {
       sent += 1;
-      await supabase.from("notification_outbox").update({ status: "sent", sent_at: new Date().toISOString(), last_error: null }).eq("id", row.id);
+      await updateClaim({ status: "sent", sent_at: new Date().toISOString(), last_error: null });
       if (payload.activityId && (row.type === "activity_invitation" || row.type === "invitation_reminder")) {
         const key = `${payload.activityId}:${row.type}:${deliveredChannel}`;
         const current = sentGroups.get(key);
@@ -294,11 +312,11 @@ Deno.serve(async (request: Request) => {
       const lastError = emailResult.lastError ?? pushResult.lastError ?? "all_delivery_channels_failed";
       const retryMinutes = Math.min(60, Math.pow(2, Math.max(0, row.attempts - 1)) * 5);
       const exhausted = row.attempts >= 5;
-      const { error: updateError } = await supabase.from("notification_outbox").update({
+      const { error: updateError } = await updateClaim({
         status: "failed",
         scheduled_at: exhausted ? row.scheduled_at : new Date(Date.now() + retryMinutes * 60_000).toISOString(),
         last_error: lastError,
-      }).eq("id", row.id);
+      });
       if (updateError) {
         console.error("notification_worker.outbox_update_failed", { runId, outboxId: row.id, code: updateError.code, message: updateError.message });
       } else if (exhausted && payload.activityId) {

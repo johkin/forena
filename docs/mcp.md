@@ -101,7 +101,7 @@ Ange `teamId` vid varje anrop och följ inmatningsschemat från sökningen.
 | `list_activity_place_offers` | `call_tool` | `user.read` |
 | `suggest_activity_place_players` | `call_tool` | `user.read`, `rsvp.invitees`, `attendance.read` och `attendance.manage` |
 | `set_activity_place_policy`, `offer_activity_places` | `stage_tool` | `user.write` |
-| `confirm_activity_places` | `stage_tool` | `user.write` och `rsvp.invitees` |
+| `confirm_activity_places`, `withdraw_activity_place_offer` | `stage_tool` | `user.write` och `rsvp.invitees` |
 
 Läs policyn per aktivitetstyp med `typeId`. Grundinställningen är rättvis
 fördelning under sex månader. Skicka ett utkast i `text` till
@@ -125,6 +125,14 @@ aktivitetsstart. Varje ändring med `stage_tool` följer samma
 i Förena kontrolleras det aktuella urvalet på nytt och platser reserveras.
 Kallelser skickas direkt eller vid det planerade utskicket. Upprepat
 godkännande ger samma kvitto.
+
+Arrangören kan dra tillbaka ett enskilt erbjudande med
+`withdraw_activity_place_offer`. Ange arrangörens `teamId` och erbjudandets
+`offerId` från `list_activity_place_offers`. Förena visar vilka lag och
+gäster som berörs. Vid godkännandet avbokas även gäster som redan tackat
+ja. Gäster och vårdnadshavare aviseras. Aktiviteten och lagets ordinarie
+kallelser finns kvar. Om gästlistan har ändrats behöver ledaren granska
+ett nytt förslag.
 
 #### Gräns för ett framtida godkännande av klubbstart
 

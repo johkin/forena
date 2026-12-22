@@ -31,6 +31,15 @@ await checkComponents([320, 375, 390, 768, 1280], async page => {
   await expect(view.getByText('3 lediga platser')).toHaveCount(2);
   await button('Stäng').click();
 
+  const practice = view.locator('.rotation-session').filter({ hasText: 'Passningsspel' });
+  await practice.getByRole('button', { name: 'Ta bort erbjudande' }).click();
+  await expect(practice.getByRole('alert')).toContainText('Inga gästplatser är bokade.');
+  await button('Bekräfta borttagning').click();
+  await expect(view.getByLabel(/Passningsspel/)).not.toBeChecked();
+  await expect(view.getByText('3 lediga platser')).toHaveCount(1);
+  await expect(button('Ta bort erbjudande')).toHaveCount(1);
+  await button('Stäng').click();
+
   await button('Urvalspolicy').click();
   await expect(view.getByLabel('Rättvis fördelning')).toBeChecked();
   await expect(view.getByLabel('Jämförelseperiod')).toHaveValue('6');
@@ -52,6 +61,7 @@ await checkComponents([320, 375, 390, 768, 1280], async page => {
   await expect(view.getByLabel('Rättvis fördelning')).toBeChecked();
 
   await button('Inkommande').click();
+  await expect(button('Ta bort erbjudande')).toHaveCount(0);
   await view.getByLabel(/Teknikträning/).check();
   await view.getByLabel(/Elsa Exempel/).check();
   await expect(view.getByRole('alert')).toContainText('Tidskrock för Elsa');
@@ -78,6 +88,24 @@ await checkComponents([320, 375, 390, 768, 1280], async page => {
   await expect(view).toContainText('Platserna är reserverade');
   await expect(view).toContainText('Elsa Exempel · Plats reserverad');
   await expect(view).toContainText('Tilda Exempel · Väntar på svar');
+
+  await mode.selectOption('withdraw');
+  await expect(view).toContainText('Redan erbjudna platser');
+  await button('Ta bort erbjudande').click();
+  await expect(view.getByRole('alert')).toContainText('Ta bort erbjudandet för Spelträning?');
+  await expect(view.getByRole('alert')).toContainText('2 gästplatser avbokas');
+  await expect(view.getByRole('alert')).toContainText('Gästspelarna och deras vårdnadshavare aviseras.');
+  await expect(view).toContainText('Alma Exempel · Ja');
+  await expect(view).toContainText('Lova Exempel · Väntar på svar');
+  await button('Avbryt').click();
+  await expect(button('Ta bort och avboka')).toHaveCount(0);
+  await button('Ta bort erbjudande').click();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await button('Ta bort och avboka').click();
+  await expect(view).toContainText('Gästplatserna är avbokade');
+  await expect(button('Ta bort erbjudande')).toHaveCount(0);
+  await expect(view.getByLabel(/Spelträning/)).not.toBeChecked();
+  await expect(view).not.toContainText('Alma Exempel');
 
   await mode.selectOption('error');
   await view.getByLabel(/Teknikträning/).check();

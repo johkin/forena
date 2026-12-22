@@ -2,7 +2,8 @@ import { z } from "zod";
 
 const id = z.guid();
 const named = z.object({ id, name: z.string() });
-const ids = z.array(id).nonempty().refine(values => new Set(values).size === values.length);
+const uniqueIds = (values: string[]) => new Set(values).size === values.length;
+const ids = z.array(id).nonempty().refine(uniqueIds);
 const count = z.int().positive().max(2147483647);
 const policyText = z.string().trim().max(2000);
 export const placePolicy = z.strictObject({
@@ -16,6 +17,7 @@ export const placeCommand = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal("policy"), policy: placePolicy }),
   z.strictObject({ op: z.literal("offer"), activityIds: ids, capacity: count.nullable(),
     teams: z.array(z.strictObject({ teamId: id, capacity: count.nullable() })).nonempty() }),
+  z.strictObject({ op: z.literal("withdraw"), offerId: id, personIds: z.array(id).refine(uniqueIds) }),
   z.strictObject({ op: z.literal("confirm"), groupId: id.optional(), assignments: z.array(assignment).nonempty() }),
 ]);
 export type PlaceCommand = z.infer<typeof placeCommand>;

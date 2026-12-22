@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { PlaceData, PlaceOffer } from "@/lib/activity-places";
 import { getFormatter } from "@/lib/date-time";
 import { rotationActivityTime } from "@/lib/rotation-calendar";
@@ -23,8 +23,8 @@ const responses: Record<string, string> = {
   reserved: "Plats reserverad", pending: "Väntar på svar", accepted: "Ja", maybe: "Kanske",
 };
 
-type OfferProps = { offer: PlaceOffer; zone: string; selected?: boolean; onToggle?: () => void };
-export function OfferCard({ offer, zone, selected, onToggle }: OfferProps) {
+type OfferProps = { offer: PlaceOffer; zone: string; selected?: boolean; onToggle?: () => void; children?: React.ReactNode };
+export function OfferCard({ offer, zone, selected, onToggle, children }: OfferProps) {
   const { activity, host, teams, capacity, available, reservations } = offer;
   const status = available === 0 ? "Fullt" : available === 1 ? "1 ledig plats" : `${available} lediga platser`;
   return <section className="rotation-session" data-selected={selected}>
@@ -45,12 +45,43 @@ export function OfferCard({ offer, zone, selected, onToggle }: OfferProps) {
         {person.response !== "accepted" && person.responseDueAt && ` · Svara senast ${dateTime(person.responseDueAt, zone)}`}
       </li>)}
     </ul>}
+    {children}
   </section>;
+}
+
+type WithdrawProps = {
+  offer: PlaceOffer; zone: string; reviewing: boolean; onReview: (value: boolean) => void; onConfirm: () => void;
+};
+
+function WithdrawOffer({ offer, zone, reviewing, onReview, onConfirm }: WithdrawProps) {
+  const descriptionId = useId();
+  const guests = offer.reservations.length;
+  const cancellations = guests === 1 ? "En gästplats avbokas" : `${guests} gästplatser avbokas`;
+  return <div className="rotation-copy">
+    {reviewing && <div id={descriptionId} className="rotation-copy rotation-warning" role="alert">
+      <strong>Ta bort erbjudandet för {offer.activity.title}?</strong>
+      <span>{rotationActivityTime(offer.activity, zone)}</span>
+      <p>{guests
+        ? `${cancellations}, även vid ja-svar. Gästspelarna och deras vårdnadshavare aviseras.`
+        : "Inga gästplatser är bokade."}</p>
+      <p>Aktiviteten och det egna lagets kallelser finns kvar.</p>
+    </div>}
+    <div className="rotation-row">
+      <button type="button" className={reviewing ? "secondary" : "danger"} aria-expanded={reviewing}
+        onClick={() => onReview(!reviewing)}>
+        {reviewing ? "Avbryt" : "Ta bort erbjudande"}
+      </button>
+      {reviewing && <button type="button" className="danger" aria-describedby={descriptionId} onClick={onConfirm}>
+        {guests ? "Ta bort och avboka" : "Bekräfta borttagning"}
+      </button>}
+    </div>
+  </div>;
 }
 
 type OfferFormProps = { data: PlaceData; hosted: PlaceOffer[]; activityId?: string; save: SavePlaces };
 export function OfferPlaces({ data, hosted, activityId, save }: OfferFormProps) {
-  const [checked, setChecked] = useState(activityId ? [activityId] : []);
+  const [checked, setChecked] = useState(activityId && !hosted.some(offer => offer.activity.id === activityId) ? [activityId] : []);
+  const [reviewing, setReviewing] = useState<PlaceOffer>();
   const [quotas, setQuotas] = useState<Record<string, string>>({});
   const [shared, setShared] = useState(true);
   const [total, setTotal] = useState("1");
@@ -62,10 +93,28 @@ export function OfferPlaces({ data, hosted, activityId, save }: OfferFormProps) 
   const canOffer = data.teams.length > 0 && activities.length > 0;
   const highlighted = activityId && hosted.find(offer => offer.activity.id === activityId);
 
+  async function withdraw(offer: PlaceOffer) {
+    const personIds = offer.reservations.map(person => person.personId);
+    const success = personIds.length
+      ? "Erbjudandet är borttaget. Gästplatserna är avbokade och berörda familjer får en avisering."
+      : "Erbjudandet är borttaget. Aktiviteten finns kvar.";
+    if (await save({ op: "withdraw", offerId: offer.id, personIds }, success)) {
+      setChecked(current => current.filter(id => id !== offer.activity.id));
+    }
+    setReviewing(undefined);
+  }
+
+  function hostedCard(offer: PlaceOffer) {
+    return <OfferCard key={offer.id} offer={offer} zone={data.timeZone}>
+      <WithdrawOffer offer={offer} zone={data.timeZone} reviewing={reviewing === offer}
+        onReview={open => setReviewing(open ? offer : undefined)} onConfirm={() => void withdraw(offer)} />
+    </OfferCard>;
+  }
+
   return <div className="rotation-stack">
     {highlighted && <>
       <h3>Redan erbjudna platser</h3>
-      <OfferCard offer={highlighted} zone={data.timeZone} />
+      {hostedCard(highlighted)}
     </>}
     {canOffer ? <form className="form-section" onSubmit={async event => {
       event.preventDefault();
@@ -133,8 +182,7 @@ export function OfferPlaces({ data, hosted, activityId, save }: OfferFormProps) 
     {hosted.some(offer => offer !== highlighted) && <>
       <h3>Skickade erbjudanden</h3>
       <div className="rotation-grid">
-        {hosted.filter(offer => offer !== highlighted).map(offer =>
-          <OfferCard key={offer.id} offer={offer} zone={data.timeZone} />)}
+        {hosted.filter(offer => offer !== highlighted).map(hostedCard)}
       </div>
     </>}
   </div>;

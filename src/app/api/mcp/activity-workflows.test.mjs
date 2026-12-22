@@ -482,6 +482,64 @@ it('stages an offer with a shared pool and checks current leadership before comm
   expect(state.writes).toEqual([{ op: 'offer', ...offer }]);
 });
 
+const withdrawal = { name: 'withdraw_activity_place_offer', arguments: { teamId, offerId } };
+
+function hostedOffer(state) {
+  const offer = state.places.offers[0];
+  offer.host = { id: teamId, name: 'Testlag' };
+  offer.teams = [{ ...otherTeam, booked: 1, capacity: null }];
+  offer.reservations = [{ name: 'Elsa', personId, response: 'accepted' }];
+  return offer;
+}
+
+it('allows only the host to stage a withdrawal and requires separate invitee consent', async () => {
+  const unauthorized = await placesFixture(['user.write']);
+  const catalog = await unauthorized.call('search_tools', { query: 'place', teamId });
+  expect(catalog.structuredContent.tools.map(tool => tool.name)).not.toContain(withdrawal.name);
+  expect((await unauthorized.call('stage_tool', withdrawal)).isError).toBe(true);
+  const { call, state } = await placesFixture();
+  const allowed = await call('search_tools', { query: withdrawal.name, teamId });
+  expect(allowed.structuredContent.tools).toMatchObject([{
+    name: withdrawal.name, callable_via: 'stage_tool',
+    inputSchema: { required: ['teamId', 'offerId'], additionalProperties: false },
+  }]);
+  expect((await call('stage_tool', withdrawal)).isError).toBe(true);
+  hostedOffer(state);
+  expect((await call('call_tool', withdrawal)).isError).toBe(true);
+  expect((await call('stage_tool', { ...withdrawal, arguments: { teamId, offerId, personIds: [] } })).isError).toBe(true);
+  expect(state.approvals).toEqual([]);
+  expect(state.writes).toEqual([]);
+});
+
+it('requires a new withdrawal preview if the guests change, even at the same headcount', async () => {
+  const { stage, state } = await placesFixture();
+  const offer = hostedOffer(state);
+  const { approve, preview } = await stage(withdrawal.name, withdrawal.arguments);
+  expect(preview.title).toContain('avboka gästerna');
+  expect(preview.lines.join(' ')).toMatch(/Träning.*2040-03-26.*F2015.*ordinarie kallelser.*tackat ja.*vårdnadshavare aviseras.*Elsa/);
+  state.binding.scope = 'user.write';
+  await expect(approve()).rejects.toThrow('Åtkomst saknas');
+  state.binding.scope = placeScopes.join(' ');
+  offer.reservations[0].personId = 'a0000000-0000-4000-8000-000000000005';
+  expect((await approve()).blocked).toContain('ändrats');
+  expect(state.approvals).toEqual([]);
+  expect(state.writes).toEqual([]);
+});
+
+it.each([true, false])('withdraws a hosted offer only once after approval, with guests = %s', async withGuests => {
+  const { stage, state } = await placesFixture(['user.write', 'rsvp.invitees']);
+  const offer = hostedOffer(state);
+  if (!withGuests) offer.reservations = [];
+  const { approve, preview } = await stage(withdrawal.name, withdrawal.arguments);
+  if (!withGuests) expect(preview.lines).toContain('Inga gäster har reserverade platser.');
+  const saved = await approve();
+  expect(saved).toMatchObject({ saved: true, message: expect.stringContaining('Aktiviteten finns kvar') });
+  state.places.offers = [];
+  expect(await approve()).toEqual(saved);
+  expect(state.approvals[0].details.plan.occurrences).toEqual([offer.activity]);
+  expect(state.writes).toEqual([{ op: 'withdraw', offerId, personIds: withGuests ? [personId] : [] }]);
+});
+
 it('rechecks group membership, deadline and the last shared place on approval', async () => {
   const { stage, state } = await placesFixture();
   const { approve, preview } = await stage('confirm_activity_places', selection);

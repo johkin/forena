@@ -755,6 +755,12 @@ veckokommandona är stängda för klienter.
   lag i samma förening. Det inbjudna laget ser sin kvot och sina spelare.
   Delad tillgång till en pott ger ingen tillgång till andra lags trupper
   eller interna policyer. En krock visar den egna spelarens tider.
+- Bara arrangören får dra tillbaka ett erbjudande. Databasen låser
+  aktiviteten, erbjudandet och de berörda kallelserna och kontrollerar att
+  de aktiva gästerna är exakt de som ledaren har granskat. Ett gammalt
+  erbjudande-ID kan varken användas för nya bokningar eller för att ta
+  bort ett nytt erbjudande. Loggen innehåller aktivitetens och erbjudandets
+  ID samt antalet avbokningar. Via MCP krävs även `rsvp.invitees`.
 - Urval kräver dessutom `attendance.manage`. Endast sammanställda värden
   för aktiva spelare i vald undergrupp hämtas till urvalet. Modellen får
   ledarens text. Namn och närvarouppgifter från truppen stannar i Förena.

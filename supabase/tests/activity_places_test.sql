@@ -76,12 +76,21 @@ values(pg_temp.fixture('duty'),pg_temp.fixture('club'),pg_temp.fixture('event-4'
 insert into public.activity_duty_slots(id,organization_id,activity_id,duty_id)
 values(pg_temp.fixture('slot'),pg_temp.fixture('club'),pg_temp.fixture('event-4'),pg_temp.fixture('duty'));
 
+create function pg_temp.offer_id(n int, team text default 'host') returns uuid language sql as $$
+ select (item->>'id')::uuid from jsonb_array_elements(public.read_activity_places(pg_temp.fixture(team))->'offers') item
+ where item#>>'{activity,id}'=pg_temp.fixture('event-'||n)::text
+$$;
 create function pg_temp.choose(n int,child text,due timestamptz default null,home text default 'home')
 returns jsonb language sql as $$
  select public.command_activity_places(pg_temp.fixture(home),jsonb_build_object(
    'op','confirm','groupId',case when home='home' then pg_temp.fixture('group') end,
-   'assignments',jsonb_build_array(jsonb_build_object('offerId',pg_temp.fixture('event-'||n),
+   'assignments',jsonb_build_array(jsonb_build_object('offerId',pg_temp.offer_id(n,home),
     'personIds',array[pg_temp.fixture(child)],'responseDueAt',due))))
+$$;
+create function pg_temp.withdraw(offer uuid, guests text[], team text default 'host')
+returns jsonb language sql as $$
+ select public.command_activity_places(pg_temp.fixture(team),jsonb_build_object(
+   'op','withdraw','offerId',offer,'personIds',array(select pg_temp.fixture(child) from unnest(guests) child)))
 $$;
 set local role authenticated;
 select pg_temp.login('host-leader');
@@ -95,6 +104,27 @@ select public.command_activity_places(pg_temp.fixture('host'),jsonb_build_object
  'activityIds',array[pg_temp.fixture('event-4')],'teams',jsonb_build_array(
   jsonb_build_object('teamId',pg_temp.fixture('home'),'capacity',1),
   jsonb_build_object('teamId',pg_temp.fixture('other'),'capacity',2))));
+
+savepoint empty_offer;
+select set_config('test.previous_offer', pg_temp.offer_id(1)::text, true);
+select pg_temp.withdraw(pg_temp.offer_id(1),'{}');
+select ok(public.read_activity_places(pg_temp.fixture('host'))->'activities' @>
+  jsonb_build_array(jsonb_build_object('id',pg_temp.fixture('event-1'))),'Withdrawn activity can be offered again');
+select public.command_activity_places(pg_temp.fixture('host'),jsonb_build_object('op','offer',
+ 'activityIds',array[pg_temp.fixture('event-1')],'capacity',1,
+ 'teams',jsonb_build_array(jsonb_build_object('teamId',pg_temp.fixture('home')))));
+select isnt(pg_temp.offer_id(1),current_setting('test.previous_offer')::uuid,'Re-offering creates a new offer');
+select throws_ok($$select pg_temp.withdraw(current_setting('test.previous_offer')::uuid,'{}')$$,
+  'P0001',null,'Stale withdrawal cannot remove the new offer');
+select pg_temp.login('home-leader');
+select throws_ok($$select public.command_activity_places(pg_temp.fixture('home'),jsonb_build_object('op','confirm',
+  'assignments',jsonb_build_array(jsonb_build_object('offerId',current_setting('test.previous_offer'),
+    'personIds',array[pg_temp.fixture('elsa')]))))$$,'P0001',null,'Stale assignment cannot book the new offer');
+reset role;
+select is_empty($$select from public.notification_outbox where payload->>'reason'='offer_withdrawn'$$,
+  'Empty withdrawal does not notify any family');
+rollback to savepoint empty_offer;
+
 select pg_temp.login('home-leader');
 select is(jsonb_array_length(public.read_activity_places(pg_temp.fixture('home'))->'offers'),4,'Independent single and batch offers');
 select throws_ok($$select pg_temp.choose(1,'sara')$$,'P0001',null,'Recheck group on confirmation');
@@ -103,7 +133,7 @@ select throws_ok($$select pg_temp.choose(1,'mira')$$,'P0001',null,'No overbookin
 select pg_temp.choose(2,'elsa');
 select pg_temp.choose(3,'tilda');
 select ok(exists(select from jsonb_array_elements(public.read_activity_places(pg_temp.fixture('home'))->'offers') item
-  where item->>'id'=pg_temp.fixture('event-4')::text
+  where item#>>'{activity,id}'=pg_temp.fixture('event-4')::text
     and item->'conflicts' @> jsonb_build_array(jsonb_build_object('personId',pg_temp.fixture('tilda')))),
   'A scheduled but unsent reservation warns about overlaps');
 select pg_temp.choose(4,'mira');
@@ -119,6 +149,51 @@ select pg_temp.login('elsa-parent');
 select is(jsonb_array_length(public.my_activity_places()),2,'Guardian sees both scheduled and immediate');
 select ok(public.my_activity_places() @> '[{"invited":false,"teamName":"F2015"}]'::jsonb,'Upcoming dispatch shown');
 select is((select count(*) from public.invitations where person_id=pg_temp.fixture('elsa')),1::bigint,'One immediately answerable invitation');
+
+savepoint scheduled_withdrawal;
+select pg_temp.login('home-leader');
+select throws_ok($$select pg_temp.withdraw(pg_temp.offer_id(2,'home'),'{elsa}','home')$$,
+  'P0001',null,'Invited leader cannot withdraw the offer');
+select throws_ok($$select pg_temp.withdraw(pg_temp.offer_id(2,'home'),'{elsa}')$$,
+  '42501',null,'Invited leader cannot act as the host');
+select pg_temp.login('host-leader');
+select throws_ok($$select public.command_activity_places(pg_temp.fixture('host'),
+  jsonb_build_object('op','withdraw','offerId',pg_temp.offer_id(2)))$$,
+  'P0001',null,'Cannot withdraw without confirming the guest list');
+select throws_ok($$select pg_temp.withdraw(pg_temp.offer_id(2),'{tilda}')$$,
+  'P0001','Gästlistan har ändrats. Uppdatera platserna och granska listan igen.',
+  'A changed guest needs a new review even at the same headcount');
+select pg_temp.withdraw(pg_temp.offer_id(2),'{elsa}');
+select pg_temp.login('home-leader');
+select is(pg_temp.offer_id(2,'home'),null::uuid,'Removed from incoming offers');
+select pg_temp.login('elsa-parent');
+select is(jsonb_array_length(public.my_activity_places()),1,'Only the withdrawn reservation disappears');
+reset role;
+select set_config('request.jwt.claims','{}',true);
+update public.activities set invitation_send_at=now()-interval '1 minute' where id=pg_temp.fixture('event-2');
+select public.queue_due_activity_invitations();
+select is_empty($$select from public.invitations where activity_id=pg_temp.fixture('event-2')$$,
+  'Scheduled dispatch cannot resurrect a cancelled reservation');
+select is((select array_agg(user_id) from public.notification_outbox where payload->>'reason'='offer_withdrawn'),
+  array[pg_temp.fixture('elsa-parent')],'Scheduled reservation cancellation reaches only the affected family');
+rollback to savepoint scheduled_withdrawal;
+
+-- The ordinary scheduler can create an invitation first for a dual member.
+savepoint dual_member;
+reset role;
+select set_config('request.jwt.claims','{}',true);
+insert into public.memberships(organization_id,person_id,team_id,role)
+values(pg_temp.fixture('club'),pg_temp.fixture('elsa'),pg_temp.fixture('host'),'participant');
+update public.activities set invitation_send_at=now()-interval '1 minute' where id=pg_temp.fixture('event-2');
+select public.queue_due_activity_invitations();
+set local role authenticated;
+select pg_temp.login('host-leader');
+select pg_temp.withdraw(pg_temp.offer_id(2),'{elsa}');
+reset role;
+select ok(exists(select from public.invitations where activity_id=pg_temp.fixture('event-2')
+  and person_id=pg_temp.fixture('elsa')),'A dual member keeps the invitation created by the host');
+rollback to savepoint dual_member;
+
 update public.invitations set response='declined',responded_at=now() where person_id=pg_temp.fixture('elsa');
 select throws_ok($$update public.invitations set response='accepted' where person_id=pg_temp.fixture('elsa')$$,
  '23514',null,'Declining cannot reclaim a released place');
@@ -163,6 +238,23 @@ select ok(exists(select from private.place_reservations r join public.invitation
  where r.activity_id=pg_temp.fixture('event-2') and r.person_id=pg_temp.fixture('mira')
    and r.released='expired' and i.response='pending'),'An unanswered replacement is released at its personal deadline');
 
+savepoint released_places;
+select pg_temp.login('host-leader');
+update public.notification_outbox set status='processing' where payload->>'reason'='declined';
+set local role authenticated;
+select pg_temp.withdraw(pg_temp.offer_id(1),'{sara}');
+select pg_temp.withdraw(pg_temp.offer_id(2),'{}');
+select pg_temp.withdraw(pg_temp.offer_id(3),'{}');
+reset role;
+select is((select array_agg(released order by released) from private.place_reservations
+  where activity_id<>pg_temp.fixture('event-4')),array['declined','expired','expired','unsent'],
+  'Prior releases and response locks survive withdrawal');
+select is_empty($$select from public.notification_outbox where payload->>'reason'='offer_withdrawn'$$,
+  'No cancellation for a prior decline, expired invitation or a person without a recipient');
+select is_empty($$select from public.notification_outbox where type='rotation_update' and status in ('pending','processing')$$,
+  'Nobody gets a queued replacement prompt for a withdrawn offer');
+rollback to savepoint released_places;
+
 -- A guest's reservation and response must leave the kiosk available.
 insert into public.people(id,organization_id,display_name)
 values(pg_temp.fixture('host-child'),pg_temp.fixture('club'),'Alva');
@@ -200,6 +292,47 @@ select ok(exists(select from public.notification_outbox where user_id=pg_temp.fi
   and payload->>'activityId'=pg_temp.fixture('event-4')::text
   and payload->'personIds'=jsonb_build_array(pg_temp.fixture('host-child'))),
   'Earlier guest delivery does not suppress the scheduled sibling invitation');
+
+savepoint quota_withdrawal;
+-- Mira can receive notices personally. Her guardian represents both guests.
+insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data)
+values(pg_temp.fixture('mira-account'),'mira@rotation.test',now(),'{"display_name":"Mira"}');
+update public.people set user_id=pg_temp.fixture('mira-account') where id=pg_temp.fixture('mira');
+insert into public.organization_members(organization_id,user_id,role)
+values(pg_temp.fixture('club'),pg_temp.fixture('mira-account'),'member');
+insert into public.person_guardians(organization_id,person_id,guardian_user_id)
+values(pg_temp.fixture('club'),pg_temp.fixture('sara'),pg_temp.fixture('mira-parent'));
+
+-- One reminder may contain both the guest and an ordinary participant.
+insert into public.notification_outbox(organization_id,user_id,type,payload)
+values(pg_temp.fixture('club'),pg_temp.fixture('mira-parent'),'invitation_reminder',
+  jsonb_build_object('activityId',pg_temp.fixture('event-4'),
+    'personIds',array[pg_temp.fixture('mira'),pg_temp.fixture('host-child')]));
+update public.notification_outbox set status='processing',attempts=5
+  where type='invitation_reminder' and payload->>'activityId'=pg_temp.fixture('event-4')::text;
+set local role authenticated;
+select pg_temp.login('host-leader');
+select throws_ok($$select pg_temp.withdraw(pg_temp.offer_id(4),'{sara}')$$,'P0001',null,
+  'Host must review the accepted guest too');
+select pg_temp.withdraw(pg_temp.offer_id(4),'{sara,mira}');
+reset role;
+select is((select array_agg(person_id) from public.invitations where activity_id=pg_temp.fixture('event-4')),
+  array[pg_temp.fixture('host-child')],'Cancels accepted and pending guests across quotas, keeps host invitation');
+select is((select count(*) from public.notification_outbox where status='pending' and attempts<5
+  and payload->>'activityId'=pg_temp.fixture('event-4')::text
+  and payload->'personIds'=jsonb_build_array(pg_temp.fixture('host-child'))),2::bigint,
+  'Sibling invitation and pruned reminder are both still queued');
+select is_empty($$select from public.notification_outbox where status='pending'
+  and payload->>'activityId'=pg_temp.fixture('event-4')::text and payload->'personIds' ? pg_temp.fixture('mira')::text$$,
+  'No queued invitations or reminders for the cancelled guest');
+select results_eq($$select user_id from public.notification_outbox where status='pending'
+  and payload->>'reason'='offer_withdrawn' and message->>'text' like '%Aktivitet 4%' order by user_id$$,
+  $$select pg_temp.fixture(account) from unnest(array['mira-account','mira-parent']) account order by 1$$,
+  'Player and shared guardian each get the cancellation with activity details once');
+select ok(exists(select from public.audit_log where action='activity_places.withdraw'
+  and actor_user_id=pg_temp.fixture('host-leader') and details->>'cancelled'='2'),'Withdrawal audited with guest count');
+rollback to savepoint quota_withdrawal;
+
 update public.activities set response_due_at=now() where id=pg_temp.fixture('event-4');
 select public.queue_due_activity_invitations();
 select is((select count(*) from private.live_places where activity_id=pg_temp.fixture('event-4')),1::bigint,
