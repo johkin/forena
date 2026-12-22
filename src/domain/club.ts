@@ -76,6 +76,7 @@ export type Activity = {
 export type DashboardView = "leader" | "family";
 
 export type FamilyActivity = {
+  placeStatus?: "reserved" | "invited" | "released";
   organization?: Organization;
   hasDutyAssignment?: boolean;
   member: Member;

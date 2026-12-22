@@ -16,6 +16,6 @@ export const calendarResponseSchema = calendarScopeSchema.extend({
     team: z.object({ id: z.string(), organizationId: z.string(), sectionId: z.string(), slug: z.string(), name: z.string(), season: z.string() }),
     organization: z.object({ id: z.string(), slug: z.string(), name: z.string(), assistantName: z.string(), timeZone: z.string().optional() }),
     invitation: z.object({ id: z.string(), organizationId: z.string(), activityId: z.string(), memberId: z.string(), response: z.enum(["pending", "accepted", "declined"]) }).optional(),
-    attendance: z.enum(["present", "absent", "unknown"]).optional(), hasDutyAssignment: z.boolean().optional(),
+    attendance: z.enum(["present", "absent", "unknown"]).optional(), hasDutyAssignment: z.boolean().optional(), placeStatus: z.enum(["reserved", "invited", "released"]).optional(),
   })),
 });

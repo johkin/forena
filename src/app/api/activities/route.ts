@@ -1,9 +1,9 @@
 import { createTeamActivities } from "@/lib/create-team-activities";
 import { requireActivityType } from "@/lib/activity-configuration";
-import { buildInvitationSchedule, prepareInvitationSchedule } from "@/lib/activity-schedule";
+import { activityDeadlineRule, buildInvitationSchedule, prepareInvitationSchedule, requireOpenDeadline } from "@/lib/activity-schedule";
 import { scheduleActivityTimes } from "@/lib/activity-time-rules";
 import { NextResponse } from "next/server";
-import { type ResponseDueRule } from "@/lib/activity-series";
+import { responseDeadline, type ResponseDueRule } from "@/lib/activity-series";
 import { createClient } from "@/lib/supabase/server";
 import { validateAudienceSelection, type AudienceSelection } from "@/lib/invitation-audience";
 
@@ -85,23 +85,26 @@ export async function POST(request: Request) {
   }
 
   let schedule: ReturnType<typeof buildInvitationSchedule> | undefined;
-  if (invitationAudience) {
-    try {
-      schedule = prepareInvitationSchedule(buildInvitationSchedule(startsAt.toISOString(), timeZone, body));
-    } catch (error) {
-      return NextResponse.json({ error: error instanceof Error ? error.message : "Kallelseschemat är ogiltigt" }, { status: 400 });
+  let responseDueAt: string;
+  try {
+    const responseDueRule = activityDeadlineRule(body, activityType.defaults.rules.responseDueRule);
+    responseDueAt = responseDeadline(startsAt.toISOString(), timeZone, responseDueRule);
+    if (invitationMode === "schedule") {
+      if (!invitationAudience) throw new Error("Välj målgrupp.");
+      schedule = prepareInvitationSchedule(buildInvitationSchedule(startsAt.toISOString(), timeZone, { ...body, responseDueRule }));
+    } else if (invitationMode === "now") {
+      requireOpenDeadline(responseDueAt, startsAt.toISOString());
+    } else if (invitationMode !== "none") {
+      throw new Error("Ogiltigt val av kallelse.");
     }
-  }
-
-  if (body.timingRules !== undefined) {
-    try {
-      const times = scheduleActivityTimes(startsAt.toISOString(), timeZone, body.timingRules);
+    if (body.timingRules !== undefined) {
+      const times = scheduleActivityTimes(startsAt.toISOString(), timeZone, body.timingRules, Boolean(schedule));
       if (times.endsAt !== endsAt.toISOString() || times.gatheringAt !== (gatheringAt?.toISOString() ?? null)) throw new Error("Tiderna stämmer inte med tidsreglerna.");
-    } catch (error) { return NextResponse.json({ error: (error as Error).message }, { status: 400 }); }
-  }
+    }
+  } catch (error) { return NextResponse.json({ error: (error as Error).message }, { status: 400 }); }
   if (invitationMode === "none") {
     const created = await createTeamActivities(supabase, team.id, activityType.id, { title, description, location }, [
-      { startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString(), gatheringAt: gatheringAt?.toISOString() ?? null },
+      { responseDueAt, startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString(), gatheringAt: gatheringAt?.toISOString() ?? null },
     ]);
     return created ? NextResponse.json({ activity: created.activities[0] }, { status: 201 })
       : NextResponse.json({ error: "Aktiviteten kunde inte sparas" }, { status: 500 });
@@ -117,7 +120,7 @@ export async function POST(request: Request) {
     ends_at: endsAt.toISOString(),
     location,
     invitation_send_at: schedule?.invitationSendAt ?? null,
-    response_due_at: schedule?.responseDueAt ?? null,
+    response_due_at: responseDueAt,
     reminder_send_at: null,
     reminder_send_ats: schedule?.reminderSendAts ?? null,
     invitation_audience_kind: invitationAudience ?? null,

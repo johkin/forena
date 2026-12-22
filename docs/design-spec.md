@@ -767,21 +767,35 @@ inget uttryckligt typval finns. En namngiven annan typ ska bevaras. Saknas en
 tillgänglig träningstyp behålls Övrigt som reservval. Utkastets uttryckliga tider
 ska bevaras, medan utelämnade tidsfält ärver aktivitetstypens förval.
 
-## Rotationsträning
+## Platser mellan lag
 
-Lagmenyn öppnar **Rotationsträning**. Familjens kort visar barnets namn,
-arrangerande lag, vecka och båda träningarna. Vid veckobyte visas de nya
-tiderna och eventuella krockar före bekräftelse. Varje familj ser bara
-sina egna krockar. Ett återbud för hela veckan bekräftas separat.
+Lagmenyn öppnar **Platser mellan lag** för ledare som får hantera
+kallelser. **Erbjud platser** i en kommande publicerad aktivitet öppnar
+samma vy med aktiviteten markerad. En enskild träning, en match och ett
+arbetspass använder samma flöde. Flera tillfällen kan markeras på en gång.
+Visa antal platser per tillfälle och förklara hur återbud hanteras för
+**Gemensam pott** respektive **Platser per lag**.
 
-Ledaren ser planering och erbjudanden i samma arbetsyta. Platser fördelas
-med det gemensamma personvalet. Visa antal lediga platser, skilj utkast från
-publicerade perioder och låt ledaren granska vilka som berörs före publicering.
-Visa svar och registrerad närvaro var för sig vid varje träning. I **Kalender**
-kan ledaren växla mellan månad och vecka. En krock öppnar båda aktiviteterna
-med spelarens namn och den andra aktiviteten.
+Under **Inkommande** visar varje erbjudande arrangör, tid, plats, svarstid,
+lediga platser och reservationer. Ledaren väljer manuellt i den gemensamma
+personlistan eller ber AI:n om förslag från en undergrupp. Visa jämförelsedatum,
+tolkning, motiveringar och eventuella öppna platser vid respektive tillfälle.
+Visa tidskrockar före bekräftelse och låt ledaren behålla sitt val.
 
-På `/components` finns **Rotationsträning** och **Lagkalender för ledare**
+Visa om kallelser skickas direkt eller senare. **Bekräfta och reservera**
+reserverar de markerade platserna. När ordinarie svarstid har löpt ut
+bekräftar ledaren en separat svarstid för ersättaren. En stoppad kallelse
+ska visa varför platsen blev ledig. Ett gästspel ger inget arbetsansvar.
+
+**Urvalspolicy** har en huvudprincip och en jämförelseperiod per aktivitetstyp.
+Förvalet är rättvis fördelning över sex månader. Vid **Egen policy** visar
+vi AI:ns återkoppling på den senaste texten direkt under textfältet.
+Fel ska lämna texten kvar och ledaren sparar alltid själv.
+
+I **Kalender** kan ledaren växla mellan månad och vecka. En krock öppnar
+båda aktiviteterna med spelarens namn och den andra aktiviteten.
+
+På `/components` finns **Platser mellan lag** och **Lagkalender för ledare**
 med lokala exempel. [Webbläsartestet](../scripts/browser/rotation-browser.mjs)
 använder produktionskomponenterna och kontrollerar att exemplen aldrig
 skriver till API:t.

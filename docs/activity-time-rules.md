@@ -19,6 +19,21 @@ sparsamma överstyrningar lagras i `section_discipline_defaults` respektive
 förval. Föreningens vy finns under `/o/<slug>/activity-settings`.
 Disciplinkatalogen administreras fortsatt under `/system/disciplines`.
 
+## Sista svarstid för varje aktivitet
+
+När en ledare skapar en aktivitet beräknar Förena sista svarstid från
+lagets förval för aktivitetstypen. Det gäller även ”Ingen” och ”Skicka nu”.
+Ledaren kan ändra tiden före sparande eller vid redigering av ett tillfälle.
+Varje tillfälle i en serie får en egen tid i föreningens tidszon.
+En sparad svarstid skapar ingen kallelse.
+
+Om svarstiden har gått ut föreslår dialogen aktivitetsstart. Ledaren måste
+bekräfta förslaget eller välja en annan giltig tid för att kunna skicka.
+Utskicket måste ske strikt före sista svarstid, som får vara senast vid start.
+Det gäller även försenade utskick och nya försök. En ersättare från ett inbjudet
+lag kan ha en egen svarstid enligt [Erbjud platser till andra lag](specs/aktivitetsplatser-mellan-lag.md#krav).
+Övriga kallelser behåller sin svarstid.
+
 ## Tidsregler och varaktighet
 
 `duration` är en faktisk aktivitetslängd, till exempel `PT1H30M` eller `PT90M`.
@@ -162,8 +177,8 @@ regressionsfall i den fristående testkörningen.
   den ordinarie notifieringsarbetaren. Omschemaläggning av en befintlig aktivitet
   kräver fortsatt en framtida tid eller ett explicit Skicka nu.
 - Servern validerar regler och beräknar varje serietillfälle separat i föreningens
-  tidszon. Aktiviteter, serietillfällen och kallelser lagrar enbart de beräknade
-  tidpunkterna; inga kopior av tidsuttrycken sparas på aktiviteten eller serien.
+  tidszon. Varje aktivitet lagrar de beräknade tidpunkterna. Serien sparar även
+  vilken svarsregel som låg till grund för tillfällena.
   Alla påminnelser sparas atomärt via aktivitetens `reminder_send_ats` och en
   trigger. Ett ogiltigt schema rullar tillbaka aktiviteten och dess påminnelser.
 - Redigering av aktivitetens start, slut och samling ändrar endast uttryckligen

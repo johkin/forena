@@ -49,3 +49,20 @@ it("disables all response controls and rejects clicks after the deadline", () =>
  (button?.props.onClick as () => void)();
  expect(request).not.toHaveBeenCalled();
 });
+
+it("only enables a replacement with an open deadline and a live place", () => {
+  hooks.values[0]=[
+    {id:"old",name:"Robin",response:"pending",responseDueAt:"2020-01-01T12:00:00Z"},
+    {id:"new",name:"Alex",response:"pending",responseDueAt:"2099-01-01T12:00:00Z",placeReleased:false},
+    {id:"declined",name:"Max",response:"declined",responseDueAt:"2099-01-01T12:00:00Z",placeReleased:true},
+  ];
+  const tree = ActivityInvitationResponse({activityId:"a",cancelled:false});
+  expect(elements(tree).filter(el => el.type === "input").map(el => el.props.disabled)).toEqual([true,false,true]);
+});
+
+it("only allows withdrawal of an accepted guest place after the deadline", () => {
+  hooks.values[0]=[{id:"guest", name:"Elsa", response:"accepted", responseDueAt:"2020-01-01T12:00:00Z", placeReleased:false}];
+  const tree = ActivityInvitationResponse({activityId:"a",cancelled:false});
+  const actions = elements(tree).filter(el => el.type === "button" && !el.props.disabled);
+  expect(actions.map(action => action.props.children)).toEqual(["Lämna återbud"]);
+});

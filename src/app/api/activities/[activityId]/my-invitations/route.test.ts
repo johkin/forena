@@ -25,6 +25,7 @@ it("limits both reads to the user and their wards and matches names by person ID
   };
   createClient.mockResolvedValue({
     auth: { getUser: async () => ({ data: { user: { id: "user" } } }) },
+    rpc: vi.fn().mockResolvedValue({ data: [] }),
     from: (table: keyof typeof tables) => ({ select: () => tables[table] }),
   });
 
@@ -49,4 +50,26 @@ it("fails closed if the activity cannot be read",async()=>{
  createClient.mockResolvedValue({auth:{getUser:async()=>({data:{user:{id:"user"}}})},from});
  expect((await GET(new Request("https://test"),{params:Promise.resolve({activityId:"activity"})})).status).toBe(404);
  expect(from).toHaveBeenCalledExactlyOnceWith("activities");
+});
+
+it("exposes the replacement deadline only to the selected player and hides unsent invitations", async () => {
+  const common = { activityId: "a", organizationId: "org", teamId: "host", sectionId: "section", teamName: "Host",
+    teamSlug: "host", season: "2030", title: "Match", startsAt: "2030-01-05T13:00:00Z", endsAt: "2030-01-05T14:00:00Z",
+    location: "IP", invited: true, released: false, invitationSendAt: null, responseDueAt: "2030-01-05T11:00:00Z" };
+  const ids = ["self", "ward", "reserved"];
+  const tables = {
+    activities: { eq: () => ({ maybeSingle: async () => ({ data: { invitation_send_at: null, response_due_at: "2030-01-05T08:00:00Z" } }) }) },
+    people: { eq: async () => ({ data: [{ id: "self" }] }), in: () => ({ data: ids.map(id => ({ id, display_name: id })) }) },
+    person_guardians: { eq: async () => ({ data: [{ person_id: "ward" }, { person_id: "reserved" }] }) },
+    invitations: { eq: () => ({ in: () => ({ data: ids.map(id => ({ id, person_id: id })) }) }) },
+  };
+  createClient.mockResolvedValue({
+    auth: { getUser: async () => ({ data: { user: { id: "user" } } }) },
+    rpc: vi.fn().mockResolvedValue({ data: [{ ...common, personId: "ward" }, { ...common, personId: "reserved", invited: false }] }),
+    from: (table: keyof typeof tables) => ({ select: () => tables[table] }),
+  });
+  const result = await GET(new Request("https://test"), { params: Promise.resolve({ activityId: "a" }) });
+  expect(await result.json()).toMatchObject({ invitations: [
+    { id: "self", responseDueAt: "2030-01-05T08:00:00Z" }, { id: "ward", responseDueAt: common.responseDueAt },
+  ] });
 });

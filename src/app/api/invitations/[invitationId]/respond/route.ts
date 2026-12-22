@@ -68,7 +68,10 @@ export async function PUT(request: Request, { params }: Props) {
     .maybeSingle();
 
   if (error?.code === "23514") {
-    return NextResponse.json({ error: "Aktiviteten är inställd eller avslutad. Svaret kan inte ändras." }, { status:409 });
+    const message = error.message === "Platsen är inte längre tillgänglig."
+      ? "Gästplatsen är inte längre tillgänglig. Svaret kan inte ändras."
+      : "Svaret kan inte ändras. Kontrollera svarstiden och att aktiviteten fortfarande är öppen.";
+    return NextResponse.json({ error: message }, { status: 409 });
   }
   if (error || !updated) {
     return NextResponse.json({ error: "Kallelsesvaret kunde inte sparas" }, { status: 403 });

@@ -1,63 +1,57 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { placeData, type PlaceData } from "@/lib/activity-places";
 import { rotationExample } from "./rotation-examples";
 import { RotationWorkspace } from "./rotation-workspace";
-import type { RotationData } from "@/lib/rotation";
+import { PlacePolicyEditor } from "./activity-place-policy";
+import { TeamMenu } from "./team-menu";
 
-const render = (initial: RotationData) =>
-  renderToStaticMarkup(<RotationWorkspace initial={initial} teamId="home" />);
+const render = (initial: PlaceData, activityId?: string) =>
+  renderToStaticMarkup(<RotationWorkspace initial={initial} teamId="home" activityId={activityId} />);
 
-describe("rotationsträning", () => {
-  it("uses the saved period members and distinguishes a draft from publication", () => {
+describe("platser mellan lag", () => {
+  it("preselects a single activity without any other session or week", () => {
     const data = rotationExample("leader");
-    data.groups = [];
-    data.players = [];
+    data.activities = data.activities.slice(0, 1);
+    const markup = render(data, data.activities[0].id);
+    expect(markup).toContain("Passningsspel");
+    expect(markup).toContain("1 tillfälle · 0 lag · 1 plats per tillfälle");
+    expect(markup).toContain("Gemensam pott");
+    expect(markup).toContain("Platser per lag");
+    expect(markup).not.toContain("vecka");
+  });
+
+  it("shows free places, the reservation and the reason a scheduled send stopped", () => {
+    const data = placeData.parse(rotationExample("leader"));
     const markup = render(data);
-    expect(markup).toContain("Periodens deltagare (3)");
-    expect(markup).toContain("Maja Exempel");
+    expect(markup).toContain("2 lediga platser");
     expect(markup).toContain("1 ledig plats");
-    expect(markup).toContain("Granska schema");
-    expect(markup).not.toContain("Publicera hela schemat");
+    expect(markup).toContain("Saga Exempel · Plats reserverad");
+    expect(markup).toContain("Kallelsen skickades aldrig eftersom svarstiden gick ut.");
+    expect(markup).toContain("17:00–18:30");
+    expect(markup).not.toContain("Bekräfta och reservera");
   });
 
-  it("separates invitation, answer and actual attendance per training", () => {
-    const markup = render(rotationExample("leader"));
-    expect(markup).toContain("1 av 2 träningar");
-    expect(markup).toContain("Frånvarande");
-    expect(markup).toContain("Erbjud nytt tillfälle");
-    expect(markup).toContain("Kallad · Kan ej");
-    expect(markup).toContain("Ingen kallelse");
-    expect(markup.match(/Närvaro ej registrerad/g)).toHaveLength(2);
-    expect(markup).not.toContain("0 av 2 träningar");
+  it("keeps the team link available to invitation managers only", () => {
+    const menu = (canManagePlaces: boolean) => renderToStaticMarkup(<TeamMenu teamName="Exempel"
+      teamSlug="f2016" organizationSlug="exempel" canManageRoster={false} leaderView navigationOnly
+      canManagePlaces={canManagePlaces} />);
+    expect(menu(true)).toContain("/o/exempel/t/f2016/rotation");
+    expect(menu(false)).not.toContain("Platser mellan lag");
   });
 
-  it("renders family details in club time without manager controls or other players", () => {
-    const markup = render(rotationExample("family"));
-    expect(markup).toContain("Elsa Exempel");
-    expect(markup).toContain("F2015");
-    expect(markup).toContain("18:00–19:00");
-    expect(markup).toContain("Idrottsplatsen · Plan 1");
-    expect(markup).toContain("Föreslå veckobyte");
-    expect(markup).not.toContain("Tilda");
-    expect(markup).not.toContain("Periodens deltagare");
-    expect(markup).not.toContain("Erbjud platser");
+  it("shows empty states without presenting old rotation controls", () => {
+    const markup = render(rotationExample("empty"));
+    expect(markup).toContain("Inga inkommande erbjudanden");
+    expect(markup).not.toContain("Skicka erbjudande");
   });
 
-  it("shows both conflicts before the incoming family's enabled confirmation", () => {
-    const markup = render(rotationExample("incoming"));
-    expect(markup).toContain("Tidskrock");
-    expect(markup).toContain("Teknikträning");
-    expect(markup.indexOf("Hemmamatch")).toBeGreaterThan(0);
-    expect(markup.indexOf("Acceptera veckobyte")).toBeGreaterThan(markup.indexOf("Hemmamatch"));
-    expect(markup).not.toContain("disabled");
-  });
-
-  it("keeps a started week visible without swap or withdrawal actions", () => {
-    const data = rotationExample("incoming");
-    data.family[0].started = true;
-    const markup = render(data);
-    expect(markup).toContain("Teknikträning");
-    expect(markup).not.toContain("Acceptera veckobyte");
-    expect(markup).not.toContain("Lämna återbud");
+  it("displays the shared custom policy for the selected activity type", () => {
+    const data = rotationExample("leader");
+    data.policies.push({ typeId: data.types[0].id, mode: "custom", months: 3, text: "Prioritera deltagande" });
+    const markup = renderToStaticMarkup(<PlacePolicyEditor data={data} save={async () => false}
+      feedback={async () => { throw new Error("No model call on the server"); }} />);
+    expect(markup).toContain("Prioritera deltagande");
+    expect(markup).toMatch(/selected="" value="3"|value="3" selected=""/);
   });
 });

@@ -87,7 +87,7 @@ delete from public.notification_outbox where type='team_size_shortage';
 select is(private.queue_evaluated_capability_notifications((select evaluation from capability_proposals)),0,'Checkpoint survives pruning and failed delivery');
 
 -- The next proposal may use another saved checkpoint; recipient authority is fresh.
-update public.activities set starts_at=now()+interval '20 hours',ends_at=now()+interval '21 hours' where id='fa600000-0000-4000-8000-000000000001';
+update public.activities set starts_at = now()+interval '20 hours', response_due_at = now()+interval '20 hours', ends_at=now()+interval '21 hours' where id='fa600000-0000-4000-8000-000000000001';
 update capability_proposals set evaluation=jsonb_set(evaluation,'{proposals,0,beforeStartHours}','24');
 select is(private.queue_evaluated_capability_notifications((select evaluation from capability_proposals)),0,'Old generation cannot enqueue after a reschedule');
 create temporary table reschedule_claim as select e from jsonb_array_elements(public.claim_discipline_activity_events()) e

@@ -95,6 +95,11 @@ med det nya innehållsstödet; migrationskörning i sig skickar inga notiser.
 
 ## Förslag på fördelning
 
+En gästplats från ett annat lag medför inget arbetsansvar för spelaren eller
+familjen. Gästspelare undantas både när förslaget tas fram och när ledaren
+bekräftar flera tilldelningar. En separat frivillig bokning är fortfarande
+möjlig. Även vid ett arbetspass räknas gästplatser och arbetsuppgifter var för sig.
+
 Ledaren väljer historikens startdatum (innevarande år är förvalt, högst tio år
 bakåt). Behörighetskontrollerad statistik räknar genomförda uppgifter inom
 samma lag, inklusive antal per uppgiftstyp och senaste typen. Ej registrerat

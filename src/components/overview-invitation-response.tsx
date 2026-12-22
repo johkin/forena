@@ -29,8 +29,9 @@ export function OverviewInvitationResponse({ item, displayName, readOnly, closed
   const writing=useRef(false);
   // A fresh server snapshot supersedes a locally confirmed answer after refresh/push.
   const response=saved && saved.base===invitation ? saved.response : invitation?.response;
+  const released = item.placeStatus === "released" || (item.placeStatus === "invited" && response === "declined");
   async function answer(next:"accepted"|"declined") {
-    if(!invitation || readOnly || demo || busy || writing.current || response===next)return;
+    if(!invitation || readOnly || released || demo || busy || writing.current || response===next)return;
     writing.current=true;setPending(true);setError(undefined);
     try {
       if(onRespond) {
@@ -47,7 +48,7 @@ export function OverviewInvitationResponse({ item, displayName, readOnly, closed
     <span className="overview-person-avatar" aria-hidden="true">{name.slice(0,1)}</span>
     <div className="overview-person-copy"><strong title={displayName && displayName!==name ? name : undefined}>{displayName && displayName!==name ? <><span aria-hidden="true">{displayName}</span><span className="sr-only">{name}</span></> : name}</strong><span>{[item.hasDutyAssignment ? "Bokad arbetsuppgift" : undefined,response ? labels[response] : undefined,closedMessage].filter(Boolean).join(" · ") || "Ingen kallelse ännu"}</span></div>
     {invitation ? <div className="overview-response-actions" role="group" aria-label={`Kallelsesvar för ${name}`}>
-      {(["accepted","declined"] as const).map(value=><button key={value} type="button" data-response={value} aria-label={`${labels[value]}: ${name}`} aria-pressed={response===value} disabled={readOnly || demo || pending || busy} onClick={()=>void answer(value)}><span aria-hidden="true">{value==="accepted" ? "✓" : "×"}</span> {labels[value]}</button>)}
+      {(["accepted","declined"] as const).map(value=><button key={value} type="button" data-response={value} aria-label={`${labels[value]}: ${name}`} aria-pressed={response===value} disabled={readOnly || released || demo || pending || busy} onClick={()=>void answer(value)}><span aria-hidden="true">{value==="accepted" ? "✓" : "×"}</span> {labels[value]}</button>)}
     </div> : null}
     {pending ? <small className="overview-response-feedback" role="status">Sparar svaret för {name}…</small> : saved && saved.base===invitation ? <small className="sr-only" role="status">Svaret för {name} har sparats.</small> : null}
     {error && error===invitation ? <small className="overview-response-feedback" role="alert">Svaret kunde inte sparas. Försök igen.</small> : null}

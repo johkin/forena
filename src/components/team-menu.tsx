@@ -10,6 +10,7 @@ type Props = {
   teamName: string;
   canManageRoster: boolean;
   leaderView: boolean;
+  canManagePlaces?: boolean;
   canEvaluate?: boolean;
   activeItem?: TeamMenuItem;
   onSelectView?: (view: "overview" | "calendar") => void;
@@ -23,6 +24,7 @@ export function TeamMenu({
   teamSlug,
   teamName,
   leaderView,
+  canManagePlaces = leaderView,
   canEvaluate,
   activeItem,
   onSelectView,
@@ -53,7 +55,7 @@ export function TeamMenu({
             </>
           )}
           <a className={activeItem === "members" ? "active" : ""} onClick={() => setOpen(false)} href={`${teamHref}/members`}>Truppen</a>
-          <a aria-current={activeItem === "rotation" ? "page" : undefined} className={activeItem === "rotation" ? "active" : ""} onClick={() => setOpen(false)} href={`${teamHref}/rotation`}>Rotationsträning</a>
+          {canManagePlaces ? <a aria-current={activeItem === "rotation" ? "page" : undefined} className={activeItem === "rotation" ? "active" : ""} onClick={() => setOpen(false)} href={`${teamHref}/rotation`}>Platser mellan lag</a> : null}
           {canEvaluate ? <a aria-current={activeItem === "evaluation" ? "page" : undefined} className={activeItem === "evaluation" ? "active" : ""} onClick={() => setOpen(false)} href={`${teamHref}/evaluation`}>Spelarutvärdering</a> : null}
           {leaderView ? <a onClick={() => setOpen(false)} href={`/o/${organizationSlug}/activity-settings?team=${encodeURIComponent(teamSlug)}`}>Aktivitetsinställningar</a> : null}
         </nav>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildInvitationSchedule, prepareInvitationSchedule, requireFutureSchedule } from "./activity-schedule";
+import { buildInvitationSchedule, prepareInvitationSchedule, requireFutureSchedule, requireOpenDeadline, savedDeadlineRule } from "./activity-schedule";
 import { BASE_DISCIPLINE_DEFAULTS } from "./discipline-defaults";
 import { previewRuleWeeklySeries } from "./activity-series";
 import type { ActivityTimingRules } from "./activity-time-rules";
@@ -46,4 +46,21 @@ describe("late invitation times in new series", () => {
   expect(schedule).toEqual(original);
   expect(rules.invitationRule).toBe("start-6d");
  });
+});
+
+describe("ordinary invitation deadlines", () => {
+  const startsAt = "2026-10-06T16:00:00Z";
+  const send = Date.parse("2026-10-06T14:00:00Z");
+  it.each([null, "2026-10-06T13:59:00Z", "2026-10-06T14:00:00Z", "2026-10-06T16:01:00Z"])("rejects %s", due => {
+    expect(() => requireOpenDeadline(due, startsAt, send)).toThrow();
+  });
+  it("allows explicit confirmation of the start or an earlier future instant", () => {
+    expect(() => requireOpenDeadline(startsAt, startsAt, send)).not.toThrow();
+    expect(() => requireOpenDeadline("2026-10-06T15:30:00Z", startsAt, send)).not.toThrow();
+  });
+  it("retains a saved deadline when the activity is reopened or moved", () => {
+    const due = "2026-10-06T13:00:00Z";
+    expect(savedDeadlineRule(startsAt, due)).toBe("start-3h");
+    expect(savedDeadlineRule("2026-10-06T16:30:00Z", due)).toBe("start-210m");
+  });
 });

@@ -38,3 +38,10 @@ it("rejects responses and comments before the invitation send time",async()=>{
  const response=await PUT(new Request("https://test",{method:"PUT",body:JSON.stringify({response:"accepted",comment:"Early"})}),{params:Promise.resolve({invitationId:"i"})});
  expect(response.status).toBe(409);expect(mocks.update).not.toHaveBeenCalled();
 });
+
+it("reports a released guest place without claiming that the host cancelled the activity", async () => {
+  mocks.maybeSingle.mockResolvedValue({ data: null, error: { code: "23514", message: "Platsen är inte längre tillgänglig." } });
+  const result = await answer({ response: "accepted" });
+  expect(result.status).toBe(409);
+  expect((await result.json()).error).toContain("Gästplatsen är inte längre tillgänglig");
+});

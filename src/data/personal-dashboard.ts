@@ -3,6 +3,7 @@ import type { FamilyActivity, Organization, Team } from "@/domain/club";
 import { createClient } from "@/lib/supabase/server";
 import { invitationAvailable } from "@/lib/invitation-availability";
 import { activityDateKey } from "@/lib/activity-range";
+import { readMyActivityPlaces } from "./my-activity-places";
 
 export type PersonalActivity = FamilyActivity & { organization: Organization; attendance?: "present" | "absent" | "unknown" };
 export type PersonalTeam = { team: Team; organization: Organization; roles: string[] };
@@ -129,11 +130,12 @@ export async function getPersonalDashboard(month?: string): Promise<PersonalDash
   const scope = await getPersonalScope();
   if (!scope) return null;
   const { supabase, readPersonalPages, user, referenceTime, ownIds, personIds, organizationIds } = scope;
-  const [relations, people, invitations, dutyLinks] = await Promise.all([
+  const [relations, people, invitations, dutyLinks, places] = await Promise.all([
     readMemberships(scope),
     readIds(personIds, ids => readPersonalPages((from, to) => supabase.from("people").select("id, organization_id, display_name", { count: "exact" }).in("id", ids).order("id").range(from, to))),
     readIds(personIds, ids => readPersonalPages((from, to) => supabase.from("invitations").select("id, organization_id, activity_id, person_id, response", { count: "exact" }).in("person_id", ids).order("id").range(from, to))),
     Promise.all(organizationIds.map(id => readPersonalPages((from, to) => supabase.rpc("my_activity_duty_links", { target_organization_id: id }, { count: "exact" }).order("activity_id").order("person_id").range(from, to)))).then(groups => groups.flat()),
+    readMyActivityPlaces(supabase),
   ]);
   const { organizationById, organizations, memberships, access, relatedTeamIds } = relations;
   const activityIds = [...invitations.map(i => i.activity_id), ...dutyLinks.map(d => d.activity_id)];
@@ -162,7 +164,7 @@ export async function getPersonalDashboard(month?: string): Promise<PersonalDash
   const invitationByKey = new Map(invitations.map(i => [`${i.activity_id}:${i.person_id}`, i]));
   const dutyKeys = new Set(dutyLinks.map(d => `${d.activity_id}:${d.person_id}`));
   const now = Date.parse(referenceTime);
-  const activities: PersonalActivity[] = activityRows.flatMap(a => {
+  const existingActivities: PersonalActivity[] = activityRows.flatMap(a => {
     const organization = organizationById.get(a.organization_id);
     const team = a.team_id ? teamById.get(a.team_id) : undefined;
     if (!organization || !team || team.organizationId !== organization.id) return [];
@@ -195,19 +197,51 @@ export async function getPersonalDashboard(month?: string): Promise<PersonalDash
         invitation: invitation && invitationsVisible ? { id: invitation.id, organizationId: invitation.organization_id, activityId: a.id, memberId: personId, response: invitation.response } : undefined,
       }];
     });
-  }).sort((a, b) => Date.parse(a.activity.startsAt) - Date.parse(b.activity.startsAt) || a.activity.id.localeCompare(b.activity.id));
+  });
+  // A reserved place precedes its invitation and does not grant access to the host team.
+  // Overlay by person as a replacement can have a different deadline from a sibling.
+  const byPerson = new Map(existingActivities.map(item => [`${item.activity.id}:${item.member.id}`, item]));
+  for (const place of places) {
+    if (bounds ? Date.parse(place.startsAt) >= Date.parse(bounds.until) || Date.parse(place.endsAt) <= Date.parse(bounds.from)
+      : Date.parse(place.endsAt) <= now) continue;
+    const organization = organizationById.get(place.organizationId);
+    const person = peopleById.get(place.personId);
+    if (!organization || !person || person.organization_id !== organization.id) continue;
+    const key = `${place.activityId}:${person.id}`;
+    const existing = byPerson.get(key);
+    const team = teamById.get(place.teamId) ?? {
+      id: place.teamId, name: place.teamName, slug: place.teamSlug, season: place.season,
+      sectionId: place.sectionId, organizationId: organization.id,
+    };
+    if (team.organizationId !== organization.id) continue;
+    teamById.set(team.id, team);
+    const activity: FamilyActivity["activity"] = existing?.activity ?? {
+      id: place.activityId, organizationId: organization.id, teamId: team.id, status: "published",
+      title: place.title, startsAt: place.startsAt, endsAt: place.endsAt,
+      location: place.location, invitationSendAt: place.invitationSendAt ?? undefined,
+    };
+    const invitation = place.invited ? invitationByKey.get(key) : undefined;
+    byPerson.set(key, {
+      organization, team, placeStatus: place.released ? "released" : place.invited ? "invited" : "reserved", hasDutyAssignment: dutyKeys.has(key),
+      member: { id: person.id, organizationId: organization.id, displayName: person.display_name },
+      activity: { ...activity, responseDueAt: place.responseDueAt ?? activity.responseDueAt },
+      invitation: invitation ? { id: invitation.id, organizationId: organization.id, activityId: activity.id,
+        memberId: person.id, response: invitation.response } : undefined,
+    });
+  }
+  const calendarItems = [...byPerson.values()].sort((a, b) => Date.parse(a.activity.startsAt) - Date.parse(b.activity.startsAt) || a.activity.id.localeCompare(b.activity.id));
   const calendarScope: CalendarScope = {
     people: people.filter(person => !ownIds.has(person.id) || memberships.some(m => {
       const today = activityDateKey(referenceTime, organizationById.get(person.organization_id)?.timeZone ?? "Europe/Stockholm");
       return m.person_id === person.id && ["leader", "participant"].includes(m.role) && m.starts_on <= today && (!m.ends_on || m.ends_on >= today);
     })).map(person => ({
       id: person.id, displayName: person.display_name, isSelf: ownIds.has(person.id),
-      teamIds: [...new Set([...memberships.filter(m => m.person_id === person.id).flatMap(m => m.team_id ? [m.team_id] : []), ...access.filter(a => a.person_id === person.id).map(a => a.team_id), ...activities.filter(item => item.member.id === person.id).map(item => item.team.id)])],
+      teamIds: [...new Set([...memberships.filter(m => m.person_id === person.id).flatMap(m => m.team_id ? [m.team_id] : []), ...access.filter(a => a.person_id === person.id).map(a => a.team_id), ...calendarItems.filter(item => item.member.id === person.id).map(item => item.team.id)])],
     })),
     teams: [...teamById.values()].map(team => ({ id: team.id, name: `${organizationById.get(team.organizationId)?.name ?? ""} · ${team.name}` })),
   };
-  if (month && activities.length) {
-    const ids = [...new Set(activities.map(item => item.activity.id))];
+  if (month && calendarItems.length) {
+    const ids = [...new Set(calendarItems.map(item => item.activity.id))];
     const reports = await readIds(ids, ids => readPersonalPages((from, to) => supabase.from("activity_attendance_reports").select("id, activity_id, partial", { count: "exact" }).in("activity_id", ids).order("id").range(from, to)));
     const reportIds = reports.map(report => report.id);
     const [records, exceptions] = await Promise.all([
@@ -223,11 +257,11 @@ export async function getPersonalDashboard(month?: string): Promise<PersonalDash
     const marked = new Map(exceptions.map(record => [`${record.report_id}:${record.person_id}`, record.attendance]));
     const reportByActivity = new Map(reports.map(report => [report.activity_id, report]));
     const present = new Set(records.map(record => `${record.report_id}:${record.person_id}`));
-    for (const item of activities) {
+    for (const item of calendarItems) {
       const report = reportByActivity.get(item.activity.id);
       const key = `${report?.id}:${item.member.id}`;
       item.attendance = !report ? "unknown" : present.has(key) ? "present" : marked.get(key) ?? (report.partial ? "unknown" : "absent");
     }
   }
-  return { accountId: user.id, calendarScope, accountEmail: user.email, activities, teams, organizations, referenceTime };
+  return { accountId: user.id, calendarScope, accountEmail: user.email, activities: calendarItems, teams, organizations, referenceTime };
 }

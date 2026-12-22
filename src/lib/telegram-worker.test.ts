@@ -11,6 +11,8 @@ const rotationUpdate = {
 };
 
 type WorkerOptions = {
+  deadlines?: (string | null)[];
+  deadlineError?: boolean;
   recipient?: string | null;
   prior?: string;
   failTelegram?: boolean;
@@ -31,6 +33,10 @@ async function runWorker(options: WorkerOptions = {}) {
     if (name === "claim_notification_outbox") {
       const notice = options.rotation ? rotationUpdate : { type: "activity_invitation", payload: { activityId: "activity" }, message: { subject: "Training", text: "Details", url: "/activities/abc", tag: "abc" } };
       return { data: [{ id: "outbox", organization_id: "org", user_id: "user", attempts: 2, ...notice }] };
+    }
+    if (name === "notification_invitation_deadline") {
+      if (options.deadlineError) return { data: null, error: { code: "timeout" } };
+      return { data: options.deadlines ? options.deadlines.shift() : "2099-01-01T10:00:00Z" };
     }
     if (name === "telegram_recipient") return { data: options.recipient === undefined ? "111" : options.recipient };
     if (name === "telegram_invitation_messages") return { data: options.rotation ? [] : [
@@ -139,4 +145,28 @@ it("disconnects a blocked bot and still attempts push", async () => {
   const w = await runWorker({ statusCode: 403 });
   expect(w.rpc).toHaveBeenCalledWith("telegram_delivery_failure", { target_chat: "111", retry_seconds: 0, blocked: true });
   expect(w.push).toHaveBeenCalledOnce();
+});
+
+
+it.each([null, "2020-01-01T12:00:00Z"])("cancels retries when the live deadline is missing or passed (%s)", async deadline => {
+  const w = await runWorker({ deadlines: [deadline] });
+  expect(w.send).not.toHaveBeenCalled();
+  expect(w.push).not.toHaveBeenCalled();
+  expect(w.email).not.toHaveBeenCalled();
+  expect(w.writes).toContainEqual({ table: "notification_outbox", value: { status: "cancelled", last_error: "invitation_deadline_closed" } });
+});
+
+it("checks again before fallback and never extends an expired invitation", async () => {
+  const w = await runWorker({ recipient: null, failPush: true, deadlines: ["2099-01-01T12:00:00Z", "2020-01-01T12:00:00Z"] });
+  expect(w.push).toHaveBeenCalledOnce();
+  expect(w.email).not.toHaveBeenCalled();
+  expect(w.writes).toContainEqual({ table: "notification_outbox", value: { status: "cancelled", last_error: "invitation_deadline_closed" } });
+});
+
+it("retries a failed deadline lookup without sending anything", async () => {
+  const w = await runWorker({ deadlineError: true });
+  expect(w.send).not.toHaveBeenCalled();
+  expect(w.push).not.toHaveBeenCalled();
+  expect(w.email).not.toHaveBeenCalled();
+  expect(w.writes).toContainEqual({ table: "notification_outbox", value: expect.objectContaining({ status: "failed", last_error: "invitation_deadline_lookup_failed" }) });
 });

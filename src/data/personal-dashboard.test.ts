@@ -7,7 +7,9 @@ const state = vi.hoisted(() => ({ user: { id: "user", email: "parent@example.tes
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({
   auth: { getUser: async () => ({ data: { user: state.user } }) },
   from: (table: string) => query(table),
-  rpc: (name: string, args: { target_organization_id?: string; target_activity_ids?: string[] }) => name === "calendar_activity_audiences" ? query("audiences").in("activity_id", args.target_activity_ids ?? []) : query("duties").eq("organization_id", args.target_organization_id),
+  rpc: (name: string, args: { target_organization_id?: string; target_activity_ids?: string[] }) => name === "my_activity_places"
+    ? Promise.resolve({ data: state.tables.places ?? [], error: null })
+    : name === "calendar_activity_audiences" ? query("audiences").in("activity_id", args.target_activity_ids ?? []) : query("duties").eq("organization_id", args.target_organization_id),
 }) }));
 
 function query(table: string) {
@@ -232,5 +234,46 @@ describe("dashboard JWT diagnostics", () => {
     } finally {
       warn.mockRestore();
     }
+  });
+});
+
+describe("personal activity places", () => {
+  const guest = {
+    activityId: "away", teamId: "host", organizationId: "uik", sectionId: "football",
+    teamName: "F2015", teamSlug: "f2015", season: "2030",
+    title: "Match", startsAt: "2030-01-05T13:00:00Z", endsAt: "2030-01-05T14:00:00Z", location: "IP",
+    invitationSendAt: "2030-01-02T17:00:00Z", responseDueAt: "2030-01-04T17:00:00Z", invited: false, released: false,
+  };
+  it.each(["child1", "parent"])("shows a reservation before invitation to the guardian or player for %s", async personId => {
+    state.tables.places = [{ ...guest, personId }, { ...guest, personId: "other" }, { ...guest, personId: "child2" }];
+    for (const month of [undefined, "2030-01"]) {
+      const dashboard = await getPersonalDashboard(month);
+      expect(dashboard?.activities.filter(item => item.activity.id === guest.activityId)).toMatchObject([{
+        placeStatus: "reserved", member: { id: personId }, team: { id: guest.teamId, name: "F2015" },
+        invitation: undefined, activity: { startsAt: guest.startsAt, location: "IP", invitationSendAt: guest.invitationSendAt },
+      }]);
+      expect(dashboard?.teams.some(t => t.team.id === guest.teamId)).toBe(false);
+      expect(dashboard?.calendarScope?.people.find(p => p.id === personId)?.teamIds).toContain(guest.teamId);
+    }
+    const february = await getPersonalDashboard("2030-02");
+    expect(february?.activities.some(item => item.activity.id === guest.activityId)).toBe(false);
+  });
+
+  it("merges the invitation by person, keeping the replacement deadline separate from the original", async () => {
+    const original = "2020-01-01T10:00:00Z";
+    state.tables.activities[0].response_due_at = original;
+    const invited = { ...guest, activityId: "training", teamId: "football", invited: true, invitationSendAt: null };
+    state.tables.places = [
+      { ...invited, personId: "child1" }, { ...invited, personId: "parent", responseDueAt: original, released: true },
+    ];
+    const dashboard = await getPersonalDashboard("2030-01");
+    const training = dashboard?.activities.filter(item => item.activity.id === "training") ?? [];
+    expect(training).toHaveLength(2);
+    expect(training.find(item => item.member.id === "child1")).toMatchObject({
+      placeStatus: "invited", activity: { responseDueAt: guest.responseDueAt }, invitation: { id: "i1", response: "pending" },
+    });
+    expect(training.find(item => item.member.id === "parent")).toMatchObject({
+      placeStatus: "released", activity: { responseDueAt: original }, invitation: { id: "i2" },
+    });
   });
 });

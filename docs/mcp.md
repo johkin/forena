@@ -28,7 +28,7 @@ genom ett nytt sökanrop.
 | Verktyg | Argument | Resultat |
 | --- | --- | --- |
 | `search_tools` | Frivilligt `query` (del av namn eller beskrivning) och `teamId` | `tools` med namn, anropsverktyg (`callable_via`), beskrivning och strikt inmatningsschema |
-| `call_tool` | `name` och objektet `arguments` enligt söksvaret | Läsresultat eller kvitto för en uttrycklig intern närvarosparning |
+| `call_tool` | `name` och objektet `arguments` enligt söksvaret | Läsresultat, AI-återkoppling, urvalsförslag eller kvitto för en uttrycklig intern närvarosparning |
 | `stage_tool` | `name` och objektet `arguments` enligt söksvaret | Förhandsvisat innehåll för granskning |
 
 Katalogens läsoperationer omfattar laglista, lagöversikt, medlemsnamn,
@@ -59,7 +59,11 @@ och följ katalogpostens schema. Läs och Ändra kan väljas var för sig. Ändr
 Aktivitetslistan visar 50 tillfällen per sida. Standardintervallet täcker 30
 lokala kalenderdagar inklusive pågående aktiviteter. Ett uttryckligt intervall
 kan även hitta ett avslutat tillfälle inför närvarorättning. Serier beräknas
-med den befintliga veckoregeln, högst 100 tillfällen. `following` använder
+med den befintliga veckoregeln, högst 100 tillfällen. Vid skapande visas
+sista svarstid för varje tillfälle enligt lagets förval eller angiven
+`responseDueRule`, exempelvis `start-2h`. Ändra ett enskilt tillfälles
+svarstid med `changes.responseDueAt` och explicit tidszonsförskjutning.
+`following` använder
 Förenas serieåtgärd från det valda tillfället framåt. Granskningen visar
 berörda datum, överhoppade undantag och borttagning eller inställning per datum.
 Skyddade importer ändras i källsystemet. En ändring som skulle påverka bemanning
@@ -84,6 +88,43 @@ kontrollerar både rapportens tidpunkt och aktuell deltagarlista före atomärt 
 eller kommun ingår inte.
 
 Den autentiserade katalogoperationen `get_workflow_skill` läser källtexten för antingen `forena-aktiviteter` eller `forena-narvaro`. Samma filer exponeras som MCP-resurser och i den officiella Skills-utökningen. Se [anrop och verifiering i ChatGPT](mcp-chatgpt.md#aktiviteter-närvaro-och-skills).
+
+#### Aktivitetsplatser mellan lag
+
+Sök med `search_tools`, `query` satt till `place` och det egna lagets `teamId`.
+Samtliga operationer kräver `team.view` och `invitation.manage` i det laget.
+Ange `teamId` vid varje anrop och följ inmatningsschemat från sökningen.
+
+| Operation | Anropsväg | Samtycke och ytterligare behörighet |
+| --- | --- | --- |
+| `get_activity_place_policy`, `review_activity_place_policy` | `call_tool` | `user.read` |
+| `list_activity_place_offers` | `call_tool` | `user.read` |
+| `suggest_activity_place_players` | `call_tool` | `user.read`, `rsvp.invitees`, `attendance.read` och `attendance.manage` |
+| `set_activity_place_policy`, `offer_activity_places` | `stage_tool` | `user.write` |
+| `confirm_activity_places` | `stage_tool` | `user.write` och `rsvp.invitees` |
+
+Läs policyn per aktivitetstyp med `typeId`. Grundinställningen är rättvis
+fördelning under sex månader. Skicka ett utkast i `text` till
+`review_activity_place_policy` för en tolkning, eventuella oklarheter
+och ett förslag på förtydligande. Utkastet sparas först om ledaren förbereder
+en separat ändring med `set_activity_place_policy` och godkänner den i Förena.
+
+Arrangören väljer ett eller flera tillfällen i `activityIds`. För en gemensam
+pott anges `capacity` på erbjudandet och `null` på varje lag. För platser per lag
+anges kapaciteten på varje lag och `null` på erbjudandet. Varje tillfälle
+får egna platser. Det inbjudna laget kan läsa erbjudanden, lediga platser och
+sista svarstid med `list_activity_place_offers`. Välj `groupId`, ange
+`offerId` och `count` per tillfälle i `requests` och skriv eventuella
+tillfälliga instruktioner i `instructions` för ett motiverat förslag.
+Förslaget visar tidskrockar och lämnar platserna lediga.
+
+Ledaren granskar valda personer per tillfälle i `assignments`. Efter
+ordinarie svarstid kräver ersättare en egen `responseDueAt` senast vid
+aktivitetsstart. Varje ändring med `stage_tool` följer samma
+30-minutersgranskning som aktivitetsändringar. Först när ledaren godkänner
+i Förena kontrolleras det aktuella urvalet på nytt och platser reserveras.
+Kallelser skickas direkt eller vid det planerade utskicket. Upprepat
+godkännande ger samma kvitto.
 
 #### Gräns för ett framtida godkännande av klubbstart
 

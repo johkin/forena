@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Activity } from "../domain/club";
 import type { OverviewItem } from "../components/personal-overview-types";
+import { getFormatter } from "./date-time";
 import { activityDateKey } from "./activity-range";
 import { localActivityTime } from "./activity-time-rules";
 
@@ -81,4 +82,11 @@ export function overviewCalendarScope(items: OverviewItem[], activities: Activit
     people.set(person.id, person);
   }
   return { people: [...people.values()], teams: [...teams.values()] };
+}
+
+export function reservationLabel(sendAt: string | undefined, timeZone: string) {
+  if (!sendAt) return "Plats reserverad";
+  const date = getFormatter(timeZone, { weekday: "long", day: "numeric", month: "short" }).format(new Date(sendAt));
+  const time = getFormatter(timeZone, { hour: "2-digit", minute: "2-digit" }).format(new Date(sendAt));
+  return `Plats reserverad · Kallelse skickas ${date} kl. ${time}`;
 }

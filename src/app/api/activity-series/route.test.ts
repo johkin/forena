@@ -17,8 +17,14 @@ function setup() {
   for(const method of [builder.select,builder.eq,builder.delete])method.mockReturnValue(builder);
   return builder;
  });
- mocks.client.mockResolvedValue({auth:{getUser:async()=>({data:{user:{id:"user"}}})},from,rpc:vi.fn(async()=>({data:true,error:null}))});
- mocks.type.mockResolvedValue({id:"training"});
+ mocks.client.mockResolvedValue({auth:{getUser:async()=>({data:{user:{id:"user"}}})},from,rpc:vi.fn(async (name: string, args: object) => {
+  if (name === "create_team_activities") {
+   inserts[name] = [args];
+   return { data: { seriesId: "series", activities: [{ id: "first" }, { id: "second" }] }, error: null };
+  }
+  return { data: true, error: null };
+ })});
+ mocks.type.mockResolvedValue({id:"training",defaults:{rules:{responseDueRule:"start-2h"}}});
  return inserts;
 }
 const body={teamId:"team",activityTypeId:"training",title:"Träning",startsOn:"2026-10-09",endsOn:"2026-10-16",weekdays:[5],startTime:"16:15",invitationAudience:"players",
@@ -42,4 +48,16 @@ it("rejects elapsed deadlines before writing any series or activities",async()=>
  expect(response.status).toBe(400);
  expect(await response.json()).toHaveProperty("error",expect.stringContaining("Sista svarstid har passerat"));
  expect(inserts).toEqual({});
+});
+
+it("saves each local deadline across DST without scheduling any calls", async () => {
+ const inserts=setup();
+ const response=await POST(request({...body,startsOn:"2026-10-20",endsOn:"2026-10-27",weekdays:[2],startTime:"18:00",
+   durationMinutes:60,gatheringMinutesBefore:0,invitationAudience:undefined,timingRules:undefined}));
+ expect(response.status).toBe(201);
+ expect(inserts.create_team_activities[0]).toMatchObject({
+   occurrences:[{responseDueAt:"2026-10-20T14:00:00.000Z"},{responseDueAt:"2026-10-27T15:00:00.000Z"}],
+   recurrence:{rule:{responseDueRule:"start-2h",invitationAudience:null}}
+ });
+ expect(inserts.activity_events).toBeUndefined();
 });

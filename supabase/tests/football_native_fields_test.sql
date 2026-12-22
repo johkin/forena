@@ -60,7 +60,7 @@ select is(jsonb_array_length(public.football_fields('fc300000-0000-4000-8000-000
 select throws_ok($$select public.football_fields('fc300000-0000-4000-8000-000000000001','activity','fc600000-0000-4000-8000-000000000001',new_values=>' {"captainPersonId":"fc500000-0000-4000-8000-000000000001"}',expected_revision=>2)$$,'22023',null,'Previously accepted captain is revalidated');
 select lives_ok($$select public.football_fields('fc300000-0000-4000-8000-000000000001','activity','fc600000-0000-4000-8000-000000000001',new_values=>' {"captainPersonId":"fc500000-0000-4000-8000-000000000001"}',expected_revision=>2,selected_source=>'teamPlayers')$$,'Explicit team source accepts current team player');
 reset role;
-update public.activities set starts_at=now()-interval '2 hours',ends_at=now()-interval '1 hour' where id='fc600000-0000-4000-8000-000000000001';
+update public.activities set starts_at = now()-interval '2 hours', response_due_at = now()-interval '2 hours', ends_at=now()-interval '1 hour' where id='fc600000-0000-4000-8000-000000000001';
 set local role authenticated;
 select is(public.football_fields('fc300000-0000-4000-8000-000000000001','activity','fc600000-0000-4000-8000-000000000001')->>'editable','false','Ended matches are read only');
 select throws_ok($$select public.football_fields('fc300000-0000-4000-8000-000000000001','activity','fc600000-0000-4000-8000-000000000001',new_values=>'{}',expected_revision=>3)$$,'55000',null,'Cannot save ended match');

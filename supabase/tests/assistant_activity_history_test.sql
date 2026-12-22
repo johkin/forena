@@ -64,7 +64,7 @@ insert into public.invitations (organization_id, activity_id, person_id, respons
 
 
 update public.activities
-set starts_at=now()-interval '2 days', ends_at=now()-interval '2 days'+interval '1 hour'
+set starts_at = now()-interval '2 days', response_due_at = now()-interval '2 days', ends_at=now()-interval '2 days'+interval '1 hour'
 where organization_id='a1000000-0000-0000-0000-000000000001';
 update public.memberships set starts_on=current_date-30
 where organization_id='a1000000-0000-0000-0000-000000000001';

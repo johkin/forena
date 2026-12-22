@@ -969,42 +969,43 @@ samma skärpta regel. Se [kalenderspecen](specs/kalender-vy.md).
 
 ## Rotationsträning inom klubben
 
-[Rotationsträning](specs/rotationstraning.md) nås från lagmenyn. Det
-arrangerande laget erbjuder det ordinarie laget ett antal platser på två
-publicerade träningar samma vecka. Veckan börjar måndag klockan 00.00 i
-klubbens tidszon. En vecka kan höra till en enda period för det lagparet.
-Kopplingen till schemalagda kallelser väljs separat per erbjudande.
+[Platser mellan lag](specs/aktivitetsplatser-mellan-lag.md) finns i
+lagmenyn och på aktiviteten. Den tidigare adressen `/rotation` leder nu
+till [arbetsytan](../src/components/rotation-workspace.tsx) för alla
+aktivitetstyper. Flera tillfällen kan väljas i samma steg. Varje aktivitet
+har en egen pott eller en kvot per inbjudet lag.
 
-[Datamodellen](../supabase/migrations/20261215040000_rotation_periods.sql)
-lagrar erbjudandet och referenser till de två aktiviteterna. När en ledare
-skapar ett utkast kopieras undergruppens aktiva spelare till perioden.
-Ändringar i truppen skriver aldrig om periodens urval. Ledaren kan lägga
-till och ta bort deltagare i perioden. En spelare med framtida tilldelningar
-behöver först tas bort från dessa veckor. Historiken ligger kvar.
+[Kommandot](../supabase/migrations/20261222030000_activity_place_commands.sql)
+låser aktiviteterna i ID-ordning. Varje bekräftelse prövar lag,
+gruppmedlemskap, befintliga kallelser, kapacitet och svarstid på nytt.
+Om en plats tagits under tiden återställs hela ändringen. Reservationen
+hör till en person och en aktivitet. Ett ja behåller platsen. Vid nej
+eller uteblivet svar blir den tillgänglig för samma pott eller kvot.
+Se [utskick och ersättare](scheduled-tasks.md#meddelanden-om-rotationsträning).
 
-[Kommandona](../supabase/migrations/20261215070000_rotation_commands.sql)
-låser perioden före ändringar. Revisionen skyddar mot att en äldre version
-av ledarens schema skriver över en nyare. Varje plats gäller båda träningarna.
-Tilldelningarna får nya ID:n vid byten. Ett förslag uttrycker den första
-familjens samtycke. Vid det andra samtycket kontrolleras båda familjerna,
-platserna, veckogränsen och de fyra träningarna igen. Konkurrerande förslag
-stängs i samma transaktion. Misslyckas en kallelseändring återställs allt,
-även meddelandekön.
+I [familjens kalender](../src/data/personal-dashboard.ts) har reservation
+och kallelse samma nyckel av aktivitet och person. Före utskicket visar
+posten planerad tid. Efter utskicket svarar spelaren eller vårdnadshavaren
+på den vanliga kallelsen. En ersättare kan ha en egen sista svarstid.
+En gästplats innebär inget arbetspass. Se [bemanning](activity-duty-schedule.md).
 
-Ett nej gäller den enskilda kallelsen. Familjen kan lämna tillbaka en hel
-framtida vecka med **Lämna återbud**. En ledare väljer eventuell ersättare.
-En träning kan ställas in och visas då som inställd. Tid och plats kan ändras
-inom veckan. En periodbunden träning måste behålla sitt lag och sin vecka.
-Vid fysisk borttagning enligt kalenderns regler försvinner veckans erbjudande
-och berörda familjer meddelas. Se [utskick](scheduled-tasks.md#meddelanden-om-rotationsträning).
+### Urval och återkoppling
 
-[Uppföljningen](../supabase/migrations/20261215060000_rotation_read.sql)
-läser arrangerande lagets närvarounderlag. Registrerad närvaro och frånvaro
-ingår i summeringen. Saknad registrering visas separat. Efter en avslutad
-vecka med registrerad frånvaro kan ledaren markera **Erbjud nytt tillfälle**.
-Tidigare närvaro och markeringen följer med till nästa spelarval som
-beslutsunderlag. [Tidskrockar](capability-signals.md#tidskrockar-i-lagkalendern)
-visas i ledarens kalender och i lagassistentens underlag.
+Webben och [MCP](mcp.md#aktivitetsplatser-mellan-lag) använder
+[samma tjänst](../src/lib/activity-places-service.ts). Den skickar bara
+ledarens fritext för strukturerad tolkning via AI SDK och `AI_FEED_MODEL`.
+Modellen kan skilja mellan antal träningar och närvaroandel, ange
+positionsönskemål eller prioritera den som stod över helgens match.
+Regler som saknar stöd ger en fråga till ledaren.
+
+[Urvalet](../src/lib/ai/place-selection.ts) beräknas på servern ur den valda
+undergruppen. Tillfälliga instruktioner kommer först, sedan lagets policy
+för typen och sist rättvis fördelning. [Historiken](../supabase/migrations/20261222040000_activity_place_reads.sql)
+skiljer egna träningar från deltaganden, erbjudanden och återbud hos
+andra lag i samma förening. Perioden räknas i kalendermånader i föreningens
+tidszon. Förslagen inom en uttagning vägs in vid nästa tillfälle av samma
+typ utan att sparas som deltagande. Vid okänd närvaro jämförs bästa och
+sämsta möjliga placering. Ledaren avgör bara de platser där utfallet kan variera.
 
 ## Personlig iCalendar i Next
 

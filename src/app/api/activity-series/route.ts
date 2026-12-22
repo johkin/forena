@@ -1,9 +1,9 @@
 import { createTeamActivities } from "@/lib/create-team-activities";
 import { requireActivityType } from "@/lib/activity-configuration";
-import { buildInvitationSchedule, prepareInvitationSchedule } from "@/lib/activity-schedule";
+import { activityDeadlineRule, buildInvitationSchedule, prepareInvitationSchedule } from "@/lib/activity-schedule";
 import { normalizeActivityTimingRules } from "@/lib/activity-time-rules";
 import { NextResponse } from "next/server";
-import { previewRuleWeeklySeries, previewWeeklySeries, type ResponseDueRule, type SeriesPreviewInput } from "@/lib/activity-series";
+import { responseDeadline, previewRuleWeeklySeries, previewWeeklySeries, type ResponseDueRule, type SeriesPreviewInput } from "@/lib/activity-series";
 import { createClient } from "@/lib/supabase/server";
 import { validateAudienceSelection, type AudienceSelection } from "@/lib/invitation-audience";
 
@@ -52,17 +52,19 @@ export async function POST(request: Request) {
     if (!canManageInvitations) return NextResponse.json({ error: "Du saknar behörighet att hantera kallelser" }, { status: 403 });
   }
 
-  let occurrences: ReturnType<typeof previewWeeklySeries>;
+  let activityType;
+  let occurrences;
+  let responseDueRule: ResponseDueRule;
   try {
-    occurrences = body.timingRules !== undefined ? previewRuleWeeklySeries({ ...body, timeZone, rules: normalizeActivityTimingRules(body.timingRules) }) : previewWeeklySeries({ ...body, timeZone });
+    activityType = await requireActivityType(supabase, team.id, body.activityTypeId);
+    responseDueRule = activityDeadlineRule(body, activityType.defaults.rules.responseDueRule);
+    const dates = body.timingRules !== undefined
+      ? previewRuleWeeklySeries({ ...body, timeZone, scheduled: Boolean(body.invitationAudience), rules: normalizeActivityTimingRules(body.timingRules) })
+      : previewWeeklySeries({ ...body, timeZone });
+    occurrences = dates.map(item => ({ ...item, responseDueAt: responseDeadline(item.startsAt, timeZone, responseDueRule) }));
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Serien kunde inte beräknas" }, { status: 400 });
   }
-
-  let activityType;
-  try { activityType = await requireActivityType(supabase, team.id, body.activityTypeId); }
-  catch (error) { return NextResponse.json({ error: error instanceof Error ? error.message : "Ogiltig aktivitetstyp" }, { status: 400 }); }
-
 
   const invitationAudience = body.invitationAudience;
   const invitationGroupId = body.invitationGroupId;
@@ -90,7 +92,7 @@ export async function POST(request: Request) {
     try {
       const now = Date.now();
       schedules = occurrences.map(item => {
-        const schedule = buildInvitationSchedule(item.startsAt, timeZone, body);
+        const schedule = buildInvitationSchedule(item.startsAt, timeZone, { ...body, responseDueRule });
         return prepareInvitationSchedule(schedule, now);
       });
     } catch (error) {
@@ -105,7 +107,7 @@ export async function POST(request: Request) {
     gatheringMinutesBefore: body.gatheringMinutesBefore,
     timeZone,
     invitationSendMinutesBefore: body.invitationSendMinutesBefore ?? 10080,
-    responseDueRule: body.responseDueRule ?? "6h",
+    responseDueRule,
     reminderMinutesBeforeDue: body.reminderMinutesBeforeDue ?? 1440,
     invitationAudience: invitationAudience ?? null,
     invitationGroupId: invitationAudience === "group" ? invitationGroupId ?? null : null,
@@ -150,7 +152,7 @@ export async function POST(request: Request) {
       location: body.location?.trim() ?? "",
       status: "published" as const,
       invitation_send_at: schedules[index]?.invitationSendAt ?? null,
-      response_due_at: schedules[index]?.responseDueAt ?? null,
+      response_due_at: item.responseDueAt,
       reminder_send_at: null,
       reminder_send_ats: schedules[index]?.reminderSendAts ?? null,
       invitation_audience_kind: invitationAudience ?? null,

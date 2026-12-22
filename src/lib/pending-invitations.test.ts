@@ -35,3 +35,12 @@ it("excludes cancelled activities, answered invitations and missing invitations"
   }
   expect(needsInvitationResponse({ activity }, referenceTime)).toBe(false);
 });
+
+it("allows only an accepted guest to withdraw after the deadline, until the activity ends", () => {
+  const guest = { activity, invitation: { response: "accepted" as const }, placeStatus: "invited" as const };
+  expect(invitationResponseOpen(guest, referenceTime)).toBe(true);
+  expect(invitationResponseOpen({ ...guest, invitation }, referenceTime)).toBe(false);
+  expect(invitationResponseOpen({ ...guest, placeStatus: "released" }, referenceTime)).toBe(false);
+  expect(invitationResponseOpen(guest, activity.endsAt)).toBe(false);
+  expect(needsInvitationResponse(guest, referenceTime)).toBe(false);
+});

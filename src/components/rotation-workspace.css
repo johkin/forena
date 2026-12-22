@@ -1,6 +1,9 @@
 .rotation-workspace,
 .rotation-stack,
-.rotation-workspace > fieldset {
+.rotation-workspace > fieldset,
+.rotation-workspace .form-section,
+.rotation-session,
+.rotation-copy {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
@@ -14,28 +17,21 @@
   padding: 0;
 }
 
-.rotation-workspace :is(p, h3, h4, ul) {
+.rotation-workspace :is(p, h2, h3, h4, ul) {
   margin: 0;
 }
 
-.rotation-workspace :is(button, input, select, details, .form-section) {
+.rotation-workspace :is(button, input, select, textarea) {
   min-width: 0;
   max-width: 100%;
 }
 
-.rotation-workspace summary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--primary);
-  padding-block: 12px;
+.rotation-workspace button {
   min-height: 44px;
-  font-weight: 700;
-  cursor: pointer;
 }
 
-.rotation-workspace summary:hover {
-  text-decoration: underline;
+.rotation-workspace .segmented-control button {
+  flex: 1 1 130px;
 }
 
 .rotation-row {
@@ -48,13 +44,6 @@
 
 .rotation-row > * {
   min-width: 0;
-}
-
-.rotation-controls {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  align-items: center;
 }
 
 .rotation-grid {
@@ -74,29 +63,56 @@
   cursor: pointer;
 }
 
-.rotation-check input[type=checkbox] {
+.rotation-check input:is([type=checkbox],[type=radio]) {
   flex: none;
   width: 22px;
   height: 22px;
   margin: 0;
+  padding: 0;
+  accent-color: var(--primary);
 }
 
-.rotation-note {
+.rotation-copy {
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.rotation-note,
+.rotation-copy small {
   color: var(--ink-soft);
   font-size: 13px;
 }
 
 .rotation-session {
-  display: grid;
-  gap: 4px;
   background: var(--surface-low);
   padding: 12px;
+  gap: 10px;
+  border: 1px solid transparent;
   border-radius: 12px;
 }
 
-.rotation-week {
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
+.rotation-session[data-selected=true] {
+  border-color: var(--primary);
+  background: var(--paper);
+}
+
+.rotation-session ul {
+  padding-inline-start: 16px;
+}
+
+.rotation-status {
+  background: var(--mint);
+  color: var(--primary);
+  padding: 6px 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.rotation-status[data-full=true] {
+  background: var(--surface-container);
+  color: var(--ink-soft);
 }
 
 .rotation-info,

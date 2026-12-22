@@ -53,6 +53,20 @@ select throws_ok($$insert into public.activity_types(name,slug,system_category) 
 select lives_ok($$insert into public.activities(organization_id,team_id,activity_type_id,title,starts_at,ends_at,invitation_send_at,response_due_at,reminder_send_ats) values('e1000000-0000-0000-0000-000000000001','e3000000-0000-0000-0000-000000000001','e4000000-0000-0000-0000-000000000001','Reminders','2030-10-20T16:00:00Z','2030-10-20T17:00:00Z','2030-10-14T16:00:00Z','2030-10-20T10:00:00Z',array['2030-10-19T10:00:00Z','2030-10-20T08:00:00Z']::timestamptz[])$$,'All reminders are persisted in one write');
 select is((select count(*)::integer from public.activity_reminder_schedules r join public.activities a on a.id=r.activity_id where a.title='Reminders'),2,'Both reminder rows exist');
 select lives_ok($$select public.save_discipline_defaults('e4000000-0000-0000-0000-000000000001','team','e1000000-0000-0000-0000-000000000001','e3000000-0000-0000-0000-000000000001',1,(select id from public.disciplines where key='football'),'1.0.0','{"invitationRule":"start-2d","responseDueRule":"start-1h","reminderRules":[]}')$$,'Change defaults for future activities');
+select lives_ok($$select public.create_team_activities(
+  'e3000000-0000-0000-0000-000000000001','e4000000-0000-0000-0000-000000000001','{"title":"No invitations"}',
+  '[{"startsAt":"2030-10-20T16:00:00Z","endsAt":"2030-10-20T17:00:00Z"}]')$$,
+  'Create without sending inherits the deadline');
+select ok((select response_due_at='2030-10-20T15:00:00Z' and invitation_send_at is null and invitation_audience_kind is null
+  from public.activities where title='No invitations'),'Team default is saved without scheduling an invitation');
+select lives_ok($$select public.edit_team_activity('e3000000-0000-0000-0000-000000000001',
+  (select id from public.activities where title='No invitations'),
+  '{"title":"No invitations","startsAt":"2030-10-20T16:00:00Z","endsAt":"2030-10-20T17:00:00Z","responseDueAt":"2030-10-20T13:00:00Z"}')$$,
+  'A leader can change only the deadline');
+select ok((select response_due_at='2030-10-20T13:00:00Z' and invitation_send_at is null from public.activities where title='No invitations'),
+  'The changed deadline survives reopening');
+select throws_ok($$update public.activities set invitation_send_at=response_due_at where title='No invitations'$$,
+  '23514',null,'Sending at the deadline is forbidden');
 select ok((select starts_at='2030-10-20T16:00:00Z' and ends_at='2030-10-20T17:00:00Z' and invitation_send_at='2030-10-14T16:00:00Z' and response_due_at='2030-10-20T10:00:00Z' and reminder_send_ats=array['2030-10-19T10:00:00Z','2030-10-20T08:00:00Z']::timestamptz[] from public.activities where title='Reminders') and (select count(*)=2 from public.activity_reminder_schedules r join public.activities a on a.id=r.activity_id where a.title='Reminders'),'Changing defaults leaves existing activity and reminder times unchanged');
 select throws_ok($$insert into public.activities(organization_id,team_id,activity_type_id,title,starts_at,ends_at,invitation_send_at,response_due_at,reminder_send_ats) values('e1000000-0000-0000-0000-000000000001','e3000000-0000-0000-0000-000000000001','e4000000-0000-0000-0000-000000000001','Invalid','2030-10-20T16:00:00Z','2030-10-20T17:00:00Z','2030-10-14T16:00:00Z','2030-10-20T10:00:00Z',array['2030-10-14T16:00:00Z']::timestamptz[])$$,'23514','Invalid reminder schedule','Invalid reminder rolls back activity write');
 select is((select count(*)::integer from public.activities where title='Invalid'),0,'Failed schedule leaves no activity');

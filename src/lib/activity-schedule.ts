@@ -1,6 +1,27 @@
 import { invitationScheduleForOccurrence, type ResponseDueRule } from "./activity-series";
-import { normalizeActivityTimingRules, scheduleActivityTimes } from "./activity-time-rules";
+import { normalizeActivityTimingRules, scheduleActivityTimes, type StartTimeRule } from "./activity-time-rules";
 export type ScheduleRequest = { timingRules?: unknown; invitationSendMinutesBefore?: number; responseDueRule?: ResponseDueRule; reminderMinutesBeforeDue?: number; reminderMinutesBeforeDueList?: number[] };
+export function activityDeadlineRule(body: ScheduleRequest, inherited: StartTimeRule): ResponseDueRule {
+  return body.timingRules !== undefined
+    ? normalizeActivityTimingRules(body.timingRules).responseDueRule
+    : body.responseDueRule ?? inherited;
+}
+
+export function requireOpenDeadline(due: string | null, startsAt: string, sendAt = Date.now()) {
+  const deadline = due ? Date.parse(due) : NaN;
+  if (!due || !(sendAt < deadline && deadline <= Date.parse(startsAt))) {
+    throw new Error("Välj en sista svarstid efter utskicket och senast vid aktivitetens start.");
+  }
+  return due;
+}
+
+/** Preserve a saved choice even when the team has since changed its defaults. */
+export function savedDeadlineRule(startsAt: string, due: string): StartTimeRule {
+  const minutes = Math.round((Date.parse(startsAt) - Date.parse(due)) / 60000);
+  if (!minutes) return "start";
+  return minutes % 60 === 0 ? `start-${minutes / 60}h` : `start-${minutes}m`;
+}
+
 export function buildInvitationSchedule(startsAt: string, timeZone: string, body: ScheduleRequest) {
   if (body.timingRules !== undefined) {
     const result = scheduleActivityTimes(startsAt, timeZone, normalizeActivityTimingRules(body.timingRules));
@@ -29,4 +50,16 @@ export function prepareInvitationSchedule<T extends ReturnType<typeof buildInvit
   const reminders = schedule.reminderSendAts.filter(time => Date.parse(time) > Math.max(now, send));
   return { ...schedule, invitationSendAt, sendImmediately, reminderSendAts: reminders,
     reminderSendAt: schedule.reminderSendAt && reminders.includes(schedule.reminderSendAt) ? schedule.reminderSendAt : null };
+}
+
+/** Use a single clock reading across all occurrences in a preview. */
+export function previewInvitationSchedules<T extends Omit<ReturnType<typeof buildInvitationSchedule>, "reminderSendAt">>(
+  occurrences: T[], mode: "create" | "edit", now = Date.now(),
+) {
+  return occurrences.map(item => {
+    const schedule = { ...item, reminderSendAt: null };
+    if (mode === "create") return prepareInvitationSchedule(schedule, now);
+    requireFutureSchedule(schedule, now);
+    return item;
+  });
 }

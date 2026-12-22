@@ -38,6 +38,27 @@ function localDateForInstant(value: string, timeZone: string) {
   return `${parts.year}-${parts.month}-${parts.day}`;
 }
 
+/** Calculate the reply deadline independently of whether a call will be sent. */
+export function responseDeadline(startsAt: string, timeZone: string, rule: ResponseDueRule) {
+  const start = new Date(startsAt);
+  const dueMinutes: Record<Exclude<LegacyResponseDueRule, "previous-midnight">, number> = {
+    "0h": 0, "1h": 60, "2h": 120, "6h": 360, "1d": 1440, "2d": 2880, "3d": 4320,
+  };
+  if (typeof rule !== "string") throw new Error("Ogiltig svarsregel");
+  const responseDueAt = rule.startsWith("start")
+    ? new Date(evaluateTimeRule(rule, { start: startsAt, timeZone }, "start"))
+    : rule === "previous-midnight"
+    ? (() => {
+        const localDate = new Date(`${localDateForInstant(startsAt, timeZone)}T00:00:00Z`);
+        localDate.setUTCDate(localDate.getUTCDate() - 1);
+        return localDateTimeToUtc(localDate.toISOString().slice(0, 10), "00:00", timeZone);
+      })()
+    : new Date(start.getTime() - dueMinutes[rule as Exclude<LegacyResponseDueRule, "previous-midnight">] * 60_000);
+
+  if (Number.isNaN(responseDueAt.getTime())) throw new Error("Ogiltig svarsregel");
+  return responseDueAt.toISOString();
+}
+
 export function invitationScheduleForOccurrence(
   startsAt: string,
   timeZone: string,
@@ -58,24 +79,9 @@ export function invitationScheduleForOccurrence(
   const start = new Date(startsAt);
   if (Number.isNaN(start.getTime())) throw new Error("Ogiltig aktivitetstid");
 
-  const dueMinutes: Record<Exclude<LegacyResponseDueRule, "previous-midnight">, number> = {
-    "0h": 0, "1h": 60, "2h": 120, "6h": 360, "1d": 1440, "2d": 2880, "3d": 4320,
-  };
-  if (typeof input.responseDueRule !== "string") throw new Error("Ogiltig svarsregel");
-  const responseDueAt = input.responseDueRule.startsWith("start")
-    ? new Date(evaluateTimeRule(input.responseDueRule, { start: startsAt, timeZone }, "start"))
-    : input.responseDueRule === "previous-midnight"
-    ? (() => {
-        const localDate = new Date(`${localDateForInstant(startsAt, timeZone)}T00:00:00Z`);
-        localDate.setUTCDate(localDate.getUTCDate() - 1);
-        return localDateTimeToUtc(localDate.toISOString().slice(0, 10), "00:00", timeZone);
-      })()
-    : new Date(start.getTime() - dueMinutes[input.responseDueRule as Exclude<LegacyResponseDueRule, "previous-midnight">] * 60_000);
-
-  if (Number.isNaN(responseDueAt.getTime())) throw new Error("Ogiltig svarsregel");
-
+  const responseDueAt = new Date(responseDeadline(startsAt, timeZone, input.responseDueRule));
   const invitationSendAt = new Date(start.getTime() - input.invitationSendMinutesBefore * 60_000);
-  if (invitationSendAt > responseDueAt) throw new Error("Kallelsen måste skickas innan svarstiden går ut");
+  if (invitationSendAt >= responseDueAt) throw new Error("Kallelsen måste skickas innan svarstiden går ut");
 
   const reminderSendAt = input.reminderMinutesBeforeDue
     ? new Date(responseDueAt.getTime() - input.reminderMinutesBeforeDue * 60_000)
@@ -130,6 +136,7 @@ export function previewSingleActivity(input: Omit<SeriesPreviewInput, "endsOn" |
 
 export type RuleSeriesPreviewInput = Omit<SeriesPreviewInput, "durationMinutes" | "gatheringMinutesBefore"> & {
   rules: ActivityTimingRules;
+  scheduled?: boolean;
 };
 
 /** Resolve every date independently; never reuse UTC offsets across DST. */
@@ -139,12 +146,12 @@ export function previewRuleWeeklySeries(input: RuleSeriesPreviewInput) {
     durationMinutes: durationToMinutes(rules.duration), gatheringMinutesBefore: 0,
   });
   return occurrences.map(occurrence => ({ date: occurrence.date,
-    ...scheduleActivityTimes(occurrence.startsAt, input.timeZone, rules),
+    ...scheduleActivityTimes(occurrence.startsAt, input.timeZone, rules, input.scheduled),
   }));
 }
 
 export function previewRuleSingleActivity(input: Omit<RuleSeriesPreviewInput, "endsOn" | "weekdays">) {
   const startsAt = localActivityTime(input.startsOn, input.startTime, input.timeZone);
-  return { date: input.startsOn, ...scheduleActivityTimes(startsAt, input.timeZone, input.rules) };
+  return { date: input.startsOn, ...scheduleActivityTimes(startsAt, input.timeZone, input.rules, input.scheduled) };
 }
 

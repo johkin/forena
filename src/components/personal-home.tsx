@@ -3,14 +3,14 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
-import { activityLifetime, personalKeys } from "@/lib/personal-queries";
+import { activityLifetime, personalKeys, reservationRefresh } from "@/lib/personal-queries";
 import type { Activity } from "../domain/club";
 import { saveInvitationResponse, type InvitationRequest } from "@/lib/invitation-response";
 import type { OverviewItem, OverviewAnswered } from "./personal-overview-types";
 import { PersonalOverview, overviewNames } from "./personal-overview";
 import { TeamCalendar } from "./team-calendar";
 import { CalendarFiltersView, useCalendarFilters } from "./calendar-filters";
-import { attendanceLabel, calendarMonth, calendarSelection, overviewCalendarScope, type CalendarScope, type LoadCalendarMonth } from "../lib/personal-calendar";
+import { attendanceLabel, reservationLabel, calendarMonth, calendarSelection, overviewCalendarScope, type CalendarScope, type LoadCalendarMonth } from "../lib/personal-calendar";
 import { needsInvitationResponse } from "../lib/pending-invitations";
 
 export type HomeOrganization = { id:string; name:string; role?:string; href:string };
@@ -48,6 +48,7 @@ export function PersonalHome<T extends OverviewItem>({ items, activities, organi
     queryFn: loadCalendarMonth ? ({ signal }) => loadCalendarMonth(month, signal) : skipToken,
     enabled: view === "calendar" && Boolean(loadCalendarMonth),
     staleTime: activityLifetime,
+    refetchInterval: query => reservationRefresh(query.state.data?.items),
   });
   const monthData = view === "calendar" && !calendar.isError ? calendar.data : undefined;
   const sourceItems = view === "calendar" && loadCalendarMonth ? monthData?.items ?? [] : items;
@@ -89,10 +90,16 @@ export function PersonalHome<T extends OverviewItem>({ items, activities, organi
         <p className="personal-calendar-zone">Familjens kalender · tider i svensk tid.</p>
         <TeamCalendar activities={filteredActivities} timeZone="Europe/Stockholm" heading="Familjens kalender" showAllEvents focusToday referenceTime={referenceTime} month={month} onMonthChange={setMonth} busy={loading}
           onSelectActivity={activity=>{const item=byId.get(activity.id);if(item)onOpenActivity(item);}}
-          eventLabel={activity => { const item = byId.get(activity.id); return `${activity.title} · ${item?.organization?.name ?? ""} · ${item?.team.name ?? ""}${activity.status === "cancelled" ? " · Inställd" : ""}`; }}
+          eventLabel={activity => {
+            const item = byId.get(activity.id);
+            return [activity.title, item?.organization?.name, item?.team.name,
+              item?.placeStatus === "reserved" && activity.location, activity.status === "cancelled" && "Inställd"]
+              .filter(Boolean).join(" · ");
+          }}
           eventContent={activity => activity.status === "cancelled" ? null : <span className="calendar-attendance">{(peopleByActivity.get(activity.id) ?? []).filter(item => !item.activityOnly).map(item => {
             const attendance = attendanceLabel(item, referenceTime);
-            return <span key={item.member.id} data-attendance={attendance?.status}>{personNames.get(item.member.id) ?? item.member.displayName}{attendance ? `: ${attendance.text}` : ""}</span>;
+            const status = item.placeStatus === "reserved" ? reservationLabel(item.activity.invitationSendAt, "Europe/Stockholm") : attendance?.text;
+            return <span key={item.member.id} data-attendance={attendance?.status}>{personNames.get(item.member.id) ?? item.member.displayName}{status ? `: ${status}` : ""}</span>;
           })}</span>} />
         {loading ? <p role="status">Laddar aktiviteter för vald månad…</p> : failed ? <div role="alert"><p>Aktiviteterna kunde inte hämtas.</p><button className="secondary" type="button" onClick={() => void calendar.refetch()}>Försök igen</button></div> : !filteredActivities.length ? <p className="overview-empty">Inga aktiviteter för valt urval denna månad</p> : null}
       </>}

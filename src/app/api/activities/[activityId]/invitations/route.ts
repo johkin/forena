@@ -1,4 +1,4 @@
-import { buildInvitationSchedule, requireFutureSchedule } from "@/lib/activity-schedule";
+import { buildInvitationSchedule, requireFutureSchedule, requireOpenDeadline, savedDeadlineRule } from "@/lib/activity-schedule";
 import { NextResponse } from "next/server";
 import { type ResponseDueRule } from "@/lib/activity-series";
 import { createClient } from "@/lib/supabase/server";
@@ -18,12 +18,14 @@ export async function POST(request: Request, { params }: Props) {
   const { data: authData } = await supabase.auth.getUser();
   if (!authData.user) return NextResponse.json({ error: "Du måste logga in" }, { status: 401 });
 
-  const { data: activity } = await supabase.from("activities").select("id, organization_id, team_id, starts_at").eq("id", activityId).maybeSingle();
+  const { data: activity } = await supabase.from("activities").select("id, organization_id, team_id, starts_at, response_due_at").eq("id", activityId).maybeSingle();
   if (!activity?.team_id) return NextResponse.json({ error: "Aktiviteten kunde inte hittas" }, { status: 404 });
   const { data: allowed } = await supabase.rpc("has_team_permission", { target_team_id: activity.team_id, target_permission: "invitation.manage" });
   if (!allowed) return NextResponse.json({ error: "Du saknar behörighet för laget" }, { status: 403 });
 
   if (body.mode === "now") {
+    try { requireOpenDeadline(activity.response_due_at, activity.starts_at); }
+    catch (error) { return NextResponse.json({ error: (error as Error).message }, { status: 400 }); }
     const personIds = [...new Set((body.personIds ?? []).filter(Boolean))];
     if (!personIds.length) return NextResponse.json({ error: "Välj minst en person" }, { status: 400 });
     const { data: memberships } = await supabase.from("memberships").select("person_id").eq("team_id", activity.team_id).in("person_id", personIds).in("role", ["participant", "leader"]).is("ends_on", null);
@@ -69,7 +71,11 @@ export async function POST(request: Request, { params }: Props) {
 
   let schedule;
   try {
-    schedule = buildInvitationSchedule(activity.starts_at, organization.time_zone, body);
+    const explicit = body.timingRules !== undefined || body.responseDueRule !== undefined;
+    schedule = buildInvitationSchedule(activity.starts_at, organization.time_zone, explicit ? body : {
+      ...body, responseDueRule: savedDeadlineRule(activity.starts_at, requireOpenDeadline(activity.response_due_at, activity.starts_at)),
+    });
+    requireOpenDeadline(schedule.responseDueAt, activity.starts_at, Date.parse(schedule.invitationSendAt));
     requireFutureSchedule(schedule);
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Kallelseschemat är ogiltigt" }, { status: 400 });

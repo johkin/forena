@@ -8,6 +8,8 @@ import { createActivityReviews } from '@/lib/chatgpt/activity-review.mjs';
 
 const runtime = vi.hoisted(() => ({}));
 vi.mock('@/lib/chatgpt/runtime.mjs', () => ({ getRuntime: () => runtime }));
+const runPlaceRequest = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/activity-places-service', () => ({ runPlaceRequest, PlaceError: class extends Error {} }));
 const origin = 'https://example.invalid';
 const resource = origin + '/api/mcp';
 const example = (name) =>
@@ -75,7 +77,7 @@ async function fixture(granted = scopes) {
           case '/auth/v1/user':
             return Response.json({ id: state.actor });
           case '/rest/v1/rpc/has_team_permission':
-            return Response.json(state.permitted && (args.target_team_id === teamId ||
+            return Response.json(state.permitted && args.target_permission !== state.denied && (args.target_team_id === teamId ||
               (args.target_team_id === seriesId && args.target_permission === 'team.view')));
           case '/rest/v1/people':
             expect(init.method).toBe('GET');
@@ -151,6 +153,15 @@ async function fixture(granted = scopes) {
             return Response.json({ activityId, count: args.changes.length });
           case '/rest/v1/rpc/activity_review_receipt':
             return Response.json(state.receipt);
+          case '/rest/v1/rpc/apply_activity_place_review': {
+            const approval = state.approvals.at(-1);
+            expect(approval.review_id).toBe(args.review_id);
+            const { command } = approval.details.plan;
+            state.writes.push(command);
+            if (command.op === 'policy') state.places.policies = [command.policy];
+            state.receipt = { ok: true };
+            return Response.json(state.receipt);
+          }
           case '/rest/v1/rpc/apply_activity_review':
             expect(state.approvals.at(-1).review_id).toBe(args.review_id);
             state.writes.push(args);
@@ -353,4 +364,167 @@ it('serves canonical skills through negotiated MCP, resources and catalog reads'
   expect(await call('call_tool', { name: 'get_workflow_skill', arguments: { skill: 'forena-narvaro' } })).toEqual({ status: 401 });
   expect(state.writes).toEqual([]);
   expect(state.approvals).toEqual([]);
+});
+
+const placeScopes = ['user.read', 'user.write', 'rsvp.invitees', 'attendance.read'];
+const otherTeam = { id: 'a0000000-0000-4000-8000-000000000001', name: 'F2015' };
+const groupId = 'a0000000-0000-4000-8000-000000000002';
+const offerId = 'a0000000-0000-4000-8000-000000000003';
+const personId = 'a0000000-0000-4000-8000-000000000004';
+const typeId = activityTypeId;
+const feedback = { interpretation: 'Flest pass', warning: 'Högst andel kan ge annat urval.', suggestion: 'Ange antal pass.' };
+const selection = { teamId, groupId, assignments: [{ offerId, personIds: [personId] }] };
+const suggest = { teamId, groupId, instructions: '', requests: [{ offerId, count: 1 }] };
+
+async function placesFixture(granted = placeScopes) {
+  const { call, state, browser, reviews } = await fixture(granted);
+  const activity = {
+    id: activityId, title: 'Träning', typeId, startsAt: '2040-03-26T17:00:00Z', endsAt: '2040-03-26T18:00:00Z',
+    responseDueAt: '2040-03-26T15:00:00Z', invitationSendAt: null, location: 'Hallen',
+  };
+  state.places = {
+    timeZone: state.zone, teams: [otherTeam], types: [{ id: typeId, name: 'Träning' }],
+    groups: [{ id: groupId, name: 'Blå' }], policies: [], activities: [activity],
+    players: [{ id: personId, name: 'Elsa', groupIds: [groupId], positions: [] }],
+    offers: [{
+      id: offerId, host: otherTeam, activity, available: 1, capacity: 2,
+      teams: [{ id: teamId, name: 'F2016', booked: 1, capacity: null }],
+      reservations: [{ name: 'Dold deltagare', response: 'accepted' }],
+      conflicts: [{ personId, startsAt: activity.startsAt, endsAt: activity.endsAt }],
+    }],
+  };
+  runPlaceRequest.mockReset().mockImplementation(async (_client, team, args) => {
+    expect(team).toBe(teamId);
+    if (args.op === 'feedback') return feedback;
+    if (args.op === 'read') return state.places;
+    if (args.op === 'suggest') return {
+      proposals: [{ offerId, from: '2039-09-25', through: '2040-03-25', interpretation: 'Rättvis fördelning',
+        players: [{ personId, reason: 'Ett tidigare erbjudande.' }], warnings: ['Tidskrock'] }],
+    };
+    throw new Error('Review must not call a write command');
+  });
+  const read = (name, args) => call('call_tool', { name, arguments: args });
+  const stage = async (name, args) => {
+    const { structuredContent } = await call('stage_tool', { name, arguments: args });
+    expect(structuredContent.status).toBe('awaiting_approval');
+    const token = new URL(structuredContent.reviewUrl).searchParams.get('proposal');
+    expect((await reviews.review(browser, token)).lines).toEqual(structuredContent.preview.lines);
+    expect(state.writes).toEqual([]);
+    expect(state.approvals).toEqual([]);
+    return { preview: structuredContent.preview, approve: () => reviews.review(browser, token, true) };
+  };
+  return { call, read, stage, state };
+}
+
+it('discovers and reviews a place policy without storing it, then denies cached calls after role loss', async () => {
+  const { call, read, state } = await placesFixture(['user.read']);
+  const catalog = (await call('search_tools', { query: 'place', teamId })).structuredContent.tools;
+  expect(catalog.map(t => t.name)).toEqual([
+    'get_activity_place_policy', 'review_activity_place_policy', 'list_activity_place_offers',
+  ]);
+  const draft = { teamId, typeId, text: 'Prioritera dem som tränat mest' };
+  const review = () => read('review_activity_place_policy', draft);
+  expect((await review()).structuredContent).toEqual(feedback);
+  expect(runPlaceRequest).toHaveBeenCalledTimes(1);
+  expect(runPlaceRequest).toHaveBeenCalledWith(expect.anything(), teamId, { op: 'feedback', typeId, text: draft.text });
+  expect((await read('review_activity_place_policy', { ...draft, op: 'policy' })).isError).toBe(true);
+  state.denied = 'invitation.manage';
+  expect((await review()).isError).toBe(true);
+  expect(runPlaceRequest).toHaveBeenCalledTimes(1);
+  expect(state.writes).toEqual([]);
+  expect(state.approvals).toEqual([]);
+});
+
+it('applies a place policy only through explicit review and includes the period on later reads', async () => {
+  const { read, stage, state } = await placesFixture();
+  const current = async () => (await read('get_activity_place_policy', { teamId, typeId })).structuredContent.policies[0];
+  const policy = { typeId, mode: 'custom', months: 3, text: 'Fördela rättvist' };
+  const proposal = await stage('set_activity_place_policy', { teamId, policy });
+  expect(await current()).toMatchObject({ mode: 'fair', months: 6 });
+  expect(proposal.preview.lines.join(' ')).toContain(policy.text);
+  await proposal.approve();
+  expect(await current()).toMatchObject(policy);
+  expect(state.writes).toEqual([{ op: 'policy', policy }]);
+});
+
+it('limits offer reads to scheduling and capacity and gates suggestions on separate grants in the same team', async () => {
+  for (const missing of ['rsvp.invitees', 'attendance.read']) {
+    const { read, call } = await placesFixture(placeScopes.filter(grant => grant !== missing));
+    const offers = (await read('list_activity_place_offers', { teamId })).structuredContent;
+    expect(offers.offers[0]).toMatchObject({ id: offerId, available: 1, activity: { responseDueAt: '2040-03-26T15:00:00Z' } });
+    expect(JSON.stringify(offers)).not.toMatch(/Dold deltagare|Elsa|reservations|conflicts|accepted/);
+    expect((await read('suggest_activity_place_players', suggest)).isError).toBe(true);
+    if (missing === 'rsvp.invitees')
+      expect((await call('stage_tool', { name: 'confirm_activity_places', arguments: selection })).isError).toBe(true);
+  }
+  const { read, state } = await placesFixture();
+  const propose = () => read('suggest_activity_place_players', suggest);
+  const result = (await propose()).structuredContent;
+  expect(result.proposals[0]).toMatchObject({
+    warnings: ['Tidskrock'], from: '2039-09-25', through: '2040-03-25',
+    players: [{ personId, name: 'Elsa', reason: 'Ett tidigare erbjudande.' }],
+  });
+  expect(result.proposals[0].players[0].conflicts).toHaveLength(1);
+  expect(state.writes).toEqual([]);
+  state.denied = 'attendance.manage';
+  expect((await propose()).isError).toBe(true);
+});
+
+it('stages an offer with a shared pool and checks current leadership before committing', async () => {
+  const { stage, state } = await placesFixture(['user.write']);
+  const offer = { activityIds: [activityId], teams: [{ teamId: otherTeam.id, capacity: null }], capacity: 2 };
+  const proposal = await stage('offer_activity_places', { teamId, ...offer });
+  expect(proposal.preview.lines.join(' ')).toMatch(/2 gemensamma platser.*F2015/);
+  state.denied = 'invitation.manage';
+  await expect(proposal.approve()).rejects.toThrow('Åtkomst saknas');
+  state.denied = undefined;
+  await proposal.approve();
+  expect(state.writes).toEqual([{ op: 'offer', ...offer }]);
+});
+
+it('rechecks group membership, deadline and the last shared place on approval', async () => {
+  const { stage, state } = await placesFixture();
+  const { approve, preview } = await stage('confirm_activity_places', selection);
+  expect(preview.lines.join(' ')).toMatch(/Kallelse direkt.*Sista svarstid.*Elsa.*Tidskrock/);
+  state.places.players[0].groupIds = [];
+  expect((await approve()).blocked).toContain('Spelaren');
+  state.places.players[0].groupIds = [groupId];
+  const offer = state.places.offers[0];
+  offer.available = 0;
+  expect((await approve()).blocked).toContain('lediga platser');
+  offer.available = 1;
+  offer.activity.responseDueAt = '2020-03-26T15:00:00Z';
+  expect((await approve()).blocked).toContain('svarstid');
+  expect(state.approvals).toEqual([]);
+  expect(state.writes).toEqual([]);
+});
+
+it('returns a single receipt when approving a replacement with an individual deadline twice', async () => {
+  const { stage, state } = await placesFixture();
+  state.places.offers[0].activity.responseDueAt = '2020-03-26T12:00:00Z';
+  const assignments = [{ ...selection.assignments[0], responseDueAt: '2040-03-26T15:00:00Z' }];
+  const { approve } = await stage('confirm_activity_places', { teamId, groupId, assignments });
+  const result = await approve();
+  expect(result.saved).toBe(true);
+  state.places.offers[0].available = 0;
+  expect(await approve()).toEqual(result);
+  expect(state.writes).toEqual([{ op: 'confirm', groupId, assignments }]);
+});
+
+it('previews the configured deadline per occurrence and permits a single deadline edit before approval', async () => {
+  const { call, state } = await fixture();
+  const staged = (args) => call('stage_tool', args);
+  const series = await staged({ ...create, arguments: { ...create.arguments, responseDueRule: 'start-2h' } });
+  expect(series.structuredContent.occurrences.map(o => o.responseDueAt)).toEqual([
+    '2027-03-21T15:00:00.000Z',
+    '2027-03-28T14:00:00.000Z',
+    '2027-04-04T14:00:00.000Z',
+  ]);
+  expect(series.structuredContent.preview.lines.filter(line => line.includes('Svara senast'))).toHaveLength(3);
+  const update = (responseDueAt, extent = 'occurrence') =>
+    staged({ name: 'update_activity', arguments: { teamId, activityId, extent, changes: { responseDueAt } } });
+  expect((await update('2027-03-21T15:00:00Z')).structuredContent.occurrences[0].responseDueAt).toBe('2027-03-21T15:00:00Z');
+  expect((await update('2027-03-21T15:00:00Z', 'following')).isError).toBe(true);
+  expect((await update('2027-03-21T18:00:00Z')).isError).toBe(true);
+  expect(state.writes).toEqual([]);
 });

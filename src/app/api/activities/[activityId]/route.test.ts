@@ -30,3 +30,12 @@ describe("concrete activity times",()=>{
  it("ignores obsolete rule metadata from an older client",async()=>{expect((await put({timingRules:{invalid:true}})).status).toBe(200);expect(mocks.update.mock.calls[0][0]).not.toHaveProperty("timing_rules");});
  it("rejects invalid concrete times without writing",async()=>{expect((await put({endsAt:start})).status).toBe(400);expect(mocks.update).not.toHaveBeenCalled();});
 });
+
+it("persists an explicit deadline until the activity starts", async () => {
+  expect((await put({responseDueAt: start})).status).toBe(200);
+  expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({responseDueAt: start}));
+});
+it("refuses a deadline after the start before editing", async () => {
+  expect((await put({responseDueAt: "2030-10-20T16:01:00Z"})).status).toBe(400);
+  expect(mocks.update).not.toHaveBeenCalled();
+});

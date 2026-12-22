@@ -120,10 +120,10 @@ select is(jsonb_array_length(public.get_activity_duty_schedule('a6000000-0000-00
 select is((select count(*)::integer from jsonb_array_elements(public.get_activity_duty_schedule('a6000000-0000-0000-0000-000000000001')->'requests') r where r->>'status'='pending'),1,'Pending request remains visible');
 select throws_ok('select private.maintain_due_activity_duty_requests()','42501',null,'Clients cannot invoke global maintenance');
 reset role;
-update public.activities set starts_at=now()-interval '1 hour',ends_at=now()+interval '1 hour'
+select set_config('request.jwt.claims','{"sub":"a0000000-0000-0000-0000-000000000001","role":"authenticated"}',true);
+update public.activities set starts_at = now()-interval '1 hour', response_due_at = now()-interval '1 hour', ends_at=now()+interval '1 hour'
 where id='a6000000-0000-0000-0000-000000000001';
 set local role authenticated;
-select set_config('request.jwt.claims','{"sub":"a0000000-0000-0000-0000-000000000001","role":"authenticated"}',true);
 select is((select r->>'status' from jsonb_array_elements(public.command_activity_duty('a6000000-0000-0000-0000-000000000001',jsonb_build_object('op','approve','requestId',(select id from duty_test_requests)))->'requests') r where r->>'id'=(select id::text from duty_test_requests)),'expired','Approval expires a proposal after start even before cron runs');
 reset role;
 select is((select person_id::text from public.activity_duty_slots where id=(select id from duty_test_slots where label='slot2')),'a5000000-0000-0000-0000-000000000001','Late approval leaves assignment untouched');
@@ -135,7 +135,7 @@ set local role authenticated;
 select public.get_activity_duty_schedule('a6000000-0000-0000-0000-000000000001');
 reset role;
 select is((select status from public.activity_duty_change_requests where id=(select id from duty_test_requests)),'expired','Schedule read expires requests between maintenance runs');
-update public.activities set starts_at=now()-interval '31 days',ends_at=now()-interval '30 days'+interval '1 second'
+update public.activities set starts_at = now()-interval '31 days', response_due_at = now()-interval '31 days', ends_at=now()-interval '30 days'+interval '1 second'
 where id='a6000000-0000-0000-0000-000000000001';
 select private.maintain_due_activity_duty_requests();
 select ok(exists(select 1 from public.activity_duty_change_requests where id=(select id from duty_test_requests)),'History retained until thirty days after end');

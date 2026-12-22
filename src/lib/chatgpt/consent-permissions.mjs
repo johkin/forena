@@ -12,7 +12,7 @@ export const activityPermissions = {
   'attendance.write': 'attendance.manage',
 };
 
-const invitationScopes = [signalScope, summaryScope, inviteesScope];
+const invitationScopes = [signalScope, summaryScope, inviteesScope, 'places.read', 'places.manage', 'user.write'];
 
 // Query with the user's RLS session. Different teams may qualify for different scopes.
 export async function grantableScopes(client, userId, requested, teamId) {
@@ -33,6 +33,7 @@ export async function grantableScopes(client, userId, requested, teamId) {
     if (after) query = query.gt('id', after);
     const { data } = await query.throwOnError();
     for (const { id } of data) {
+      if (teamId && id !== teamId) continue;
       const view = await client.rpc('has_team_permission', {
         target_team_id: id, target_permission: 'team.view',
       }).throwOnError();
@@ -47,8 +48,13 @@ export async function grantableScopes(client, userId, requested, teamId) {
       remaining.delete(listScope);
       remaining.delete(overviewScope);
       if (remaining.has(scope) && await memberCanRead(client, userId, id)) remaining.delete(scope);
-      if (invitationScopes.some(item => remaining.has(item)) && await canManageInvitations(client, id)) {
+      if ((remaining.has('places.suggest') || invitationScopes.some(item => remaining.has(item))) &&
+          await canManageInvitations(client, id)) {
         for (const item of invitationScopes) remaining.delete(item);
+        // A suggestion combines RSVP and attendance. Both must be available on this same team.
+        if (remaining.has('places.suggest') && (await client.rpc('has_team_permission', {
+          target_team_id: id, target_permission: 'attendance.manage',
+        }).throwOnError()).data === true) remaining.delete('places.suggest');
       }
       if (!remaining.size) break;
     }

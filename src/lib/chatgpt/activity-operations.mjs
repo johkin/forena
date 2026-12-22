@@ -2,7 +2,7 @@ import { oauthScope } from '../../../tools/mcp-issuer/scopes.mjs';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { loadActivityConfiguration } from '../activity-configuration';
-import { previewSingleActivity, previewWeeklySeries } from '../activity-series';
+import { previewSingleActivity, previewWeeklySeries, responseDeadline } from '../activity-series';
 import { activityDateKey } from '../activity-range';
 import { ActivityTimingError, localActivityTime, MAX_ACTIVITY_DURATION_MINUTES } from '../activity-time-rules';
 import { activityPermissions } from './consent-permissions.mjs';
@@ -24,6 +24,8 @@ const schedule = {
   durationMinutes: z.int().min(1).max(MAX_ACTIVITY_DURATION_MINUTES),
   gatheringMinutesBefore: z.int().min(0).max(1440).default(0),
 };
+const deadlineRule = z.string().regex(/^start(?:-\d{1,6}[dhm]){0,4}(?:\/d)?$/)
+  .describe('Sista svarstid relativt start för varje tillfälle, till exempel start-2h. Utelämna för lagets förval.').optional();
 const extent = z
   .enum(['occurrence', 'following'])
   .describe('Ett tillfälle eller detta och följande redigerbara tillfällen i serien.');
@@ -53,6 +55,7 @@ const schemas = {
     ...fields,
     description: fields.description.default(''),
     ...schedule,
+    responseDueRule: deadlineRule,
     weekly: z
       .strictObject({ endsOn: z.iso.date(), weekdays: z.array(z.int().min(1).max(7)).min(1).max(7) })
       .optional(),
@@ -67,6 +70,7 @@ const schemas = {
         description: fields.description.optional(),
         location: fields.location.optional(),
         schedule: z.strictObject(schedule).optional(),
+        responseDueAt: z.iso.datetime({ offset: true }).describe('Ny sista svarstid för ett enskilt tillfälle.').optional(),
       })
       .refine((value) => Object.keys(value).length > 0),
   }),
@@ -89,7 +93,7 @@ const schemas = {
 };
 
 const activityColumns =
-  'id,team_id,title,description_markdown,activity_type_id,series_id,starts_at,ends_at,gathering_at,location,status,source_kind,updated_at';
+  'id,team_id,title,description_markdown,activity_type_id,series_id,starts_at,ends_at,gathering_at,location,status,source_kind,updated_at,response_due_at,invitation_send_at';
 async function activityRow(client, args) {
   return (
     await client
@@ -109,10 +113,11 @@ function activityFields(row) {
     startsAt: row.starts_at,
     endsAt: row.ends_at,
     gatheringAt: row.gathering_at,
+    responseDueAt: row.response_due_at,
     activityTypeId: row.activity_type_id,
   };
 }
-async function teamInfo(client, teamId) {
+export async function teamInfo(client, teamId) {
   const { data } = await client
     .from('teams')
     .select('name,organizations!inner(name,time_zone)')
@@ -140,9 +145,13 @@ export async function prepareActivityPlan(client, name, input) {
     const type = config.types.find((t) => t.id === args.activityTypeId);
     if (!type) throw new ActivityInputError('Välj en tillgänglig aktivitetstyp.');
     const timing = { ...args, timeZone: info.timeZone };
-    const occurrences = args.weekly
+    const dates = args.weekly
       ? previewWeeklySeries({ ...timing, ...args.weekly })
       : [previewSingleActivity(timing)];
+    const occurrences = dates.map(occurrence => ({
+      ...occurrence,
+      responseDueAt: responseDeadline(occurrence.startsAt, info.timeZone, args.responseDueRule ?? type.defaults.rules.responseDueRule),
+    }));
     const recurrence = args.weekly
       ? {
           startsOn: args.startsOn,
@@ -195,6 +204,11 @@ export async function prepareActivityPlan(client, name, input) {
       });
       Object.assign(next, { startsAt, endsAt, gatheringAt });
     }
+    if (patch.responseDueAt && args.extent !== 'occurrence')
+      throw new ActivityInputError('Ange en egen sista svarstid per tillfälle i serien.');
+    if (next.responseDueAt && (Date.parse(next.responseDueAt) > Date.parse(next.startsAt) ||
+        (row.invitation_send_at && Date.parse(next.responseDueAt) <= Date.parse(row.invitation_send_at))))
+      throw new ActivityInputError('Välj en sista svarstid efter utskicket och senast vid aktivitetens start.');
     if (next.activityTypeId !== before.activityTypeId) {
       const config = await loadActivityConfiguration(client, args.teamId);
       if (!config.types.some((t) => t.id === next.activityTypeId)) throw new ActivityInputError('Ogiltig aktivitetstyp.');
@@ -202,7 +216,7 @@ export async function prepareActivityPlan(client, name, input) {
     plan.fields = next;
   }
   let occurrences = [
-    { id: row.id, startsAt: next.startsAt, endsAt: next.endsAt, gatheringAt: next.gatheringAt },
+    { id: row.id, startsAt: next.startsAt, endsAt: next.endsAt, gatheringAt: next.gatheringAt, responseDueAt: next.responseDueAt },
   ];
   if (args.extent === 'following') {
     if (!row.series_id) throw new ActivityInputError('Aktiviteten saknar serie.');
@@ -249,7 +263,7 @@ async function readCalendar(client, args) {
   const end = localActivityTime(until, '00:00', info.timeZone).toISOString();
   const { data } = await client
     .from('activities')
-    .select('id,title,series_id,starts_at,ends_at,status,location')
+    .select('id,title,series_id,starts_at,ends_at,status,location,response_due_at')
     .eq('team_id', args.teamId)
     .gte('ends_at', args.from ? start : now)
     .lt('starts_at', end)
@@ -296,7 +310,7 @@ const operations = [
         .throwOnError();
       const rows = await client
         .from('activities')
-        .select('id,title,starts_at,ends_at,status,series_exception,location')
+        .select('id,title,starts_at,ends_at,status,series_exception,location,response_due_at')
         .eq('series_id', args.seriesId)
         .eq('team_id', args.teamId)
         .order('starts_at')

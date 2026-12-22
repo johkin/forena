@@ -29,3 +29,21 @@ it("shows the scheduled local time until invitations become available", () => {
   expect(render({ ...scheduled, status: "draft" })).not.toContain("planerade");
   expect(render({ ...upcoming, invitationSendAt: new Date(now).toISOString() })).toContain("Laddar kallelser");
 });
+
+it("keeps a reserved guest place visible but unanswerable until the actual invitation exists", () => {
+  const guest = { ...activity, startsAt: "2099-01-03T13:00:00Z", endsAt: "2099-01-03T14:00:00Z",
+    location: "Testplan", invitationSendAt: "2099-01-02T17:00:00Z" };
+  const renderGuest = (placeStatus: "reserved" | "invited", invitationSendAt = guest.invitationSendAt) =>
+    renderToStaticMarkup(<ActivityDetailModal activity={{ ...guest, invitationSendAt }} placeStatus={placeStatus}
+      organization={{ timeZone: "Europe/Stockholm" } as Organization} team={{ name: "F2015" } as Team}
+      canManageActivity={false} canManageInvitations={false} canManageAttendance={false} rosterMembers={[]}
+      onClose={() => {}} onEdit={() => {}} />);
+  const scheduled = renderGuest("reserved");
+  expect(scheduled).toContain("Plats reserverad · Kallelse skickas");
+  expect(scheduled).toContain("F2015");
+  expect(scheduled).toContain("Testplan");
+  expect(scheduled).not.toContain("Dina kallelser");
+  const elapsed = "2020-01-02T17:00:00Z";
+  expect(renderGuest("reserved", elapsed)).not.toContain("Dina kallelser");
+  expect(renderGuest("invited", elapsed)).toContain("Dina kallelser");
+});

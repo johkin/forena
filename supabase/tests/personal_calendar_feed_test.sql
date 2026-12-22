@@ -150,7 +150,7 @@ select set_config('request.jwt.claims', '{"role":"service_role"}', true);
 select is(public.read_calendar_subscription(repeat('c', 64)), null::jsonb, 'Revocation invalidates the current token');
 select is(jsonb_array_length(public.read_calendar_subscription(repeat('b', 64))), 2, 'Revoking one subscription preserves the other');
 reset role;
-update public.activities set starts_at = now() - interval '3 hours', ends_at = now() - interval '1 hour'
+update public.activities set starts_at = now() - interval '3 hours', response_due_at = now() - interval '3 hours', invitation_send_at = now() - interval '4 hours', ends_at = now() - interval '1 hour'
 where id = 'c6000000-0000-4000-8000-000000000001';
 select is(jsonb_array_length(public.read_calendar_subscription(repeat('b', 64))), 1,
   'Completed activities are outside the feed');

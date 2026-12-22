@@ -91,7 +91,9 @@ it('discovers and calls only current team operations on the canonical MCP endpoi
   const found = (await call('search_tools', { query: 'TRUPP', teamId: first })).structuredContent.tools;
   expect(found).toEqual([{ name: signals, callable_via: 'call_tool', description: expect.any(String),
     inputSchema: expect.objectContaining({ required: ['teamId'], additionalProperties: false }) }]);
-  expect(await search({})).toEqual(['list_activities', 'get_activity', 'get_activity_series', overview, signals, 'list_my_teams', 'get_team_member_names', 'get_workflow_skill']);
+  expect(await search({})).toEqual(['list_activities', 'get_activity', 'get_activity_series',
+    'get_activity_place_policy', 'review_activity_place_policy', 'list_activity_place_offers',
+    overview, signals, 'list_my_teams', 'get_team_member_names', 'get_workflow_skill']);
   expect(await search({ teamId: second })).toEqual(['list_activities', 'get_activity', 'get_activity_series', overview, 'list_my_teams', 'get_team_member_names', 'get_workflow_skill']);
   expect((await read(overview, second)).structuredContent.name).toBe('Lag B');
   const direct = await call(overview, { teamId: second });

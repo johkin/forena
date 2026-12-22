@@ -1,7 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { PersonalContext } from "./personal-context";
-import { agendaQuery, applyInvitationResponse, contextQuery, loadPersonalMonth, personalKeys, PersonalSessionError, seedPersonalContext } from "./personal-queries";
+import { reservationRefresh, agendaQuery, applyInvitationResponse, contextQuery, loadPersonalMonth, personalKeys, PersonalSessionError, seedPersonalContext } from "./personal-queries";
 
 const context: PersonalContext = {
   accountId: "parent",
@@ -109,4 +109,15 @@ it("keeps a confirmed answer when an earlier calendar request is still in flight
   expect(aborted).toHaveBeenCalledOnce();
   expect(client.getQueryData(queryKey)).toEqual({ items: [{ invitation: { id: "two", response: "declined" } }] });
   expect(client.getQueryState(queryKey)?.isInvalidated).toBe(true);
+});
+
+it("waits for the scheduled invitation, retries a delayed dispatch and stops on delivery", () => {
+  const item = { team: { name: "F2015" }, member: { id: "p", displayName: "Elsa" }, placeStatus: "reserved" as const,
+    activity: { id: "a", title: "Match", location: "IP", startsAt: "2030-01-03T13:00Z", endsAt: "2030-01-03T14:00Z",
+      invitationSendAt: "2030-01-02T17:00Z" } };
+  const sent = Date.parse(item.activity.invitationSendAt);
+  expect(reservationRefresh([item], sent - 10_000)).toBe(10_000);
+  expect(reservationRefresh([item], sent + 1)).toBe(60_000);
+  expect(reservationRefresh([{ ...item, placeStatus: "invited" }], sent + 1)).toBe(false);
+  expect(reservationRefresh([])).toBe(false);
 });
