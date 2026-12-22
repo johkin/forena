@@ -19,6 +19,15 @@ sparsamma överstyrningar lagras i `section_discipline_defaults` respektive
 förval. Föreningens vy finns under `/o/<slug>/activity-settings`.
 Disciplinkatalogen administreras fortsatt under `/system/disciplines`.
 
+## Beslutad ändring av sista svarstid
+
+Enligt den godkända specen [Erbjud platser till andra lag](specs/aktivitetsplatser-mellan-lag.md#krav)
+ska varje aktivitet få en ändringsbar sista svarstid från aktivitetstypens
+förval, även vid direktutskick och utan kallelse. Om förvalet har passerat
+ska ledaren bekräfta en ny giltig tid före utskick. En ersättare kan få
+en egen svarstid utan att övriga kallelser öppnas igen. Kraven i K-021–K-026
+och K-050 är ännu inte implementerade i sin helhet.
+
 ## Tidsregler och varaktighet
 
 `duration` är en faktisk aktivitetslängd, till exempel `PT1H30M` eller `PT90M`.

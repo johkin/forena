@@ -969,6 +969,11 @@ samma skärpta regel. Se [kalenderspecen](specs/kalender-vy.md).
 
 ## Rotationsträning inom klubben
 
+Den godkända specen [Erbjud platser till andra lag](specs/aktivitetsplatser-mellan-lag.md)
+beskriver nästa implementation. När den är klar ersätter erbjudanden per
+aktivitet den veckobaserade lösningen direkt. Beskrivningen nedan gäller
+dagens implementation.
+
 [Rotationsträning](specs/rotationstraning.md) nås från lagmenyn. Det
 arrangerande laget erbjuder det ordinarie laget ett antal platser på två
 publicerade träningar samma vecka. Veckan börjar måndag klockan 00.00 i

@@ -56,6 +56,7 @@ och testerna innan du bedömer vilka krav som återstår.
 
 ## Sparade specar
 
+- [Erbjud platser till andra lag](aktivitetsplatser-mellan-lag.md) – Redo, godkänd spec för platser per aktivitet, AI-stöd för urval och policyer, gemensamma regler för svarstid och MCP-verktyg.
 - [Rotationsträning – planering, kallelser och uppföljning](rotationstraning.md) – Redo, implementerat och lokalt verifierat för rotationsperioder, veckofördelning, familjebyten, kallelser, närvaro och ledarens veckovy.
 
 - [Spelarutvärdering och lagindelning](spelarutvardering-och-lagindelning.md) – Redo, godkänd spec för capabilitystyrda mätpunkter, förmåge-/utvecklingsmedelvärden, gruppförslag och serverbeskrivna läsvyer.
